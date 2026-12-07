@@ -66,6 +66,8 @@ public interface IReadStore
     IQueryable<T> Query<T>() where T : class;
     /// <summary>Same as Query but ignores the soft-delete filter (tenant filter still applies).</summary>
     IQueryable<T> QueryIncludingDeleted<T>() where T : class;
+    /// <summary>Platform-level read across every tenant (super-admin console, billing jobs). Soft-delete filter still applies.</summary>
+    IQueryable<T> QueryAllTenants<T>() where T : class;
 }
 
 /// <summary>Dapper-based raw SQL access for reporting reads (read-replica ready).</summary>

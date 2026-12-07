@@ -71,7 +71,9 @@ public interface IPaymentGateway
 {
     Task<string> EnsureCustomerAsync(Guid tenantId, string name, string? email, string? existingCustomerId, CancellationToken ct);
     Task<PaymentChargeResult> ChargeAsync(string customerId, decimal amount, string currency, string description, string idempotencyKey, CancellationToken ct);
-    Task<PaymentCheckoutResult> CreateCheckoutAsync(string customerId, decimal amount, string currency, string description, string successUrl, string cancelUrl, CancellationToken ct);
+    /// <param name="reference">Opaque reference echoed back on the webhook (our invoice id).</param>
+    Task<PaymentCheckoutResult> CreateCheckoutAsync(string customerId, decimal amount, string currency, string description, string reference, string successUrl, string cancelUrl, CancellationToken ct);
+    Task<PaymentChargeResult> RefundAsync(string paymentId, decimal amount, string currency, string idempotencyKey, CancellationToken ct);
 }
 
 public interface IBackgroundJobs
@@ -126,4 +128,14 @@ public interface IDataRetentionStore
     Task<int> PurgeNotificationsAsync(Guid tenantId, DateTime before, CancellationToken ct);
     /// <summary>Removes personal values from audit snapshots of an anonymised employee.</summary>
     Task<int> ScrubAuditForEntityAsync(Guid tenantId, string entityType, string entityId, CancellationToken ct);
+}
+
+/// <summary>Normalised payment-provider webhook (signature verified by the Infrastructure adapter).</summary>
+public sealed record PaymentWebhookEvent(string EventId, PaymentWebhookType Type, string? CustomerId, string? PaymentId, string? Reference, decimal Amount, string Currency, string? FailureReason);
+public enum PaymentWebhookType { CheckoutCompleted = 0, PaymentSucceeded = 1, PaymentFailed = 2, Refunded = 3 }
+
+/// <summary>Seeds a new tenant's defaults (security groups, menus, leave types, sequences, templates, country rules, dashboards).</summary>
+public interface ITenantProvisioner
+{
+    Task ProvisionAsync(Guid tenantId, string countryCode, string baseCurrency, CancellationToken ct);
 }

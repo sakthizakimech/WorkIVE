@@ -21,6 +21,9 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
     public bool CancelAtPeriodEnd { get; private set; }
     public string? ExternalCustomerId { get; private set; }
     public string? ExternalSubscriptionId { get; private set; }
+    /// <summary>Plan/cycle being purchased through a checkout that has not been paid yet.</summary>
+    public Guid? PendingPlanId { get; private set; }
+    public BillingCycle? PendingCycle { get; private set; }
 
     public decimal RecurringAmount => UnitPrice * Seats;
     public decimal MonthlyRecurringRevenue => BillingCycle == BillingCycle.Annual ? RecurringAmount / 12m : RecurringAmount;
@@ -117,6 +120,25 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
     }
 
     public void Expire() => Status = SubscriptionStatus.Expired;
+
+    public void ExtendTrial(int days, DateTime now)
+    {
+        Rule.Ensure(Status is SubscriptionStatus.Trialing or SubscriptionStatus.Expired, "not_trial", "Only trials can be extended.");
+        var from = TrialEndsAt is { } t && t > now ? t : now;
+        TrialEndsAt = from.AddDays(days);
+        CurrentPeriodEnd = TrialEndsAt.Value;
+        Status = SubscriptionStatus.Trialing;
+    }
+
+    public void SetPendingPurchase(Plan plan, BillingCycle cycle) { PendingPlanId = plan.Id; PendingCycle = cycle; }
+
+    /// <summary>Activates the plan bought through checkout (webhook confirmed payment).</summary>
+    public void CompletePendingPurchase(Plan plan, DateTime now)
+    {
+        Rule.Ensure(PendingPlanId == plan.Id && PendingCycle is not null, "no_pending_purchase", "There is no pending purchase for this plan.");
+        Activate(PendingCycle!.Value, plan, now);
+        PendingPlanId = null; PendingCycle = null;
+    }
 
     public void LinkExternal(string customerId, string? subscriptionId)
     {
