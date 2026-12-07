@@ -5,6 +5,7 @@ public interface IExpressionEvaluator
 {
     decimal EvaluateDecimal(string expression, IReadOnlyDictionary<string, object?> variables);
     bool EvaluateBoolean(string expression, IReadOnlyDictionary<string, object?> variables);
+    object? Evaluate(string expression, IReadOnlyDictionary<string, object?> variables);
 }
 
 public static class Modules

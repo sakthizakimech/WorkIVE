@@ -15,7 +15,7 @@ public sealed class ExpressionEvaluator : IExpressionEvaluator
 
     public decimal EvaluateDecimal(string expression, IReadOnlyDictionary<string, object?> variables)
     {
-        var result = Evaluate(expression, variables);
+        var result = EvaluateCore(expression, variables);
         return result switch
         {
             null => 0m,
@@ -27,7 +27,7 @@ public sealed class ExpressionEvaluator : IExpressionEvaluator
 
     public bool EvaluateBoolean(string expression, IReadOnlyDictionary<string, object?> variables)
     {
-        var result = Evaluate(expression, variables);
+        var result = EvaluateCore(expression, variables);
         return result switch
         {
             bool b => b,
@@ -47,7 +47,9 @@ public sealed class ExpressionEvaluator : IExpressionEvaluator
         return null;
     }
 
-    private static object? Evaluate(string expression, IReadOnlyDictionary<string, object?> variables)
+    public object? Evaluate(string expression, IReadOnlyDictionary<string, object?> variables) => EvaluateCore(expression, variables);
+
+    private static object? EvaluateCore(string expression, IReadOnlyDictionary<string, object?> variables)
     {
         if (string.IsNullOrWhiteSpace(expression)) return null;
         var e = new Expression(Normalize(expression), ExpressionOptions.IgnoreCaseAtBuiltInFunctions | ExpressionOptions.DecimalAsDefault);
