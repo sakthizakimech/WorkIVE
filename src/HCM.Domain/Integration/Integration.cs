@@ -46,6 +46,7 @@ public sealed class WebhookSubscription : TenantEntity, IAggregateRoot
         if (isActive) ConsecutiveFailures = 0;
     }
 
+    public void RotateSecret(string secret) => Secret = Guard.NotEmpty(secret, nameof(secret), 500);
     public bool Handles(string eventType) => IsActive && (Events.Contains("*") || Events.Contains(eventType));
     public void RecordSuccess() => ConsecutiveFailures = 0;
     public void RecordFailure(int disableAfter) { ConsecutiveFailures++; if (ConsecutiveFailures >= disableAfter) IsActive = false; }
