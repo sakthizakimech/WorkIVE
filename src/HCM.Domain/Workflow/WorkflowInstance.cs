@@ -5,10 +5,11 @@ namespace HCM.Domain.Workflow;
 public sealed class WorkflowTask : TenantEntity
 {
     private WorkflowTask() { }
-    internal WorkflowTask(Guid tenantId, int sequence, string stepName, Guid assigneeUserId, ApprovalMode mode, DateTime? dueAt, bool requireComment, Guid? delegatedFrom = null)
+    internal WorkflowTask(Guid tenantId, int sequence, int lane, string stepName, Guid assigneeUserId, ApprovalMode mode, DateTime? dueAt, bool requireComment, Guid? delegatedFrom = null)
     {
         TenantId = tenantId;
         Sequence = sequence;
+        Lane = lane;
         StepName = stepName;
         AssigneeUserId = assigneeUserId;
         Mode = mode;
@@ -19,6 +20,8 @@ public sealed class WorkflowTask : TenantEntity
     }
     public Guid WorkflowInstanceId { get; private set; }
     public int Sequence { get; private set; }
+    /// <summary>Parallel branch within the sequence; each lane must complete per its own mode.</summary>
+    public int Lane { get; private set; }
     public string StepName { get; private set; } = default!;
     public Guid AssigneeUserId { get; private set; }
     public Guid? DelegatedFromUserId { get; private set; }
@@ -66,8 +69,14 @@ public sealed class WorkflowHistoryEntry : TenantEntity
     public List<Guid> AttachmentFileIds { get; private set; } = [];
 }
 
-/// <summary>Approvers resolved for one sequence of the definition at runtime.</summary>
-public sealed record ResolvedStep(int Sequence, string Name, ApprovalMode Mode, IReadOnlyList<ResolvedApprover> Approvers, int? SlaHours, bool RequireComment);
+/// <summary>One parallel branch of a sequence with its approvers.</summary>
+public sealed record ResolvedLane(string Name, ApprovalMode Mode, IReadOnlyList<ResolvedApprover> Approvers, int? SlaHours, bool RequireComment);
+
+/// <summary>Approvers resolved for one sequence of the definition at runtime. Lanes run in parallel.</summary>
+public sealed record ResolvedStep(int Sequence, IReadOnlyList<ResolvedLane> Lanes)
+{
+    public bool HasApprovers => Lanes.Any(l => l.Approvers.Count > 0);
+}
 
 /// <summary>Running approval for a single subject. Holds a snapshot of the resolved steps.</summary>
 public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
@@ -112,7 +121,9 @@ public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
             InitiatorEmployeeId = initiatorEmployeeId,
             Status = WorkflowStatus.Submitted,
             SubmittedAt = now,
-            PlannedSteps = steps.Where(s => s.Approvers.Count > 0).OrderBy(s => s.Sequence).ToList()
+            PlannedSteps = steps.Where(s => s.HasApprovers)
+                .Select(s => s with { Lanes = s.Lanes.Where(l => l.Approvers.Count > 0).ToList() })
+                .OrderBy(s => s.Sequence).ToList()
         };
         instance.TotalSequences = instance.PlannedSteps.Count;
         instance._history.Add(new WorkflowHistoryEntry(tenantId, WorkflowAction.Submitted, initiatorUserId, initiatorName, null, null, now, null));
@@ -136,11 +147,20 @@ public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
         var step = PlannedSteps[index];
         CurrentSequence = index + 1;
         Status = WorkflowStatus.InProgress;
-        var due = step.SlaHours is > 0 ? now.AddHours(step.SlaHours.Value) : (DateTime?)null;
-        foreach (var approver in step.Approvers.DistinctBy(a => a.UserId))
-            _tasks.Add(new WorkflowTask(TenantId, CurrentSequence, step.Name, approver.UserId, step.Mode, due, step.RequireComment));
-        Raise(new WorkflowTasksAssigned(TenantId, Id, SubjectType, SubjectId, SubjectTitle,
-            step.Approvers.Select(a => a.UserId).Distinct().ToList(), due));
+        var assignees = new List<Guid>();
+        DateTime? firstDue = null;
+        for (var lane = 0; lane < step.Lanes.Count; lane++)
+        {
+            var l = step.Lanes[lane];
+            var due = l.SlaHours is > 0 ? now.AddHours(l.SlaHours.Value) : (DateTime?)null;
+            if (due is not null && (firstDue is null || due < firstDue)) firstDue = due;
+            foreach (var approver in l.Approvers.DistinctBy(a => a.UserId))
+            {
+                _tasks.Add(new WorkflowTask(TenantId, CurrentSequence, lane, l.Name, approver.UserId, l.Mode, due, l.RequireComment));
+                assignees.Add(approver.UserId);
+            }
+        }
+        Raise(new WorkflowTasksAssigned(TenantId, Id, SubjectType, SubjectId, SubjectTitle, assignees.Distinct().ToList(), firstDue));
     }
 
     public IEnumerable<WorkflowTask> PendingTasks => _tasks.Where(t => t.IsPending);
@@ -170,14 +190,19 @@ public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
 
     private void AdvanceIfStepComplete(int sequence, IWorkflowSubject subject, DateTime now)
     {
-        var stepTasks = _tasks.Where(t => t.Sequence == sequence && t.Status != WorkflowTaskStatus.Delegated && t.Status != WorkflowTaskStatus.Escalated).ToList();
-        var mode = stepTasks.First().Mode;
-        var stepDone = mode == ApprovalMode.AnyOne
-            ? stepTasks.Any(t => t.Status == WorkflowTaskStatus.Approved)
-            : stepTasks.All(t => t.Status == WorkflowTaskStatus.Approved);
-        if (!stepDone) return;
+        // Only the current round of the sequence counts (a resubmission creates a fresh round).
+        var stepTasks = _tasks.Where(t => t.Sequence == sequence && t.Status != WorkflowTaskStatus.Delegated
+                                          && t.Status != WorkflowTaskStatus.Escalated && t.Status != WorkflowTaskStatus.Cancelled
+                                          && t.Status != WorkflowTaskStatus.Returned && t.Status != WorkflowTaskStatus.Rejected).ToList();
+        var lanes = stepTasks.GroupBy(t => t.Lane).ToList();
+        var stepDone = lanes.All(lane => lane.First().Mode == ApprovalMode.AnyOne
+            ? lane.Any(t => t.Status == WorkflowTaskStatus.Approved)
+            : lane.Where(t => t.Status != WorkflowTaskStatus.Skipped).All(t => t.Status == WorkflowTaskStatus.Approved));
 
-        foreach (var t in stepTasks.Where(t => t.IsPending)) t.Complete(WorkflowTaskStatus.Skipped, "Completed by another approver.", now);
+        // Close remaining tasks of AnyOne lanes that are already satisfied.
+        foreach (var lane in lanes.Where(l => l.First().Mode == ApprovalMode.AnyOne && l.Any(t => t.Status == WorkflowTaskStatus.Approved)))
+            foreach (var t in lane.Where(t => t.IsPending)) t.Complete(WorkflowTaskStatus.Skipped, "Completed by another approver.", now);
+        if (!stepDone) return;
 
         if (CurrentSequence >= PlannedSteps.Count)
             Finish(WorkflowStatus.Approved, subject, now);
@@ -235,7 +260,7 @@ public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
         var task = PendingTaskFor(fromUserId);
         Rule.Ensure(!_tasks.Any(t => t.IsPending && t.Sequence == task.Sequence && t.AssigneeUserId == toUserId), "already_assigned", "That user already has this task.");
         task.Complete(WorkflowTaskStatus.Delegated, comment, now);
-        _tasks.Add(new WorkflowTask(TenantId, task.Sequence, task.StepName, toUserId, task.Mode, task.DueAt, task.RequireComment, fromUserId));
+        _tasks.Add(new WorkflowTask(TenantId, task.Sequence, task.Lane, task.StepName, toUserId, task.Mode, task.DueAt, task.RequireComment, fromUserId));
         _history.Add(new WorkflowHistoryEntry(TenantId, WorkflowAction.Delegated, fromUserId, fromName, comment, task.Sequence, now, null));
         Raise(new WorkflowTasksAssigned(TenantId, Id, SubjectType, SubjectId, SubjectTitle, [toUserId], task.DueAt));
     }
@@ -246,7 +271,7 @@ public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
         var task = _tasks.First(t => t.Id == taskId && t.IsPending);
         task.Complete(WorkflowTaskStatus.Escalated, "Escalated after SLA breach.", now);
         var due = newSlaHours is > 0 ? now.AddHours(newSlaHours.Value) : (DateTime?)null;
-        _tasks.Add(new WorkflowTask(TenantId, task.Sequence, task.StepName, toUserId, task.Mode, due, task.RequireComment, task.AssigneeUserId));
+        _tasks.Add(new WorkflowTask(TenantId, task.Sequence, task.Lane, task.StepName, toUserId, task.Mode, due, task.RequireComment, task.AssigneeUserId));
         _history.Add(new WorkflowHistoryEntry(TenantId, WorkflowAction.Escalated, null, "System", $"Escalated from SLA breach.", task.Sequence, now, null));
         Raise(new WorkflowTasksAssigned(TenantId, Id, SubjectType, SubjectId, SubjectTitle, [toUserId], due));
     }

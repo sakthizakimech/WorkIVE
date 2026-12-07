@@ -1,0 +1,74 @@
+using HCM.Domain.Security;
+
+namespace HCM.Application.Common.Abstractions;
+
+/// <summary>The authenticated principal for the current request.</summary>
+public interface ICurrentUser
+{
+    bool IsAuthenticated { get; }
+    Guid? UserId { get; }
+    Guid? EmployeeId { get; }
+    string? UserName { get; }
+    string? Email { get; }
+    string Culture { get; }
+    string TimeZone { get; }
+    bool IsPlatformAdmin { get; }
+    bool IsTenantAdmin { get; }
+    string? IpAddress { get; }
+    Guid RequireUserId() => UserId ?? throw new UnauthorizedAccessException("Authentication required.");
+    Guid RequireEmployeeId() => EmployeeId ?? throw new Domain.Common.DomainException("Your user account is not linked to an employee record.", "no_employee");
+}
+
+/// <summary>The tenant resolved for the current request (subdomain, header or JWT claim).</summary>
+public interface ITenantContext
+{
+    Guid? TenantId { get; }
+    string? Subdomain { get; }
+    string? PlanCode { get; }
+    string? ConnectionString { get; }
+    bool HasTenant => TenantId is not null;
+    Guid RequireTenantId() => TenantId ?? throw new Domain.Common.DomainException("A tenant context is required.", "tenant_required");
+    /// <summary>Temporarily switch tenant (background jobs, onboarding, super-admin impersonation).</summary>
+    IDisposable BeginScope(Guid? tenantId, string? planCode = null);
+}
+
+public interface IClock
+{
+    DateTime UtcNow { get; }
+    DateOnly TodayIn(string timeZoneId);
+    DateTime ToLocal(DateTime utc, string timeZoneId);
+    DateTime ToUtc(DateTime local, string timeZoneId);
+    TimeSpan OffsetFor(DateTime utc, string timeZoneId);
+}
+
+public sealed class SystemClock : IClock
+{
+    public DateTime UtcNow => DateTime.UtcNow;
+
+    public static TimeZoneInfo Resolve(string tz)
+    {
+        try { return TimeZoneInfo.FindSystemTimeZoneById(string.IsNullOrWhiteSpace(tz) ? "UTC" : tz); }
+        catch (TimeZoneNotFoundException) { return TimeZoneInfo.Utc; }
+        catch (InvalidTimeZoneException) { return TimeZoneInfo.Utc; }
+    }
+
+    public DateOnly TodayIn(string timeZoneId) => DateOnly.FromDateTime(ToLocal(UtcNow, timeZoneId));
+    public DateTime ToLocal(DateTime utc, string timeZoneId) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Resolve(timeZoneId));
+    public DateTime ToUtc(DateTime local, string timeZoneId) => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Resolve(timeZoneId));
+    public TimeSpan OffsetFor(DateTime utc, string timeZoneId) => Resolve(timeZoneId).GetUtcOffset(utc);
+}
+
+/// <summary>Read side for queries: tracked-free IQueryable over any entity, with global filters applied.</summary>
+public interface IReadStore
+{
+    IQueryable<T> Query<T>() where T : class;
+    /// <summary>Same as Query but ignores the soft-delete filter (tenant filter still applies).</summary>
+    IQueryable<T> QueryIncludingDeleted<T>() where T : class;
+}
+
+/// <summary>Dapper-based raw SQL access for reporting reads (read-replica ready).</summary>
+public interface IReportingConnection
+{
+    Task<IReadOnlyList<IDictionary<string, object?>>> QueryAsync(string sql, object? parameters, CancellationToken ct);
+    Task<T?> ScalarAsync<T>(string sql, object? parameters, CancellationToken ct);
+}
