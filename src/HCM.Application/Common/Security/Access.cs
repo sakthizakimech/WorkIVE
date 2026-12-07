@@ -46,6 +46,8 @@ public interface IAccessService
     /// <summary>Expression restricting employees to those the user may act on with the given permission.</summary>
     Task<Expression<Func<Employee, bool>>> EmployeeFilterAsync(string permission, CancellationToken ct);
     Task<IQueryable<Guid>> ScopedEmployeeIdsAsync(string permission, CancellationToken ct);
+    /// <summary>True when the user sees every employee for the permission (tenant admin or an All-scope grant).</summary>
+    Task<bool> HasUnrestrictedScopeAsync(string permission, CancellationToken ct);
     Task<bool> CanAccessEmployeeAsync(Guid employeeId, string permission, CancellationToken ct);
     Task EnsureCanAccessEmployeeAsync(Guid employeeId, string permission, CancellationToken ct);
     Task<bool> CanViewFieldAsync(string field, Guid? employeeId, CancellationToken ct);
@@ -145,6 +147,12 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
     {
         var filter = await EmployeeFilterAsync(permission, ct);
         return db.QueryIncludingDeleted<Employee>().Where(filter).Select(e => e.Id);
+    }
+
+    public async Task<bool> HasUnrestrictedScopeAsync(string permission, CancellationToken ct)
+    {
+        var access = await GetAsync(ct);
+        return access.IsTenantAdmin || (access.Grants.TryGetValue(permission, out var grants) && grants.Any(g => g.Scope == DataScope.All));
     }
 
     public async Task<bool> CanAccessEmployeeAsync(Guid employeeId, string permission, CancellationToken ct)

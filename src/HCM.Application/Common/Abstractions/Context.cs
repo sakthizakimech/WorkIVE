@@ -17,6 +17,8 @@ public interface ICurrentUser
     string? IpAddress { get; }
     Guid RequireUserId() => UserId ?? throw new UnauthorizedAccessException("Authentication required.");
     Guid RequireEmployeeId() => EmployeeId ?? throw new Domain.Common.DomainException("Your user account is not linked to an employee record.", "no_employee");
+    /// <summary>Runs subsequent work as another user (background jobs acting on behalf of the requester). Dispose to restore.</summary>
+    IDisposable RunAs(Guid userId, Guid? employeeId, string? userName, string culture, bool isTenantAdmin);
 }
 
 /// <summary>The tenant resolved for the current request (subdomain, header or JWT claim).</summary>

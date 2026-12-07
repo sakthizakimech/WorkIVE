@@ -114,5 +114,6 @@ public interface IExportService
     Task<(byte[] Content, string ContentType, string FileName)> ExportAsync(string title, ReportResult result, ExportFormat format, CancellationToken ct);
 }
 
-public sealed record ReportColumnMeta(string Key, string Label, string DataType, bool Masked);
-public sealed record ReportResult(IReadOnlyList<ReportColumnMeta> Columns, IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows, int TotalRows, IReadOnlyDictionary<string, object?>? Totals);
+public sealed record ReportColumnMeta(string Key, string Label, string DataType, string? Format, bool Masked);
+public sealed record ReportResult(IReadOnlyList<ReportColumnMeta> Columns, IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows, int TotalRows, bool HasMore,
+    IReadOnlyDictionary<string, object?>? Totals = null);
