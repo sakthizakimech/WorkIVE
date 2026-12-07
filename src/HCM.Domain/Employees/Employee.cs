@@ -119,6 +119,27 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         Raise(new EmployeeProfileUpdated(TenantId, Id));
     }
 
+    /// <summary>
+    /// GDPR erasure: irreversibly replaces personal data with placeholders while keeping the record (and its payroll/statutory history)
+    /// for legally required retention. Only allowed for separated employees.
+    /// </summary>
+    public void Anonymize(DateTime at)
+    {
+        Rule.Ensure(Status == EmploymentStatus.Terminated, "not_terminated", "Only separated employees can be anonymised.");
+        var token = "ANON-" + Id.ToString("N")[..8].ToUpperInvariant();
+        Name = new PersonName("Former", null, "Employee", null);
+        DisplayName = $"Former employee {token}";
+        WorkEmail = $"{token.ToLowerInvariant()}@anonymised.invalid";
+        PersonalEmail = null; MobilePhone = null; DateOfBirth = null; Religion = null; HomeAddress = null;
+        EmergencyContactName = null; EmergencyContactPhone = null; PhotoUrl = null; Nationality = null;
+        NationalIdNumber = null; TaxIdNumber = null; SocialSecurityNumber = null; CustomFieldsJson = "{}";
+        MaritalStatus = default; Gender = default; TerminationReason = null; UserId = null;
+        _dependents.Clear();
+        _documents.Clear();
+        _bankAccounts.Clear();
+        Raise(new EmployeeAnonymized(TenantId, Id, at));
+    }
+
     public void SetIdentifiers(string? nationalId, string? taxId, string? socialSecurity)
     {
         NationalIdNumber = nationalId;

@@ -117,3 +117,13 @@ public interface IExportService
 public sealed record ReportColumnMeta(string Key, string Label, string DataType, string? Format, bool Masked);
 public sealed record ReportResult(IReadOnlyList<ReportColumnMeta> Columns, IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows, int TotalRows, bool HasMore,
     IReadOnlyDictionary<string, object?>? Totals = null);
+
+/// <summary>Bulk deletes for retention policies (set-based, bypasses change tracking).</summary>
+public interface IDataRetentionStore
+{
+    Task<int> PurgeAuditLogsAsync(Guid tenantId, DateTime before, CancellationToken ct);
+    Task<int> PurgeLoginHistoryAsync(Guid tenantId, DateTime before, CancellationToken ct);
+    Task<int> PurgeNotificationsAsync(Guid tenantId, DateTime before, CancellationToken ct);
+    /// <summary>Removes personal values from audit snapshots of an anonymised employee.</summary>
+    Task<int> ScrubAuditForEntityAsync(Guid tenantId, string entityType, string entityId, CancellationToken ct);
+}

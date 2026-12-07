@@ -142,6 +142,8 @@ internal static class FileAccess
                              && db.Query<Domain.Workflow.WorkflowInstance>().Any(i => i.Id == t.WorkflowInstanceId && i.SubjectId == ownerId), ct)),
             "Letter" => await db.Query<Domain.Requests.LetterRequest>().Where(r => r.Id == ownerId).Select(r => (Guid?)r.EmployeeId).FirstOrDefaultAsync(ct) is { } letterEmp
                         && (letterEmp == user.EmployeeId || await access.CanAccessEmployeeAsync(letterEmp, Permissions.Employees.View, ct)),
+            "Privacy" => await db.Query<Domain.Privacy.DataSubjectRequest>().Where(r => r.Id == ownerId).Select(r => (Guid?)r.EmployeeId).FirstOrDefaultAsync(ct) is { } dsrEmp
+                         && (dsrEmp == user.EmployeeId || acc.Has(Permissions.Tenant.Privacy)),
             _ => false
         };
     }

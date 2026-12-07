@@ -88,6 +88,8 @@ public sealed class Payslip : TenantEntity
 
     internal void Hold(bool hold) => IsOnHold = hold;
     public void AttachPdf(Guid fileId) => PdfFileId = fileId;
+    /// <summary>GDPR erasure: keeps amounts for statutory retention, removes identity and bank details.</summary>
+    public void Anonymize(string placeholderName) { EmployeeName = placeholderName; BankName = null; BankAccount = null; Iban = null; RoutingCode = null; PdfFileId = null; }
 }
 
 /// <summary>Payroll run for one legal entity and period. Lifecycle: Draft → Calculated → InReview → Approved → Locked → Published.</summary>

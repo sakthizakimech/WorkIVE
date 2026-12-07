@@ -25,6 +25,8 @@ public interface IUserAdminService
     Task<UserListItem?> GetAsync(Guid userId, CancellationToken ct);
     Task UnlockAsync(Guid userId, CancellationToken ct);
     Task ResetMfaAsync(Guid userId, CancellationToken ct);
+    /// <summary>GDPR erasure of a login: deactivates it, revokes sessions and replaces name/email/phone with placeholders.</summary>
+    Task DeactivateAndScrubAsync(Guid userId, CancellationToken ct);
 }
 
 public sealed record AuthTokens(string AccessToken, DateTime AccessTokenExpiresAt, string RefreshToken, DateTime RefreshTokenExpiresAt);
