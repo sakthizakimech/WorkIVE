@@ -63,7 +63,7 @@ public static class StandardReports
         R("emp.attrition.department", "Attrition by department", "دوران الموظفين حسب القسم", "Movement", "employees", "Leavers per department in the last 12 months.",
             new(C("department,headcount:sum"), [F("lastWorkingDate", FilterOp.InLastDays, 365)], G("department"), [S("headcount", true)], Chart: Chart("bar", "department", "headcount_sum"))),
         R("emp.notice", "Employees serving notice", "الموظفون في فترة الإشعار", "Movement", "employees", "Employees with a future last working date.",
-            new(C("employeeNumber,employeeName,department,noticeDate,lastWorkingDate,terminationType"), [F("employmentStatus", FilterOp.Eq, "NoticePeriod")], Sort: [S("lastWorkingDate")])),
+            new(C("employeeNumber,employeeName,department,noticeDate,lastWorkingDate,terminationType"), [F("employmentStatus", FilterOp.Eq, "OnNotice")], Sort: [S("lastWorkingDate")])),
         R("emp.probation", "Probation due", "انتهاء فترة التجربة", "Lifecycle", "employees", "Employees whose probation ends in the next 30 days.",
             new(C("employeeNumber,employeeName,department,manager,hireDate,probationEndDate"), [F("probationEndDate", FilterOp.InNextDays, 30), F("confirmationDate", FilterOp.IsNull)], Sort: [S("probationEndDate")])),
         R("emp.anniversaries", "Work anniversaries this month", "ذكرى التوظيف هذا الشهر", "Engagement", "employees", "Employees celebrating a work anniversary this month.",
@@ -206,7 +206,7 @@ public static class StandardReports
         R("asset.overdue", "Overdue asset returns", "الأصول المتأخر إرجاعها", "Assets", "asset_assignments", "Assignments past their expected return date.",
             new(C("employeeName,department,tag,assetName,expectedReturnOn"), [F("isOverdue", FilterOp.Eq, true)], Sort: [S("expectedReturnOn")])),
         R("asset.leaver.clearance", "Leaver asset clearance", "تسوية أصول المغادرين", "Assets", "asset_assignments", "Assets still held by employees serving notice or separated.",
-            new(C("employeeName,department,employmentStatus,tag,assetName,assignedOn"), [F("isOpen", FilterOp.Eq, true), F("employmentStatus", FilterOp.In, new[] { "NoticePeriod", "Terminated" })])),
+            new(C("employeeName,department,employmentStatus,tag,assetName,assignedOn"), [F("isOpen", FilterOp.Eq, true), F("employmentStatus", FilterOp.In, new[] { "OnNotice", "Terminated" })])),
 
         // ---------------- Workflow & security ----------------
         R("wf.pending", "Pending approvals", "الموافقات المعلقة", "Workflow", "workflow_tasks", "Open approval tasks by approver.",
