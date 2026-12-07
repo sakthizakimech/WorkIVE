@@ -17,3 +17,6 @@ public record PageRequest(int Page = 1, int PageSize = 25, string? Search = null
 
 public sealed record LookupItem(Guid Id, string Code, string Name);
 public sealed record IdResponse(Guid Id);
+
+/// <summary>Binary file produced by a query (exports, PDFs).</summary>
+public sealed record FileDto(byte[] Content, string ContentType, string FileName);
