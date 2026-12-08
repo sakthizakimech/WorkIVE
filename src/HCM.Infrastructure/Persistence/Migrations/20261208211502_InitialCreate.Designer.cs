@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HCM.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(HcmDbContext))]
-    [Migration("20261208211249_InitialCreate")]
+    [Migration("20261208211502_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -29,7 +29,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Assets.Asset", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AttributesJson")
@@ -158,7 +157,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Assets.AssetAssignment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("AssetId")
@@ -236,7 +234,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Assets.AssetCategory", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AttributeSchemaJson")
@@ -316,7 +313,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Assets.AssetRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("CategoryId")
@@ -386,7 +382,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Assets.MaintenanceRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("AssetId")
@@ -454,7 +449,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.AttendancePunch", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("AttendanceRecordId")
@@ -539,7 +533,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.AttendanceRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("ApprovedOvertimeMinutes")
@@ -633,7 +626,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.BiometricDevice", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BranchId")
@@ -697,7 +689,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.OvertimeRule", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -784,7 +775,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.RegularizationRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -851,7 +841,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.Shift", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("AbsentThresholdMinutes")
@@ -949,7 +938,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.ShiftAssignment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1007,7 +995,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.Timesheet", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1062,7 +1049,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Attendance.TimesheetEntry", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1127,7 +1113,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Audit.AuditLog", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Action")
@@ -1212,7 +1197,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.BusinessRuleDefinition", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Category")
@@ -1284,7 +1268,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.DocumentTemplate", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("AvailableInEss")
@@ -1363,7 +1346,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.FormLayout", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("CountryCode")
@@ -1424,7 +1406,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.ListView", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ColumnsJson")
@@ -1492,7 +1473,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.LookupType", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -1547,7 +1527,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.LookupValue", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -1613,7 +1592,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.MenuItem", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AccentColor")
@@ -1701,7 +1679,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.NotificationTemplate", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Body")
@@ -1765,7 +1742,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.NumberSequence", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -1839,7 +1815,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.SettingDefinition", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Category")
@@ -1920,7 +1895,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.SettingValue", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ChangeNote")
@@ -1994,7 +1968,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Configuration.TranslationOverride", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2053,7 +2026,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Dashboards.Dashboard", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Audience")
@@ -2122,7 +2094,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Dashboards.DashboardWidget", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ConfigJson")
@@ -2196,7 +2167,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.BankAccount", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AccountName")
@@ -2276,7 +2246,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.ChecklistItem", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("CompletedAt")
@@ -2354,7 +2323,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.Dependent", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2425,7 +2393,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.Employee", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BranchId")
@@ -2642,7 +2609,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.EmployeeChangeRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("AppliedAt")
@@ -2714,7 +2680,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.EmployeeDocument", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2785,7 +2750,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.EmploymentContract", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContractNumber")
@@ -2866,7 +2830,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.JobAssignment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BranchId")
@@ -2956,7 +2919,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.SalaryComponentAmount", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Amount")
@@ -3012,7 +2974,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Employees.SalaryRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -3081,7 +3042,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Files.StoredFile", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Category")
@@ -3162,7 +3122,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Integration.IdempotencyRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContentType")
@@ -3228,7 +3187,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Integration.ImportJob", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -3302,7 +3260,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Integration.OutboxMessage", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Attempts")
@@ -3366,7 +3323,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Integration.WebhookDelivery", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("At")
@@ -3435,7 +3391,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Integration.WebhookSubscription", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("ConsecutiveFailures")
@@ -3500,7 +3455,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Leave.Holiday", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -3561,7 +3515,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Leave.HolidayCalendar", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("CountryCode")
@@ -3615,7 +3568,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Leave.LeaveLedgerEntry", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Amount")
@@ -3692,7 +3644,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Leave.LeavePolicy", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AccrualFrequency")
@@ -3805,7 +3756,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Leave.LeaveRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("AttachmentFileId")
@@ -3905,7 +3855,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Leave.LeaveType", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("AllowHalfDay")
@@ -4028,7 +3977,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Notifications.Announcement", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AudienceType")
@@ -4103,7 +4051,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Notifications.Notification", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Body")
@@ -4183,7 +4130,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Notifications.PushSubscription", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Auth")
@@ -4244,7 +4190,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.Branch", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Address")
@@ -4314,7 +4259,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.CostCenter", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -4374,7 +4318,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.Country", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AddressFormat")
@@ -4466,7 +4409,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.CustomFieldDefinition", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("CountryCodes")
@@ -4555,7 +4497,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.Department", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("BranchId")
@@ -4624,7 +4565,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.ExchangeRate", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -4681,7 +4621,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.Grade", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -4749,7 +4688,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.LegalEntity", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Address")
@@ -4833,7 +4771,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.Position", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -4899,7 +4836,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Organization.Team", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -4955,7 +4891,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.Loan", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -5042,7 +4977,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.LoanRepayment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Amount")
@@ -5103,7 +5037,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.PayComponent", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("BaseComponentCode")
@@ -5222,7 +5155,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.PayrollAdjustment", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Amount")
@@ -5298,7 +5230,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.PayrollRun", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("ApprovedAt")
@@ -5418,7 +5349,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.Payslip", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("BankAccount")
@@ -5545,7 +5475,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.PayslipLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Amount")
@@ -5622,7 +5551,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.SalaryStructure", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -5686,7 +5614,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Payroll.SalaryStructureLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ComponentCode")
@@ -5745,7 +5672,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Privacy.ConsentRecord", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -5808,7 +5734,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Privacy.DataSubjectRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("CompletedAt")
@@ -5879,7 +5804,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Reporting.ExportJob", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("CompletedAt")
@@ -5955,7 +5879,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Reporting.ReportDefinition", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Category")
@@ -6038,7 +5961,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Reporting.ReportSubscription", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6116,7 +6038,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Requests.LetterRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Addressee")
@@ -6190,7 +6111,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Requests.RequestType", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Category")
@@ -6256,7 +6176,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Requests.ServiceRequest", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AttachmentFileIds")
@@ -6335,7 +6254,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Security.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6408,7 +6326,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Security.GroupPermission", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6460,7 +6377,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Security.LoginHistory", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("At")
@@ -6529,7 +6445,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Security.UserGroup", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -6598,7 +6513,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Security.UserGroupMember", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6659,7 +6573,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Tenancy.Invoice", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6750,7 +6663,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Tenancy.InvoiceLine", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6804,7 +6716,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Tenancy.Plan", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Code")
@@ -6891,7 +6802,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Tenancy.PlanPrice", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("AnnualPerEmployee")
@@ -6946,7 +6856,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Tenancy.Subscription", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("BillingCycle")
@@ -7041,7 +6950,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Tenancy.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("BaseCurrency")
@@ -7134,7 +7042,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Workflow.ApprovalDelegation", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAt")
@@ -7199,7 +7106,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Workflow.WorkflowDefinition", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("AllowCancelByInitiator")
@@ -7276,7 +7182,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Workflow.WorkflowHistoryEntry", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Action")
@@ -7348,7 +7253,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Workflow.WorkflowInstance", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("CompletedAt")
@@ -7443,7 +7347,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Workflow.WorkflowStepDefinition", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("AllowDelegation")
@@ -7541,7 +7444,6 @@ namespace HCM.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("HCM.Domain.Workflow.WorkflowTask", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("ActedAt")

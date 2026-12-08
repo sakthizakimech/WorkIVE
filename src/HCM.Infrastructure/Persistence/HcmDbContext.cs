@@ -151,6 +151,8 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
         {
             var clr = et.ClrType;
             b.Entity(clr).Property(nameof(Entity.RowVersion)).IsRowVersion();
+            // Keys are generated client-side (Guid v7); without this, new children reached through a tracked parent's navigation are treated as existing rows.
+            b.Entity(clr).Property(nameof(Entity.Id)).ValueGeneratedNever();
             b.Entity(clr).Ignore(nameof(Entity.DomainEvents));
             if (typeof(ITenantScoped).IsAssignableFrom(clr)) b.Entity(clr).HasIndex(nameof(ITenantScoped.TenantId));
             b.Entity(clr).HasQueryFilter(BuildFilter(clr));
