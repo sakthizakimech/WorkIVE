@@ -48,6 +48,7 @@ export const ENUMS: Record<string, string[]> = {
   SettingScope: ['Tenant', 'Country', 'LegalEntity', 'Branch', 'Department', 'Employee'],
   RuleCategory: ['Eligibility', 'Penalty', 'Overtime', 'Payroll', 'Alert', 'Validation', 'Workflow'],
   AnnouncementAudienceType: ['Everyone', 'LegalEntity', 'Department', 'Branch', 'Country'],
+  Aggregate: ['None', 'Sum', 'Avg', 'Count', 'CountDistinct', 'Min', 'Max'],
   ReportVisibility: ['Private', 'Shared', 'Published'],
   ExportFormat: ['Excel', 'Csv', 'Pdf'],
   DataSubjectRequestType: ['Export', 'Erasure', 'Rectification'],
