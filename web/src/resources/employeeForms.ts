@@ -43,3 +43,24 @@ export const jobFields: FieldDef[] = [
   { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
   { key: 'jobTitle', required: true, span: 2 }, { key: 'notes', type: 'textarea' }, { key: 'requireApproval', type: 'bool' }
 ]
+
+export interface CustomFieldDef { key: string; label: Record<string, string>; fieldType: string; isRequired: boolean; isActive: boolean; order: number; options: { value: string; label: Record<string, string> | string }[]; lookupTypeCode: string | null; countryCodes: string[] }
+const CF_TYPES: Record<string, FieldDef['type']> = { Text: 'text', TextArea: 'textarea', Number: 'number', Decimal: 'decimal', Date: 'date', Boolean: 'bool', Lookup: 'select', MultiSelect: 'multiselect', File: 'file', Email: 'email', Phone: 'text' }
+const labelOf = (l: Record<string, string> | string) => (typeof l === 'string' ? l : (l[document.documentElement.lang] ?? l.en ?? Object.values(l)[0] ?? ''))
+
+/** Tenant-defined custom fields, as form fields keyed `cf:<key>` (filtered by the employee's country). */
+export function customFieldDefs(defs: CustomFieldDef[], countryCode?: string | null): FieldDef[] {
+  return defs
+    .filter(d => d.isActive && (!d.countryCodes?.length || (countryCode && d.countryCodes.includes(countryCode))))
+    .sort((a, b) => a.order - b.order)
+    .map(d => ({
+      key: `cf:${d.key}`, label: labelOf(d.label), type: CF_TYPES[d.fieldType] ?? 'text', required: d.isRequired,
+      options: d.lookupTypeCode ? `lookup:${d.lookupTypeCode}` : d.options?.length ? d.options.map(o => ({ value: o.value, label: labelOf(o.label) })) : undefined
+    }))
+}
+export function customFieldValues(json: string | null | undefined): Model {
+  try { return Object.fromEntries(Object.entries(JSON.parse(json || '{}') as Model).map(([k, v]) => [`cf:${k}`, v])) } catch { return {} }
+}
+export function customFieldJson(m: Model): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith('cf:')).map(([k, v]) => [k.slice(3), v ?? null])))
+}

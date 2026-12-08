@@ -5,8 +5,8 @@ import type { FieldDef, Model } from '@/resources/types'
 
 /** Renders a list of field definitions in a responsive two-column grid, with server validation messages. */
 const props = defineProps<{ fields: FieldDef[]; model: Model; errors?: Record<string, string>; isEdit?: boolean }>()
-const { t } = useI18n()
-const labelOf = (f: FieldDef) => (f.label ? t(f.label) : t(`fields.${f.key}`))
+const { t, te } = useI18n()
+const labelOf = (f: FieldDef) => (f.label ? (te(f.label) ? t(f.label) : f.label) : t(`fields.${f.key}`))
 const visible = (f: FieldDef) => !f.showWhen || f.showWhen(props.model)
 </script>
 

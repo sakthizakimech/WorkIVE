@@ -507,6 +507,26 @@ internal sealed class SaveTimesheetHandler(IRepository<Timesheet> repo, ICurrent
     }
 }
 
+public sealed record TeamTimesheetDto(Guid Id, Guid EmployeeId, string EmployeeName, DateOnly WeekStart, bool IsSubmitted, bool IsApproved, decimal TotalHours, IReadOnlyList<TimesheetEntryDto> Entries);
+
+/// <summary>Timesheets of employees in the approver's data scope, for a week (submitted ones by default).</summary>
+[RequirePermission(Permissions.Attendance.TimesheetApprove), RequireModule(Modules.Attendance)]
+public sealed record ListTeamTimesheetsQuery(DateOnly? WeekStart = null, bool PendingOnly = true) : IQuery<IReadOnlyList<TeamTimesheetDto>>;
+internal sealed class ListTeamTimesheetsHandler(IReadStore db, IAccessService access) : IRequestHandler<ListTeamTimesheetsQuery, IReadOnlyList<TeamTimesheetDto>>
+{
+    public async Task<IReadOnlyList<TeamTimesheetDto>> Handle(ListTeamTimesheetsQuery q, CancellationToken ct)
+    {
+        var filter = await access.EmployeeFilterAsync(Permissions.Attendance.TimesheetApprove, ct);
+        var employees = db.Query<Employee>().Where(filter);
+        var sheets = db.Query<Timesheet>().Include(t => t.Entries).Where(t => t.IsSubmitted);
+        if (q.WeekStart is { } week) sheets = sheets.Where(t => t.WeekStart == week);
+        if (q.PendingOnly) sheets = sheets.Where(t => !t.IsApproved);
+        var rows = await (from t in sheets join e in employees on t.EmployeeId equals e.Id orderby t.WeekStart descending, e.DisplayName select new { t, e.DisplayName }).Take(500).ToListAsync(ct);
+        return rows.Select(r => new TeamTimesheetDto(r.t.Id, r.t.EmployeeId, r.DisplayName, r.t.WeekStart, r.t.IsSubmitted, r.t.IsApproved, r.t.TotalHours,
+            r.t.Entries.OrderBy(x => x.Date).Select(x => new TimesheetEntryDto(x.Date, x.Project, x.Task, x.Hours, x.Notes)).ToList())).ToList();
+    }
+}
+
 [RequirePermission(Permissions.Attendance.TimesheetApprove), RequireModule(Modules.Attendance)]
 public sealed record ApproveTimesheetCommand(Guid TimesheetId, bool Approve) : ICommand;
 internal sealed class ApproveTimesheetHandler(IRepository<Timesheet> repo, IAccessService access) : IRequestHandler<ApproveTimesheetCommand>

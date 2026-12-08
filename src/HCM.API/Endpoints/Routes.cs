@@ -164,6 +164,7 @@ public static class Routes
         g.Post<SaveOvertimeRuleCommand>("/overtime-rules");
         g.Get<GetRosterQuery>("/roster");
         g.Post<AssignRosterCommand>("/roster");
+        g.Get<ListTeamTimesheetsQuery>("/timesheets");
         g.Post<ApproveTimesheetCommand>("/timesheets/{timesheetId:guid}/decision");
         g.Post<RegisterDeviceCommand>("/devices");
         g.Post<ImportDevicePunchesCommand>("/devices/punches");

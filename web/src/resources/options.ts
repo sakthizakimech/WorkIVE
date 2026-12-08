@@ -58,6 +58,9 @@ export const ENUMS: Record<string, string[]> = {
   PlanTier: ['Free', 'Basic', 'Pro', 'Enterprise'],
   BillingCycle: ['Monthly', 'Annual'],
   UserAdminAction: ['Activate', 'Deactivate', 'ResetPassword', 'RevokeSessions', 'Unlock', 'ResetMfa', 'GrantAdmin', 'RevokeAdmin'],
+  WorkflowSubjectType: ['LeaveRequest', 'AttendanceRegularization', 'PayrollRun', 'EmployeeChange', 'AssetRequest', 'AssetAssignment', 'Onboarding', 'Offboarding', 'LetterRequest', 'ServiceRequest', 'OvertimeRequest', 'LeaveEncashment', 'Loan'],
+  JobChangeReason: ['Hire', 'Transfer', 'Promotion', 'Demotion', 'Reorganization', 'Correction'],
+  ExportJobStatus: ['Queued', 'Running', 'Completed', 'Failed'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }
 
@@ -111,7 +114,9 @@ export async function resolveOptions(source: OptionSource | undefined): Promise<
   if (Array.isArray(source)) return source
   if (typeof source === 'function') return source()
   if (source.startsWith('enum:')) return enumOptions(source.slice(5))
-  const loader = loaders[source]
+  const loader = source.startsWith('lookup:')
+    ? () => http.get<{ code: string; label: string }[]>(`/config/lookups/${source.slice(7)}`).then(r => r.map(o => ({ value: o.code, label: o.label })))
+    : loaders[source]
   if (!loader) throw new Error(`Unknown option source '${source}'`)
   if (!cache.has(source)) cache.set(source, loader().catch(e => { cache.delete(source); throw e }))
   return cache.get(source)!

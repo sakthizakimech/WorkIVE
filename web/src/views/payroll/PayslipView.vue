@@ -19,13 +19,14 @@ onMounted(async () => { slip.value = (await notify.attempt(() => http.get<Paysli
 const earnings = computed(() => slip.value?.lines.filter(l => l.type === 'Earning') ?? [])
 const deductions = computed(() => slip.value?.lines.filter(l => l.type === 'Deduction') ?? [])
 const employer = computed(() => slip.value?.lines.filter(l => l.type === 'EmployerContribution') ?? [])
+const print = () => window.print()
 const back = computed(() => (route.path.startsWith('/me') ? '/me/payslips' : slip.value ? `/payroll/runs/${slip.value.payrollRunId}` : '/payroll/runs'))
 </script>
 
 <template>
   <div>
     <PageHeader :title="slip ? `${$t('nav.payslip')} — ${monthName(slip.month, slip.year)}` : $t('nav.payslip')" :back="back">
-      <Button v-if="slip" :label="$t('common.print')" icon="pi pi-print" outlined class="no-print" @click="() => window.print()" />
+      <Button v-if="slip" :label="$t('common.print')" icon="pi pi-print" outlined class="no-print" @click="print" />
       <Button v-if="slip" :label="$t('common.download')" icon="pi pi-file-pdf" class="no-print" @click="notify.attempt(() => http.download(`/payroll/payslips/${slip!.id}/pdf`))" />
     </PageHeader>
     <Skeleton v-if="!slip" height="24rem" />

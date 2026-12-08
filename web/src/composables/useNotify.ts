@@ -9,8 +9,14 @@ export function useNotify() {
   const confirm = useConfirm()
   const { t, te } = useI18n()
 
-  const success = (summary: string, detail?: string) => toast.add({ severity: 'success', summary: te(summary) ? t(summary) : summary, detail, life: 3500 })
-  const info = (summary: string, detail?: string) => toast.add({ severity: 'info', summary: te(summary) ? t(summary) : summary, detail, life: 4000 })
+  type Detail = string | Record<string, unknown>
+  const text = (key: string, d?: Detail) => (te(key) ? (typeof d === 'object' ? t(key, d) : t(key)) : key)
+  const show = (severity: 'success' | 'info' | 'warn', life: number) => (summary: string, detail?: Detail) =>
+    toast.add({ severity, summary: text(summary, detail), detail: typeof detail === 'string' ? detail : undefined, life })
+  /** Second argument: a detail line, or interpolation values for the summary key. */
+  const success = show('success', 3500)
+  const info = show('info', 4000)
+  const warn = show('warn', 6000)
 
   function error(e: unknown) {
     if (e instanceof ApiError) {
@@ -50,5 +56,5 @@ export function useNotify() {
       })
     )
 
-  return { success, info, error, attempt, ask, toast }
+  return { success, info, warn, error, attempt, ask, toast }
 }
