@@ -1,0 +1,28 @@
+@import "tailwindcss";
+@plugin "tailwindcss-primeui";
+@custom-variant dark (&:where(.app-dark, .app-dark *));
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
+@custom-variant ltr (&:where([dir="ltr"], [dir="ltr"] *));
+
+:root {
+  --hcm-sidebar: #0f172a;
+  --hcm-accent: #4f46e5;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, "Noto Sans Arabic", Tahoma, sans-serif;
+}
+html[dir="rtl"] { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif; }
+html, body, #app { min-height: 100%; }
+body { -webkit-font-smoothing: antialiased; }
+
+/* Icons that point in a reading direction flip in RTL. */
+[dir="rtl"] .pi-arrow-left, [dir="rtl"] .pi-arrow-right, [dir="rtl"] .pi-angle-left, [dir="rtl"] .pi-angle-right,
+[dir="rtl"] .pi-chevron-left, [dir="rtl"] .pi-chevron-right, [dir="rtl"] .pi-sign-out { transform: scaleX(-1); }
+
+.p-datatable .p-datatable-tbody > tr > td { vertical-align: middle; }
+.hcm-card { @apply rounded-xl border border-surface-200 bg-surface-0 p-4 dark:border-surface-800 dark:bg-surface-900; }
+.hcm-label { @apply text-xs font-medium uppercase tracking-wide text-surface-500; }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; }
+}

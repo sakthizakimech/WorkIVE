@@ -1,0 +1,6 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Signing in…</title></head>
+<body><script>
+  if (window.opener) { window.opener.postMessage({ type: 'hcm-sso', hash: location.hash }, location.origin); window.close() }
+  else location.replace('/login')
+</script></body></html>

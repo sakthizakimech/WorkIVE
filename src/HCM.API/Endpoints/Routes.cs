@@ -412,5 +412,8 @@ public static class Routes
         g.Get<GetPublicTenantInfoQuery>("/tenants/{subdomain}");
         g.Get<GetTranslationOverridesQuery>("/translations/{language}");
         g.Get<DownloadPublicFileQuery>("/files/{fileId:guid}");
+        // Web Push: browsers need the VAPID public key to subscribe (it is public by design).
+        g.MapGet("/push-key", (IConfiguration configuration) => Results.Ok(new { publicKey = configuration["Push:VapidPublicKey"] }))
+            .AllowAnonymous().WithName("GetPushPublicKey");
     }
 }

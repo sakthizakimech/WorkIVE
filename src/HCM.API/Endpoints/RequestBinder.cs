@@ -25,7 +25,7 @@ public static class RequestBinder
 
         foreach (var (key, values) in http.Request.Query)
         {
-            if (props.TryGetValue(key, out var p))
+            if (props.TryGetValue(key, out var p) && !IsComplex(p.PropertyType))
             {
                 if (!obj.ContainsKey(p.Name)) obj[p.Name] = Convert(p.PropertyType, values.Where(v => v is not null).Select(v => v!).ToArray());
                 continue;
