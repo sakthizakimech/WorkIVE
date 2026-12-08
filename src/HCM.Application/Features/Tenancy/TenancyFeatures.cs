@@ -165,6 +165,7 @@ internal sealed class CompleteOnboardingStepHandler(IRepository<Tenant> tenants,
                 if (sub?.Status == SubscriptionStatus.Active) t.Activate(); else t.StartTrial();
             }
             await cache.RemoveAsync($"tenant:sub:{t.Subdomain}", ct);
+            await cache.RemoveAsync($"tenant:id:{t.Id}", ct);
         }
         t.AdvanceOnboarding(c.Step);
         return await sender.Send(new GetOnboardingStatusQuery(), ct);
@@ -208,6 +209,7 @@ internal sealed class UpdateTenantProfileHandler(IRepository<Tenant> tenants, IT
         var t = await tenants.GetRequiredAsync(tenant.RequireTenantId(), ct);
         t.UpdateProfile(c.Name.Trim(), c.DefaultCulture, c.DefaultTimeZone, c.ContactEmail);
         await cache.RemoveAsync($"tenant:sub:{t.Subdomain}", ct);
+        await cache.RemoveAsync($"tenant:id:{t.Id}", ct);
     }
 }
 
@@ -476,6 +478,7 @@ internal sealed class HandlePaymentWebhookHandler(IRepository<Invoice> invoices,
             await uow.SaveChangesAsync(ct);
             await cache.RemoveByPrefixAsync($"t:{tenantId}:", ct);
             await cache.RemoveAsync($"tenant:sub:{tenant.Subdomain}", ct);
+            await cache.RemoveAsync($"tenant:id:{tenant.Id}", ct);
         }
         await cache.SetAsync(dedupeKey, "1", TimeSpan.FromDays(7), ct);
         return true;
@@ -546,6 +549,7 @@ public sealed class BillingJob(IReadStore db, IRepository<Subscription> subs, IR
         await uow.SaveChangesAsync(ct);
         await cache.RemoveByPrefixAsync($"t:{sub.TenantId}:", ct);
         await cache.RemoveAsync($"tenant:sub:{tenant.Subdomain}", ct);
+        await cache.RemoveAsync($"tenant:id:{tenant.Id}", ct);
     }
 
     private async Task RenewAsync(Subscription sub, Tenant tenant, DateTime now, CancellationToken ct)

@@ -41,11 +41,12 @@ public static class DependencyInjection
             options.UseSqlServer(tenant.ConnectionString ?? defaultConnection, sql =>
             {
                 sql.MigrationsAssembly(typeof(HcmDbContext).Assembly.FullName);
-                sql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null);
+                // No retrying execution strategy: the transaction pipeline behaviour uses explicit transactions.
                 sql.CommandTimeout(60);
                 sql.UseQuerySplittingBehavior(QuerySplittingBehavior.SingleQuery);
             });
-            options.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
+            // Tracking stays the default so aggregates loaded through repositories persist their changes;
+            // read handlers go through IReadStore, which applies AsNoTracking() explicitly.
             if (environment.IsDevelopment()) options.EnableSensitiveDataLogging().EnableDetailedErrors();
         });
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -80,10 +81,16 @@ public static class DependencyInjection
             .Validate(o => !string.IsNullOrEmpty(o.SigningKey) && o.SigningKey.Length >= 32, "Jwt:SigningKey must be at least 32 characters.")
             .ValidateOnStart();
         services.AddScoped<IUserDirectory, UserDirectory>();
-        services.AddScoped<IIdentityService, IdentityService>();
+        services.AddScoped<IdentityService>();
+        services.AddScoped<IIdentityService>(sp => sp.GetRequiredService<IdentityService>());
         services.AddScoped<IUserAdminService, UserAdminService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<SessionValidator>();
+
+        // Statutory payroll rules per country (UAE: GPSSA/WPS/gratuity, India: PF/ESI/PT/TDS/gratuity).
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.UaePayrollRule>();
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.IndiaPayrollRule>();
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRuleRegistry, HCM.Domain.Payroll.PayrollCountryRuleRegistry>();
 
         // ---- Cache ----
         var redis = configuration["Redis:Configuration"];

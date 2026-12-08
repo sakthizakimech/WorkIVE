@@ -32,26 +32,27 @@ public sealed record LeaveDaysPreview(decimal Days, decimal Available, bool Suff
 
 // ======================= Balances & ledger =======================
 [Authenticated, RequireModule(Modules.Leave)]
-public sealed record GetLeaveBalancesQuery(Guid? EmployeeId, int Year) : IQuery<IReadOnlyList<LeaveBalanceDto>>;
-internal sealed class GetLeaveBalancesHandler(ILeaveBalanceService balances, ICurrentUser user, IAccessService access) : IRequestHandler<GetLeaveBalancesQuery, IReadOnlyList<LeaveBalanceDto>>
+public sealed record GetLeaveBalancesQuery(Guid? EmployeeId = null, int? Year = null) : IQuery<IReadOnlyList<LeaveBalanceDto>>;
+internal sealed class GetLeaveBalancesHandler(ILeaveBalanceService balances, ICurrentUser user, IAccessService access, IClock clock) : IRequestHandler<GetLeaveBalancesQuery, IReadOnlyList<LeaveBalanceDto>>
 {
     public async Task<IReadOnlyList<LeaveBalanceDto>> Handle(GetLeaveBalancesQuery q, CancellationToken ct)
     {
         var employeeId = q.EmployeeId ?? user.RequireEmployeeId();
         if (employeeId != user.EmployeeId) await access.EnsureCanAccessEmployeeAsync(employeeId, Permissions.Leave.BalanceView, ct);
-        return await balances.GetBalancesAsync(employeeId, q.Year, user.Culture, ct);
+        return await balances.GetBalancesAsync(employeeId, q.Year ?? clock.UtcNow.Year, user.Culture, ct);
     }
 }
 
 [Authenticated, RequireModule(Modules.Leave)]
-public sealed record GetLeaveLedgerQuery(Guid? EmployeeId, Guid LeaveTypeId, int Year) : IQuery<IReadOnlyList<LedgerEntryDto>>;
-internal sealed class GetLeaveLedgerHandler(IReadStore db, ICurrentUser user, IAccessService access) : IRequestHandler<GetLeaveLedgerQuery, IReadOnlyList<LedgerEntryDto>>
+public sealed record GetLeaveLedgerQuery(Guid? EmployeeId, Guid LeaveTypeId, int? Year = null) : IQuery<IReadOnlyList<LedgerEntryDto>>;
+internal sealed class GetLeaveLedgerHandler(IReadStore db, ICurrentUser user, IAccessService access, IClock clock) : IRequestHandler<GetLeaveLedgerQuery, IReadOnlyList<LedgerEntryDto>>
 {
     public async Task<IReadOnlyList<LedgerEntryDto>> Handle(GetLeaveLedgerQuery q, CancellationToken ct)
     {
         var employeeId = q.EmployeeId ?? user.RequireEmployeeId();
         if (employeeId != user.EmployeeId) await access.EnsureCanAccessEmployeeAsync(employeeId, Permissions.Leave.BalanceView, ct);
-        return await db.Query<LeaveLedgerEntry>().Where(l => l.EmployeeId == employeeId && l.LeaveTypeId == q.LeaveTypeId && l.Year == q.Year)
+        var year = q.Year ?? clock.UtcNow.Year;
+        return await db.Query<LeaveLedgerEntry>().Where(l => l.EmployeeId == employeeId && l.LeaveTypeId == q.LeaveTypeId && l.Year == year)
             .OrderBy(l => l.EntryDate).ThenBy(l => l.CreatedAt)
             .Select(l => new LedgerEntryDto(l.Id, l.EntryDate, l.EntryType, l.Amount, l.Notes, l.ReferenceId)).ToListAsync(ct);
     }

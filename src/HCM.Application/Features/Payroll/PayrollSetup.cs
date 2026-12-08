@@ -213,12 +213,14 @@ public sealed record PayrollAdjustmentDto(Guid Id, Guid EmployeeId, string Emplo
     DateOnly? RetroFrom, DateOnly? RetroTo, Guid? ProcessedInRunId);
 
 [RequirePermission(Permissions.Payroll.AdjustmentManage, Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record ListPayrollAdjustmentsQuery(int Year, int Month, Guid? EmployeeId) : IQuery<IReadOnlyList<PayrollAdjustmentDto>>;
+public sealed record ListPayrollAdjustmentsQuery(int? Year = null, int? Month = null, Guid? EmployeeId = null) : IQuery<IReadOnlyList<PayrollAdjustmentDto>>;
 
-internal sealed class ListPayrollAdjustmentsHandler(IReadStore db, IAccessService access) : IRequestHandler<ListPayrollAdjustmentsQuery, IReadOnlyList<PayrollAdjustmentDto>>
+internal sealed class ListPayrollAdjustmentsHandler(IReadStore db, IAccessService access, IClock clock) : IRequestHandler<ListPayrollAdjustmentsQuery, IReadOnlyList<PayrollAdjustmentDto>>
 {
     public async Task<IReadOnlyList<PayrollAdjustmentDto>> Handle(ListPayrollAdjustmentsQuery q, CancellationToken ct)
     {
+        // Defaults to the current payroll month.
+        q = q with { Year = q.Year ?? clock.UtcNow.Year, Month = q.Month ?? clock.UtcNow.Month };
         var scoped = await access.ScopedEmployeeIdsAsync(Permissions.Payroll.View, ct);
         var query = from a in db.Query<PayrollAdjustment>()
                     join e in db.Query<Employee>() on a.EmployeeId equals e.Id

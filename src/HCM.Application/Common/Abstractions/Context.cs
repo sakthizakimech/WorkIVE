@@ -14,6 +14,8 @@ public interface ICurrentUser
     string TimeZone { get; }
     bool IsPlatformAdmin { get; }
     bool IsTenantAdmin { get; }
+    /// <summary>True when the caller authenticated with an API key rather than as a person.</summary>
+    bool IsApiClient => false;
     string? IpAddress { get; }
     Guid RequireUserId() => UserId ?? throw new UnauthorizedAccessException("Authentication required.");
     Guid RequireEmployeeId() => EmployeeId ?? throw new Domain.Common.DomainException("Your user account is not linked to an employee record.", "no_employee");

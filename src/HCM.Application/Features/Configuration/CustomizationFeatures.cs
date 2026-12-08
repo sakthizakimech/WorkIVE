@@ -537,6 +537,7 @@ internal sealed class UpdateBrandingHandler(IRepository<Tenant> tenants, ITenant
         var t = await tenants.GetRequiredAsync(tenant.RequireTenantId(), ct);
         t.UpdateBranding(new Branding(c.LogoUrl, c.PrimaryColor, c.AccentColor, c.SidebarColor, c.LoginBackgroundUrl, c.LoginTagline, c.Theme));
         await cache.RemoveAsync($"tenant:sub:{t.Subdomain}", ct);
+        await cache.RemoveAsync($"tenant:id:{t.Id}", ct);
     }
 }
 

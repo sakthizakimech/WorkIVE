@@ -76,6 +76,7 @@ public sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
     public string TimeZone => Claim(HcmClaims.TimeZone) ?? "UTC";
     public bool IsPlatformAdmin => Active is null && Claim(HcmClaims.PlatformAdmin) == "1";
     public bool IsTenantAdmin => Active?.IsTenantAdmin ?? Claim(HcmClaims.TenantAdmin) == "1";
+    public bool IsApiClient => Active is null && Claim(HcmClaims.ApiKey) is not null;
     public string? IpAddress => http.HttpContext?.Connection.RemoteIpAddress?.ToString();
 
     public IDisposable RunAs(Guid userId, Guid? employeeId, string? userName, string culture, bool isTenantAdmin)

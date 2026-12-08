@@ -127,6 +127,7 @@ internal sealed class PlatformTenantActionHandler(IRepository<Tenant> tenants, I
         }
         await cache.RemoveByPrefixAsync($"t:{t.Id}:", ct);
         await cache.RemoveAsync($"tenant:sub:{t.Subdomain}", ct);
+        await cache.RemoveAsync($"tenant:id:{t.Id}", ct);
     }
 }
 

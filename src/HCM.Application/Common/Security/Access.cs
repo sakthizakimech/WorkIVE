@@ -99,7 +99,7 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
         }
 
         var unmasked = memberships.SelectMany(m => m.UnmaskedFields).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return new UserAccess(userId, info?.EmployeeId, deptId, leId, country, info?.IsTenantAdmin ?? false,
+        return new UserAccess(userId, info?.EmployeeId, deptId, leId, country, info?.IsTenantAdmin ?? (user.IsTenantAdmin && user.IsApiClient),
             grants.ToDictionary(k => k.Key, v => (IReadOnlyList<ScopeGrant>)v.Value), unmasked, memberships.Select(m => m.Code).Distinct().ToList());
     }
 
