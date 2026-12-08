@@ -33,7 +33,7 @@ public sealed class JwtOptions
 /// <summary>Password, SSO and MFA sign-in with short-lived JWT access tokens and rotating, reuse-detecting refresh tokens.</summary>
 public sealed class AuthService(
     UserManager<AppUser> users, HcmDbContext db, ITenantContext tenantContext, ISettingsProvider<SecuritySettings> securitySettings, IFeatureGate features,
-    IOptions<JwtOptions> jwtOptions, IConfiguration configuration, IEmailSender email, IClock clock, ILogger<AuthService> logger) : IAuthService
+    IOptions<JwtOptions> jwtOptions, IConfiguration configuration, IEmailSender email, ICacheService cache, IClock clock, ILogger<AuthService> logger) : IAuthService
 {
     private const string PasswordHistoryProvider = "[PasswordHistory]";
     private const string MfaPurpose = "mfa";
@@ -268,6 +268,7 @@ public sealed class AuthService(
         await users.UpdateAsync(user);
         await users.SetLockoutEndDateAsync(user, null);
         await RevokeUserAsync(user.Id, ct);
+        await cache.RemoveAsync($"user:sv:{user.Id}", ct);
     }
 
     // ---------------- MFA ----------------
