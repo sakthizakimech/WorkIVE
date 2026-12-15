@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/node_modules
+web/dist
+**/.vs
+**/.vscode
+**/*.user
+.git
+.github
+**/data/files
+**/TestResults

@@ -1,0 +1,121 @@
+# Operations
+
+## Local development
+
+Prerequisites: .NET SDK 10, Node 22+, Docker (for SQL Server and for the integration tests).
+
+```bash
+# 1. SQL Server (any 2019+ instance works; this one is disposable)
+docker run -d --name hcmsql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='<a strong password>' -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+
+# 2. API on http://localhost:5224 — migrates, seeds reference data and the demo tenant on first start
+cd src/HCM.API
+ConnectionStrings__Default="Server=localhost,1433;Database=WorkiveHcm;User Id=sa;Password=<password>;TrustServerCertificate=True" \
+  dotnet run
+
+# 3. Web on http://localhost:5173 (proxies /api, /hubs, /health and /openapi to the API)
+cd web && npm ci && npm run dev
+```
+
+`appsettings.Development.json` supplies development-only JWT and encryption keys, in-memory Hangfire storage and the demo seed. Never reuse those keys anywhere else.
+
+Useful URLs while the API runs:
+
+| URL | What |
+|---|---|
+| `/scalar` | Interactive API reference |
+| `/openapi/v1.json` | OpenAPI document |
+| `/jobs` | Hangfire dashboard (platform admins; open in development) |
+| `/health/live`, `/health/ready` | Liveness, and readiness (database and cache) |
+
+### Demo tenant
+
+With `Seed:Demo=true`, the tenant `demo` (Workive Demo Group) is created. It has a UAE entity (Workive Demo FZ-LLC, AED) and an India entity (Workive Demo India Pvt Ltd, INR), 24 employees with org structure, salaries, leave balances, attendance, payroll runs, assets and requests. Every login below uses the password from `Seed:DemoPassword` (`Demo@Workive2026` in development) with organization `demo`:
+
+| E-mail | Role |
+|---|---|
+| `admin@demo-hcm.example` | Tenant administrator (no employee record) |
+| `hr@demo-hcm.example` | HR director, UAE (HR group) |
+| `finance@demo-hcm.example` | Finance manager (payroll approval) |
+| `payroll@demo-hcm.example` | Payroll specialist |
+| `it@demo-hcm.example` | IT manager (asset management) |
+| `manager@demo-hcm.example` | Sales manager (line manager) |
+| `employee@demo-hcm.example` | Account executive (employee self-service) |
+| `ceo@demo-hcm.example` | CEO |
+| `india.head@`, `india.hr@`, `india.manager@`, `india.employee@demo-hcm.example` | Same roles in the India entity |
+
+Never enable `Seed:Demo` in production.
+
+## Configuration reference
+
+All settings can come from `appsettings.json`, environment variables (`Section__Key`) or any other ASP.NET Core configuration source.
+
+| Key | Required | Notes |
+|---|---|---|
+| `ConnectionStrings:Default` | yes | SQL Server connection string |
+| `Jwt:SigningKey` | yes | 32+ random characters. `Jwt:Issuer` / `Jwt:Audience` default to `workive-hcm` |
+| `Encryption:Key` or `Encryption:Keys:{id}` | yes | Base64 of 32 random bytes. To rotate, add a new id under `Keys`, set `Encryption:ActiveKeyId` to it and keep the old keys so existing data can still be decrypted |
+| `App:PublicUrl` | yes | Used in e-mails, payment redirects and links |
+| `App:BaseDomains` | yes | Comma-separated; `{tenant}.{base}` resolves the tenant from the host name |
+| `App:ProxyHops` | | Number of trusted reverse proxies, used for forwarded headers |
+| `Cors:Origins` | | Only needed when the PWA is served from another origin |
+| `Redis:Configuration` | | Distributed cache, shared data-protection keys and SignalR backplane. Empty means in-memory, which is fine for a single instance. Rate limits are always counted per instance |
+| `Database:AutoMigrate` | | Apply migrations at start-up (`true` in `appsettings.json`) |
+| `Jobs:Storage` | | `SqlServer` (default) or `InMemory` |
+| `Jobs:RunServer`, `Jobs:Workers`, `Jobs:RegisterRecurring` | | Run Hangfire workers in this instance. You can split web and worker roles across instances |
+| `Storage:Provider` | | `Local` (`Storage:LocalPath`) or `S3` (`Storage:S3:Endpoint`, `Bucket`, `Region`, `AccessKey`, `SecretKey`; works with any S3-compatible store) |
+| `Smtp:*` | | `Host`, `Port`, `EnableSsl`, `UserName`, `Password`, `From`, `FromName`. With no host, e-mails are logged instead of sent |
+| `Messaging:Twilio:*` | | `AccountSid`, `AuthToken`, `SmsFrom`, `WhatsAppFrom` |
+| `Push:VapidPublicKey`, `Push:VapidPrivateKey`, `Push:Subject` | | Web Push |
+| `Payments:Stripe:SecretKey`, `Payments:Stripe:WebhookSecret` | outside development | Subscription billing |
+| `Payments:AllowDevelopmentGateway` | | `true` lets a self-hosted demo start without Stripe; plan changes are then approved immediately and nothing is charged |
+| `Auth:Google:ClientId`, `Auth:Microsoft:ClientId` | | Enable "Sign in with Google / Microsoft" |
+| `Seed:Platform` | | Seed plans, countries, menus, reports, dashboards and templates (default `true`; idempotent) |
+| `Seed:Demo`, `Seed:DemoPassword` | | Demo tenant (development and demos only) |
+| `Platform:AdminEmail`, `Platform:AdminPassword`, `Platform:AdminName` | | Creates the first platform admin if they do not exist yet. They sign in with the organization field empty and must change the password. Remove the password from configuration afterwards |
+| `RateLimits:SensitivePerMinute`, `RateLimits:BurstPerClient`, `RateLimits:PerSecondPerClient` | | Defaults: 10, 200, 20 |
+| `Webhooks:AllowPrivateNetworks` | | Allow webhook targets on private IP ranges (`false` by default, to block SSRF) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | | Export traces and metrics over OTLP |
+
+## Docker
+
+The `Dockerfile` builds the PWA (Node 22) and publishes the API (.NET 10 SDK) into one `aspnet:10.0` image:
+- It listens on port 8080 and runs as the non-root `app` user.
+- It includes DejaVu and Noto fonts, so PDFs render Arabic.
+- It has a health check on `/health/live`.
+
+```bash
+cp .env.example .env     # fill in every CHANGE-ME value
+docker compose up --build
+# → http://localhost:8080 ; demo organization "demo" when SEED_DEMO=true
+```
+
+`docker-compose.yml` runs SQL Server 2022, Redis 7 and the app with named volumes for database, cache and uploaded files. For production, set `SEED_DEMO=false` and `ALLOW_DEV_PAYMENTS=false`, provide the Stripe keys, and put a TLS-terminating proxy in front (set `App:ProxyHops`).
+
+### Production checklist
+
+- Generate unique `JWT_SIGNING_KEY` and `ENCRYPTION_KEY` values, keep them in a secret store, and back up the encryption keys. Data encrypted under a lost key cannot be recovered.
+- Use a managed SQL Server with point-in-time backups.
+- Set `Redis:Configuration` whenever more than one API instance runs (shared cache, data-protection keys and SignalR backplane).
+- Use S3 (or compatible) storage when instances do not share a disk.
+- Configure SMTP, and optionally Twilio and VAPID keys.
+- Add a wildcard DNS record and certificate for `*.{base domain}` if tenants use sub-domains.
+- Point OpenTelemetry at your collector.
+
+## Tests
+
+| Suite | Command | Needs |
+|---|---|---|
+| Domain (leave maths, payroll country rules, workflow engine, shifts) | `dotnet test tests/HCM.Domain.Tests` | — |
+| Application (expression engine, validators, pipeline behaviours) | `dotnet test tests/HCM.Application.Tests` | — |
+| Integration (real API + SQL Server in Testcontainers: auth, tenant isolation, platform admin, payroll calculation, country provisioning, reports) | `dotnet test tests/HCM.Integration.Tests` | Docker |
+| Web (CSV parser, formatting, permission catalogue in sync with the API, en/ar key parity) | `cd web && npm test` | — |
+
+`dotnet test HCM.sln` runs all three .NET suites.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+1. **backend**: restore, Release build, unit tests with coverage, then integration tests (Docker is available on `ubuntu-latest`). Test results are uploaded as an artifact.
+2. **web**: `npm ci`, `vue-tsc -b`, `npm test`, `npm run build`.
+3. **image**: builds the Docker image with BuildKit layer caching (not pushed), after both jobs pass.

@@ -1,0 +1,66 @@
+import type { FieldDef, Model } from './types'
+
+/** Field sets shared by the employee record and self-service profile. */
+export const personalFields: FieldDef[] = [
+  { key: 'firstName', required: true }, { key: 'middleName' }, { key: 'lastName', required: true }, { key: 'nativeFullName', hint: 'hints.nativeName' },
+  { key: 'personalEmail', type: 'email' }, { key: 'mobilePhone' }, { key: 'dateOfBirth', type: 'date' }, { key: 'gender', type: 'select', options: 'enum:Gender' },
+  { key: 'maritalStatus', type: 'select', options: 'enum:MaritalStatus' }, { key: 'nationality', type: 'select', options: 'countries' }, { key: 'religion' },
+  { key: 'addressLine1', label: 'fields.addressLine1' }, { key: 'addressCity', label: 'fields.city' }, { key: 'addressCountry', label: 'fields.countryCode', type: 'select', options: 'countries' },
+  { key: 'emergencyContactName' }, { key: 'emergencyContactPhone' },
+  { key: 'nationalIdNumber' }, { key: 'taxIdNumber' }, { key: 'socialSecurityNumber' }
+]
+
+export function personalModel(e: Model): Model {
+  return {
+    firstName: e.name?.firstName, middleName: e.name?.middleName, lastName: e.name?.lastName, nativeFullName: e.name?.nativeFullName,
+    personalEmail: e.personalEmail, mobilePhone: e.mobilePhone, dateOfBirth: e.dateOfBirth, gender: e.gender, maritalStatus: e.maritalStatus,
+    nationality: e.nationality, religion: e.religion, addressLine1: e.homeAddress?.line1, addressCity: e.homeAddress?.city, addressCountry: e.homeAddress?.countryCode,
+    emergencyContactName: e.emergencyContactName, emergencyContactPhone: e.emergencyContactPhone,
+    nationalIdNumber: e.nationalIdNumber, taxIdNumber: e.taxIdNumber, socialSecurityNumber: e.socialSecurityNumber
+  }
+}
+
+const unmasked = (v: unknown) => (!v || String(v).includes('•') ? null : String(v))
+
+export function personalBody(employeeId: string, m: Model, customFieldsJson: string | null) {
+  return {
+    employeeId, firstName: m.firstName, middleName: m.middleName || null, lastName: m.lastName, nativeFullName: m.nativeFullName || null,
+    personalEmail: m.personalEmail || null, mobilePhone: m.mobilePhone || null, dateOfBirth: m.dateOfBirth || null, gender: m.gender ?? 'Unspecified',
+    maritalStatus: m.maritalStatus ?? 'Unspecified', nationality: m.nationality || null, religion: m.religion || null,
+    homeAddress: { line1: m.addressLine1 || null, line2: null, city: m.addressCity || null, state: null, postalCode: null, countryCode: m.addressCountry || null },
+    emergencyContactName: m.emergencyContactName || null, emergencyContactPhone: m.emergencyContactPhone || null,
+    // Masked values come back as "••••1234": null tells the API to keep the stored value.
+    nationalIdNumber: unmasked(m.nationalIdNumber), taxIdNumber: unmasked(m.taxIdNumber), socialSecurityNumber: unmasked(m.socialSecurityNumber),
+    customFieldsJson
+  }
+}
+
+export const jobFields: FieldDef[] = [
+  { key: 'kind', type: 'select', options: 'enum:JobChangeKind', default: 'Transfer', required: true }, { key: 'effectiveFrom', type: 'date', required: true },
+  { key: 'legalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'branchId', type: 'select', options: 'branches' },
+  { key: 'departmentId', type: 'select', options: 'departments', required: true }, { key: 'teamId', type: 'select', options: 'teams' },
+  { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
+  { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
+  { key: 'jobTitle', required: true, span: 2 }, { key: 'notes', type: 'textarea' }, { key: 'requireApproval', type: 'bool' }
+]
+
+export interface CustomFieldDef { key: string; label: Record<string, string>; fieldType: string; isRequired: boolean; isActive: boolean; order: number; options: { value: string; label: Record<string, string> | string }[]; lookupTypeCode: string | null; countryCodes: string[] }
+const CF_TYPES: Record<string, FieldDef['type']> = { Text: 'text', TextArea: 'textarea', Number: 'number', Decimal: 'decimal', Date: 'date', Boolean: 'bool', Lookup: 'select', MultiSelect: 'multiselect', File: 'file', Email: 'email', Phone: 'text' }
+const labelOf = (l: Record<string, string> | string) => (typeof l === 'string' ? l : (l[document.documentElement.lang] ?? l.en ?? Object.values(l)[0] ?? ''))
+
+/** Tenant-defined custom fields, as form fields keyed `cf:<key>` (filtered by the employee's country). */
+export function customFieldDefs(defs: CustomFieldDef[], countryCode?: string | null): FieldDef[] {
+  return defs
+    .filter(d => d.isActive && (!d.countryCodes?.length || (countryCode && d.countryCodes.includes(countryCode))))
+    .sort((a, b) => a.order - b.order)
+    .map(d => ({
+      key: `cf:${d.key}`, label: labelOf(d.label), type: CF_TYPES[d.fieldType] ?? 'text', required: d.isRequired,
+      options: d.lookupTypeCode ? `lookup:${d.lookupTypeCode}` : d.options?.length ? d.options.map(o => ({ value: o.value, label: labelOf(o.label) })) : undefined
+    }))
+}
+export function customFieldValues(json: string | null | undefined): Model {
+  try { return Object.fromEntries(Object.entries(JSON.parse(json || '{}') as Model).map(([k, v]) => [`cf:${k}`, v])) } catch { return {} }
+}
+export function customFieldJson(m: Model): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith('cf:')).map(([k, v]) => [k.slice(3), v ?? null])))
+}
