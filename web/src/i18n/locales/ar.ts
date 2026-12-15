@@ -1759,7 +1759,7 @@ export default {
     tenants: 'المستأجرون',
     timesheets: 'جداول الدوام',
     users: 'المستخدمون',
-    webhooks: 'Webhooks',
+    webhooks: 'خطافات الويب',
     workflows: 'مسارات العمل'
   },
   notifications: {
