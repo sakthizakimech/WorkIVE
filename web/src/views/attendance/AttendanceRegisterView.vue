@@ -38,7 +38,7 @@ async function load() {
     const d = isoDate(date.value)
     const [r, s] = await Promise.all([
       http.get<PagedResult<AttendanceDay>>('/attendance/register', { date: d, departmentId: departmentId.value, status: status.value, search: search.value || null, page: page.value, pageSize: pageSize.value }),
-      http.get<Model>('/attendance/summary', { from: d, to: d }).catch(() => null)
+      http.get<Model>('/attendance/day-summary', { date: d, departmentId: departmentId.value }).catch(() => null)
     ])
     rows.value = r.items; total.value = r.total; summary.value = s
   } catch (e) { notify.error(e) } finally { loading.value = false }

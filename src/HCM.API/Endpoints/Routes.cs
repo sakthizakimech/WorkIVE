@@ -155,6 +155,7 @@ public static class Routes
     {
         g.Get<GetAttendanceRegisterQuery>("/register");
         g.Get<GetAttendanceSummaryQuery>("/summary");
+        g.Get<GetDailyAttendanceSummaryQuery>("/day-summary");
         g.Put<EditAttendanceCommand>("/records");
         g.Post<ApproveOvertimeCommand>("/records/{recordId:guid}/overtime");
         g.Post<ProcessDailyAttendanceCommand>("/process");

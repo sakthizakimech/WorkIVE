@@ -175,6 +175,24 @@ internal sealed class GetAttendanceRegisterHandler(IReadStore db, IAccessService
     }
 }
 
+/// <summary>Status counts for one day across the employees the caller may see (attendance register header).</summary>
+[RequirePermission(Permissions.Attendance.View), RequireModule(Modules.Attendance)]
+public sealed record GetDailyAttendanceSummaryQuery(DateOnly Date, Guid? DepartmentId = null) : IQuery<AttendanceSummaryDto>;
+internal sealed class GetDailyAttendanceSummaryHandler(IReadStore db, IAccessService access) : IRequestHandler<GetDailyAttendanceSummaryQuery, AttendanceSummaryDto>
+{
+    public async Task<AttendanceSummaryDto> Handle(GetDailyAttendanceSummaryQuery q, CancellationToken ct)
+    {
+        var filter = await access.EmployeeFilterAsync(Permissions.Attendance.View, ct);
+        var employees = db.Query<Employee>().Where(filter);
+        if (q.DepartmentId is { } dept) employees = employees.Where(e => e.DepartmentId == dept);
+        var rows = await (from r in db.Query<AttendanceRecord>() join e in employees on r.EmployeeId equals e.Id where r.WorkDate == q.Date
+                          select new { r.Status, r.WorkedMinutes, r.ApprovedOvertimeMinutes, r.LateMinutes }).ToListAsync(ct);
+        return new AttendanceSummaryDto(rows.Count(r => r.Status == AttendanceStatus.Present), rows.Count(r => r.Status == AttendanceStatus.Late), rows.Count(r => r.Status == AttendanceStatus.Absent),
+            rows.Count(r => r.Status is AttendanceStatus.HalfDay or AttendanceStatus.HalfDayLeave), rows.Count(r => r.Status == AttendanceStatus.OnLeave), rows.Count(r => r.Status == AttendanceStatus.Holiday),
+            rows.Count(r => r.Status == AttendanceStatus.WeeklyOff), rows.Sum(r => r.WorkedMinutes), rows.Sum(r => r.ApprovedOvertimeMinutes), rows.Sum(r => r.LateMinutes));
+    }
+}
+
 [Authenticated, RequireModule(Modules.Attendance)]
 public sealed record GetAttendanceSummaryQuery(Guid? EmployeeId, DateOnly From, DateOnly To) : IQuery<AttendanceSummaryDto>;
 internal sealed class GetAttendanceSummaryHandler(IReadStore db, ICurrentUser user, IAccessService access) : IRequestHandler<GetAttendanceSummaryQuery, AttendanceSummaryDto>

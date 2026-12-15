@@ -52,7 +52,7 @@ const themes = [{ value: 'light', label: 'admin.themeLight' }, { value: 'dark', 
           <span class="text-sm">{{ $t(`fields.${c}`) }}</span>
         </div>
         <div><label class="hcm-label">{{ $t('fields.theme') }}</label>
-          <SelectButton v-model="b.theme" :options="themes" option-value="value" :allow-empty="false"><template #option="{ option }">{{ $t(option.label) }}</template></SelectButton>
+          <SelectButton v-model="b.theme" :options="themes" option-label="label" option-value="value" :allow-empty="false"><template #option="{ option }">{{ $t(option.label) }}</template></SelectButton>
         </div>
         <div><label class="hcm-label">{{ $t('fields.loginTagline') }}</label><InputText v-model="b.loginTagline" class="w-full" /></div>
         <div v-for="f in (['logoUrl', 'loginBackgroundUrl'] as const)" :key="f">

@@ -4,6 +4,7 @@
  * - A 401 triggers one silent refresh (shared between concurrent callers) and a retry.
  * - Errors are RFC 7807 problem details, surfaced as ApiError.
  */
+import { i18n } from '@/i18n'
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -86,7 +87,7 @@ function qs(query?: Query): string {
 interface RequestOptions { query?: Query; body?: unknown; raw?: boolean; signal?: AbortSignal; retry?: boolean }
 
 async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Culture': i18n.global.locale.value }
   const tenant = auth.tenant
   if (tenant) headers['X-Tenant'] = tenant
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`

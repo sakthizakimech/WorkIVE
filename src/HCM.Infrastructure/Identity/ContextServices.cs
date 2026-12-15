@@ -72,7 +72,8 @@ public sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
     public Guid? EmployeeId => Active is { } a ? a.EmployeeId : AsGuid(Claim(HcmClaims.EmployeeId));
     public string? UserName => Active?.UserName ?? Claim(HcmClaims.Name);
     public string? Email => Active is null ? Claim(HcmClaims.Email) : null;
-    public string Culture => Active?.Culture ?? Claim(HcmClaims.Culture) ?? HeaderCulture() ?? "en";
+    /// <summary>Background overrides first, then the language chosen in the client (X-Culture), the profile claim and Accept-Language.</summary>
+    public string Culture => Active?.Culture ?? ClientCulture() ?? Claim(HcmClaims.Culture) ?? HeaderCulture() ?? "en";
     public string TimeZone => Claim(HcmClaims.TimeZone) ?? "UTC";
     public bool IsPlatformAdmin => Active is null && Claim(HcmClaims.PlatformAdmin) == "1";
     public bool IsTenantAdmin => Active?.IsTenantAdmin ?? Claim(HcmClaims.TenantAdmin) == "1";
@@ -84,6 +85,13 @@ public sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
         _overrides.Push(new Override(userId, employeeId, userName, culture, isTenantAdmin));
         return new Pop(_overrides);
     }
+
+    private string? ClientCulture() => http.HttpContext?.Request.Headers["X-Culture"].ToString() switch
+    {
+        "ar" => "ar",
+        "en" => "en",
+        _ => null
+    };
 
     private string? HeaderCulture()
     {

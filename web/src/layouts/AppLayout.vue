@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from '@/components/EmptyState.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -35,7 +36,7 @@ const tabBar = computed(() => session.flatMenu.filter(n => n.showInMobileTabBar 
 const userItems = computed(() => [
   { label: t('nav.myProfile'), icon: 'pi pi-user', command: () => router.push('/me/profile') },
   { label: ui.dark ? t('common.lightMode') : t('common.darkMode'), icon: ui.dark ? 'pi pi-sun' : 'pi pi-moon', command: () => (ui.dark = !ui.dark) },
-  ...LANGUAGES.filter(l => l.code !== ui.lang).map(l => ({ label: l.label, icon: 'pi pi-language', command: () => ui.setLang(l.code) })),
+  ...LANGUAGES.filter(l => l.code !== ui.lang).map(l => ({ label: l.label, icon: 'pi pi-language', command: () => { ui.setLang(l.code); session.loadMe() } })),
   ...(session.me?.isPlatformAdmin ? [{ label: t('nav.platform'), icon: 'pi pi-server', command: () => router.push('/platform/tenants') }] : []),
   { separator: true },
   { label: t('auth.signOut'), icon: 'pi pi-sign-out', command: signOut }
@@ -124,7 +125,8 @@ watch(jump, id => { if (id) { router.push(`/employees/${id}`); jump.value = null
 
       <main class="flex-1 p-3 pb-24 sm:p-5 lg:pb-6">
         <RouterView v-slot="{ Component }">
-          <component :is="Component" :key="route.path" />
+          <EmptyState v-if="route.meta.employee && !session.me?.employeeId" icon="pi pi-id-card" :title="$t(route.meta.title ?? 'nav.home')" :message="$t('documents.noEmployee')" />
+          <component :is="Component" v-else :key="route.path" />
         </RouterView>
       </main>
     </div>

@@ -63,7 +63,7 @@ async function exportAll() {
 <template>
   <div>
     <PageHeader :title="$t('nav.employees')" :subtitle="$t('employees.count', { count: total })">
-      <SelectButton :model-value="view" :options="views" option-value="value" :allow-empty="false" @update:model-value="setView">
+      <SelectButton :model-value="view" :options="views" option-label="value" option-value="value" :allow-empty="false" @update:model-value="setView">
         <template #option="{ option }"><i :class="option.icon" /></template>
       </SelectButton>
       <Button v-if="session.can(P.Employees.Export)" icon="pi pi-download" outlined :aria-label="$t('common.export')" @click="exportAll" />

@@ -9,12 +9,20 @@ declare module 'vue-router' {
     /** Any of these permissions grants access. */
     permission?: string[]
     platform?: boolean
+    /** Self-service screen that needs the signed-in user to be linked to an employee record. */
+    employee?: boolean
     resource?: string
     tabs?: { label: string; resource?: string; component?: string }[]
   }
 }
 
-const v = (path: string) => () => import(`../views/${path}.vue`)
+const views = import.meta.glob('../views/**/*.vue')
+/** Lazy-loads a view by its path under src/views (one chunk per screen). */
+const v = (path: string) => {
+  const loader = views[`../views/${path}.vue`]
+  if (!loader) throw new Error(`Unknown view: ${path}`)
+  return loader
+}
 const resource = (path: string, key: string, title: string, permission?: string[]): RouteRecordRaw =>
   ({ path, component: v('ResourceView'), meta: { resource: key, title, permission } })
 const tabs = (path: string, title: string, items: { label: string; resource?: string; component?: string }[], permission?: string[]): RouteRecordRaw =>
@@ -27,14 +35,14 @@ const appRoutes: RouteRecordRaw[] = [
 
   // Self-service
   { path: 'me/profile', component: v('me/ProfileView'), meta: { title: 'nav.myProfile' } },
-  { path: 'me/leave', component: v('me/MyLeaveView'), meta: { title: 'nav.myLeave' } },
-  { path: 'me/attendance', component: v('me/MyAttendanceView'), meta: { title: 'nav.myAttendance' } },
-  { path: 'me/payslips', component: v('me/MyPayslipsView'), meta: { title: 'nav.myPayslips' } },
+  { path: 'me/leave', component: v('me/MyLeaveView'), meta: { title: 'nav.myLeave', employee: true } },
+  { path: 'me/attendance', component: v('me/MyAttendanceView'), meta: { title: 'nav.myAttendance', employee: true } },
+  { path: 'me/payslips', component: v('me/MyPayslipsView'), meta: { title: 'nav.myPayslips', employee: true } },
   { path: 'me/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip' } },
-  { path: 'me/requests', component: v('me/MyRequestsView'), meta: { title: 'nav.myRequests' } },
-  { path: 'me/assets', component: v('me/MyAssetsView'), meta: { title: 'nav.myAssets' } },
+  { path: 'me/requests', component: v('me/MyRequestsView'), meta: { title: 'nav.myRequests', employee: true } },
+  { path: 'me/assets', component: v('me/MyAssetsView'), meta: { title: 'nav.myAssets', employee: true } },
   { path: 'me/documents', component: v('me/MyDocumentsView'), meta: { title: 'nav.myDocuments' } },
-  { path: 'me/privacy', component: v('me/MyPrivacyView'), meta: { title: 'nav.myPrivacy' } },
+  { path: 'me/privacy', component: v('me/MyPrivacyView'), meta: { title: 'nav.myPrivacy', employee: true } },
 
   // People
   { path: 'employees', component: v('employees/EmployeeListView'), meta: { title: 'nav.employees', permission: [P.Employees.View] } },

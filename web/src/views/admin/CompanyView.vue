@@ -34,7 +34,7 @@ async function completeStep(key: string) {
   if (r) onboarding.value = r
 }
 const progress = computed(() => (onboarding.value ? Math.round((onboarding.value.steps.filter(s => s.done).length / Math.max(1, onboarding.value.steps.length)) * 100) : 0))
-const stepRoute: Record<string, string> = { company: '/admin/company', organization: '/organization', countries: '/organization', leave: '/leave/types', attendance: '/attendance/shifts', payroll: '/payroll/components', employees: '/employees/import', users: '/admin/users', workflow: '/admin/workflows', branding: '/admin/branding' }
+const stepRoute: Record<string, string> = { company: '/admin/company', legal_entities: '/organization', organization: '/organization', employees: '/employees/import', users: '/admin/users' }
 const mb = (b: number) => `${(b / 1048576).toFixed(1)} MB`
 
 </script>

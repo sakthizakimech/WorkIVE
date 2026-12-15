@@ -11,6 +11,9 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problems, ILogger
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken ct)
     {
+        // EF Core wraps exceptions thrown while evaluating query parameters; report the domain error inside.
+        while (exception is InvalidOperationException { InnerException: DomainException or NotFoundException or ForbiddenException or ConflictException } wrapped)
+            exception = wrapped.InnerException!;
         var (status, code, title, errors) = exception switch
         {
             ValidationException v => (StatusCodes.Status400BadRequest, "validation_failed", "One or more fields are invalid.",

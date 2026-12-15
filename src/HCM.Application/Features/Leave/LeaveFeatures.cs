@@ -416,7 +416,8 @@ internal sealed class GetMyHolidaysHandler(IReadStore db, ICurrentUser user) : I
 {
     public async Task<IReadOnlyList<HolidayDto>> Handle(GetMyHolidaysQuery q, CancellationToken ct)
     {
-        var e = await db.Query<Employee>().Where(x => x.Id == user.RequireEmployeeId()).Select(x => new { x.CountryCode, x.BranchId }).FirstAsync(ct);
+        var employeeId = user.RequireEmployeeId();
+        var e = await db.Query<Employee>().Where(x => x.Id == employeeId).Select(x => new { x.CountryCode, x.BranchId }).FirstAsync(ct);
         var branchCal = e.BranchId is null ? null : await db.Query<Domain.Organization.Branch>().Where(b => b.Id == e.BranchId).Select(b => b.HolidayCalendarId).FirstOrDefaultAsync(ct);
         var calId = branchCal ?? await db.Query<HolidayCalendar>().Where(c => c.CountryCode == e.CountryCode && c.IsDefaultForCountry).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
         if (calId is null) return [];
