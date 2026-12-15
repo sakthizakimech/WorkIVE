@@ -130,7 +130,10 @@ public static class DependencyInjection
         services.AddTransient<ISmsSender>(sp => sp.GetRequiredService<TwilioMessagingSender>());
         services.AddTransient<IWhatsAppSender>(sp => sp.GetRequiredService<TwilioMessagingSender>());
         services.AddHttpClient<IPushSender, WebPushSender>(c => c.Timeout = TimeSpan.FromSeconds(15));
-        services.AddSignalR();
+        // With Redis, SignalR uses it as a backplane so a notification reaches the user whichever instance they are connected to.
+        var signalR = services.AddSignalR();
+        if (!string.IsNullOrWhiteSpace(redis))
+            signalR.AddStackExchangeRedis(redis, o => o.Configuration.ChannelPrefix = RedisChannel.Literal((configuration["Redis:InstanceName"] ?? "hcm:") + "signalr:"));
         services.AddSingleton<IRealtimeNotifier, SignalRNotifier>();
         services.AddScoped<INotificationService, NotificationService>();
 
