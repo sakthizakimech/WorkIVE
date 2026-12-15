@@ -26,7 +26,8 @@ public sealed class Shift : TenantEntity, IAggregateRoot
     public bool IsActive { get; private set; } = true;
 
     public bool CrossesMidnight => EndTime <= StartTime;
-    public int ScheduledMinutes => (int)((CrossesMidnight ? TimeSpan.FromDays(1) : TimeSpan.Zero) + (EndTime - StartTime)).TotalMinutes;
+    /// <summary>Length of the shift. TimeOnly subtraction already wraps past midnight; equal start and end means a 24-hour shift.</summary>
+    public int ScheduledMinutes => EndTime == StartTime ? 24 * 60 : (int)(EndTime - StartTime).TotalMinutes;
 
     public static Shift Create(Guid tenantId, string code, string name, TimeOnly start, TimeOnly end, int breakMinutes, int graceIn, int graceOut,
         IEnumerable<DayOfWeek> weeklyOff, bool isFlexible = false, TimeOnly? coreStart = null, TimeOnly? coreEnd = null)

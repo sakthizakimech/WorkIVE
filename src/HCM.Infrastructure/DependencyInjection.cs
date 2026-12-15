@@ -143,8 +143,9 @@ public static class DependencyInjection
         }
         else
         {
-            if (!environment.IsDevelopment() && !environment.IsEnvironment("Testing"))
-                throw new InvalidOperationException("Payments:Stripe:SecretKey must be configured outside development.");
+            // Outside development a real gateway is required unless a self-hosted demo opts in explicitly.
+            if (!environment.IsDevelopment() && !environment.IsEnvironment("Testing") && !configuration.GetValue<bool>("Payments:AllowDevelopmentGateway"))
+                throw new InvalidOperationException("Payments:Stripe:SecretKey must be configured outside development (or set Payments:AllowDevelopmentGateway for a demo).");
             services.AddSingleton<DevelopmentPaymentGateway>();
             services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<DevelopmentPaymentGateway>());
             services.AddSingleton<IPaymentWebhookParser>(sp => sp.GetRequiredService<DevelopmentPaymentGateway>());
