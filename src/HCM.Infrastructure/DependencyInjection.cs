@@ -177,6 +177,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantProvisioner>(sp => sp.GetRequiredService<TenantProvisioner>());
         services.AddScoped<PlatformSeeder>();
         services.AddScoped<DemoDataSeeder>();
+        services.AddScoped<PlatformAdminSeeder>();
         services.AddHostedService<InfrastructureInitializer>();
         return services;
     }
@@ -195,6 +196,7 @@ public sealed class InfrastructureInitializer(IServiceProvider services, IConfig
             await sp.GetRequiredService<HcmDbContext>().Database.MigrateAsync(ct);
         }
         if (configuration.GetValue("Seed:Platform", true)) await sp.GetRequiredService<PlatformSeeder>().SeedAsync(ct);
+        await sp.GetRequiredService<PlatformAdminSeeder>().SeedAsync(ct);
         if (configuration.GetValue("Seed:Demo", false)) await sp.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
         if (configuration.GetValue("Jobs:RegisterRecurring", true))
         {

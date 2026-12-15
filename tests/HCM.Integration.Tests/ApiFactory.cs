@@ -16,6 +16,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string DemoTenant = "demo";
     public const string DemoAdmin = "admin@demo-hcm.example";
     public const string DemoPassword = "Demo@Workive2026";
+    public const string PlatformAdmin = "owner@platform.example";
 
     private readonly MsSqlContainer _sql = new MsSqlBuilder().WithImage("mcr.microsoft.com/mssql/server:2022-latest").Build();
     private readonly string _files = Path.Combine(Path.GetTempPath(), "hcm-it-" + Guid.NewGuid().ToString("N"));
@@ -51,6 +52,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Storage:LocalPath"] = _files,
             ["Seed:Demo"] = "true",
             ["Seed:DemoPassword"] = DemoPassword,
+            ["Platform:AdminEmail"] = PlatformAdmin,
+            ["Platform:AdminPassword"] = DemoPassword,
             ["RateLimits:SensitivePerMinute"] = "1000",
             ["RateLimits:BurstPerClient"] = "10000",
             ["RateLimits:PerSecondPerClient"] = "1000"
@@ -58,11 +61,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         foreach (var (key, value) in settings) builder.UseSetting(key, value);
     }
 
-    /// <summary>A client signed in as the given user, sending the tenant header on every request.</summary>
-    public async Task<HttpClient> SignInAsync(string tenant = DemoTenant, string email = DemoAdmin, string password = DemoPassword)
+    /// <summary>A client signed in as the given user, sending the tenant header on every request (none for a platform admin).</summary>
+    public async Task<HttpClient> SignInAsync(string? tenant = DemoTenant, string email = DemoAdmin, string password = DemoPassword)
     {
         var client = CreateClient();
-        client.DefaultRequestHeaders.Add("X-Tenant", tenant);
+        if (tenant is not null) client.DefaultRequestHeaders.Add("X-Tenant", tenant);
         var response = await client.PostAsJsonAsync("/api/v1/auth/login", new { tenant, email, password });
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Json);

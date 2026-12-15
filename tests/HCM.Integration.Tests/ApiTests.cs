@@ -133,4 +133,20 @@ public class ApiTests(ApiFactory factory)
             run.GetProperty("totalGross").GetDecimal() - run.GetProperty("totalDeductions").GetDecimal(),
             run.GetProperty("totalNet").GetDecimal());
     }
+
+    [Fact]
+    public async Task Platform_admin_signs_in_without_a_tenant_and_tenant_admins_cannot_reach_the_platform()
+    {
+        var platform = await factory.SignInAsync(tenant: null, email: ApiFactory.PlatformAdmin);
+        var me = await Json(await platform.GetAsync("/api/v1/me"));
+        Assert.True(me.GetProperty("isPlatformAdmin").GetBoolean());
+
+        var metrics = await platform.GetAsync("/api/v1/platform/metrics");
+        Assert.Equal(HttpStatusCode.OK, metrics.StatusCode);
+        var tenants = await Json(await platform.GetAsync("/api/v1/platform/tenants"));
+        Assert.Contains(ApiFactory.DemoTenant, tenants.ToString());
+
+        var tenantAdmin = await factory.SignInAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await tenantAdmin.GetAsync("/api/v1/platform/metrics")).StatusCode);
+    }
 }

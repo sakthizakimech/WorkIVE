@@ -50,6 +50,8 @@ services:
       App__ProxyHops: "0"
       Seed__Demo: ${SEED_DEMO:-true}
       Seed__DemoPassword: ${DEMO_PASSWORD:-Demo@Workive2026}
+      Platform__AdminEmail: ${PLATFORM_ADMIN_EMAIL:-}
+      Platform__AdminPassword: ${PLATFORM_ADMIN_PASSWORD:-}
       Payments__Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
       Payments__Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
       Payments__AllowDevelopmentGateway: ${ALLOW_DEV_PAYMENTS:-true}
