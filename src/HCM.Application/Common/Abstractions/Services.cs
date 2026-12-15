@@ -138,4 +138,7 @@ public enum PaymentWebhookType { CheckoutCompleted = 0, PaymentSucceeded = 1, Pa
 public interface ITenantProvisioner
 {
     Task ProvisionAsync(Guid tenantId, string countryCode, string baseCurrency, CancellationToken ct);
+
+    /// <summary>Adds a country's statutory leave types, public holidays and pay components; skips anything already present.</summary>
+    Task AddCountryAsync(Guid tenantId, string countryCode, CancellationToken ct);
 }

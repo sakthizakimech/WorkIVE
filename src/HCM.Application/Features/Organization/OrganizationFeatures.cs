@@ -52,7 +52,7 @@ public sealed class SaveLegalEntityValidator : AbstractValidator<SaveLegalEntity
     }
 }
 
-internal sealed class SaveLegalEntityHandler(IRepository<LegalEntity> repo, IReadStore db, ITenantContext tenant) : IRequestHandler<SaveLegalEntityCommand, Guid>
+internal sealed class SaveLegalEntityHandler(IRepository<LegalEntity> repo, IReadStore db, ITenantContext tenant, ITenantProvisioner provisioner) : IRequestHandler<SaveLegalEntityCommand, Guid>
 {
     public async Task<Guid> Handle(SaveLegalEntityCommand c, CancellationToken ct)
     {
@@ -61,8 +61,11 @@ internal sealed class SaveLegalEntityHandler(IRepository<LegalEntity> repo, IRea
         if (c.Id is null)
         {
             if (await repo.AnyAsync(x => x.Code == c.Code.ToUpper(), ct)) throw new ConflictException($"Legal entity code '{c.Code}' already exists.");
+            var newCountry = !await repo.AnyAsync(x => x.CountryCode == c.CountryCode.ToUpper(), ct);
             e = LegalEntity.Create(tenant.RequireTenantId(), c.Code, c.Name, c.CountryCode, c.BaseCurrency, c.TimeZone, c.RegistrationNumber, c.TaxNumber, c.Address);
             await repo.AddAsync(e, ct);
+            // First entity in a country: bring in that country's statutory leave, holidays and pay components.
+            if (newCountry) await provisioner.AddCountryAsync(e.TenantId, e.CountryCode, ct);
         }
         else
         {

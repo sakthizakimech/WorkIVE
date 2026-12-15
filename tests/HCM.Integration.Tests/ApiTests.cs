@@ -149,4 +149,30 @@ public class ApiTests(ApiFactory factory)
         var tenantAdmin = await factory.SignInAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await tenantAdmin.GetAsync("/api/v1/platform/metrics")).StatusCode);
     }
+
+    [Fact]
+    public async Task First_legal_entity_in_a_new_country_brings_that_countrys_leave_types()
+    {
+        var anonymous = factory.CreateClient();
+        var subdomain = "ct-" + Guid.NewGuid().ToString("N")[..10];
+        await Json(await anonymous.PostAsJsonAsync("/api/v1/public/signup", new
+        {
+            companyName = "Country Test Co", subdomain, countryCode = "AE", baseCurrency = "AED", culture = "en", timeZone = "Asia/Dubai",
+            adminName = "Country Admin", adminEmail = $"admin@{subdomain}.example", adminPassword = "Country2026A", adminPhone = (string?)null,
+            planCode = "pro", estimatedEmployees = 10, acceptTerms = true
+        }));
+        var client = await factory.SignInAsync(subdomain, $"admin@{subdomain}.example", "Country2026A");
+        static IEnumerable<string?> Countries(JsonElement types) => types.EnumerateArray().Select(t => t.GetProperty("countryCode").GetString());
+
+        Assert.DoesNotContain("IN", Countries(await Json(await client.GetAsync("/api/v1/leave/types"))));
+
+        await Json(await client.PostAsJsonAsync("/api/v1/organization/legal-entities", new
+        {
+            id = (Guid?)null, code = "IN01", name = "Country Test India Pvt Ltd", countryCode = "IN", baseCurrency = "INR", timeZone = "Asia/Kolkata",
+            registrationNumber = (string?)null, taxNumber = (string?)null, address = (object?)null, employerBankId = (string?)null,
+            payerBankRoutingCode = (string?)null, payerIban = (string?)null, isActive = true
+        }));
+
+        Assert.Contains("IN", Countries(await Json(await client.GetAsync("/api/v1/leave/types"))));
+    }
 }
