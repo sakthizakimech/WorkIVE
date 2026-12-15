@@ -168,7 +168,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("admin.announcements", "admin", "Announcements", "الإعلانات", "pi pi-megaphone", "/admin/announcements", 13, Permissions.Tenant.Announcements, Modules.Core),
         new("admin.audit", "admin", "Audit log", "سجل التدقيق", "pi pi-history", "/admin/audit", 14, Permissions.Security.AuditView, Modules.Core),
         new("admin.apikeys", "admin", "API keys", "مفاتيح API", "pi pi-key", "/admin/api-keys", 15, Permissions.Security.ApiKeysManage, Modules.Api),
-        new("admin.webhooks", "admin", "Webhooks", "Webhooks", "pi pi-link", "/admin/webhooks", 16, Permissions.Tenant.Webhooks, Modules.Api),
+        new("admin.webhooks", "admin", "Webhooks", "خطافات الويب", "pi pi-link", "/admin/webhooks", 16, Permissions.Tenant.Webhooks, Modules.Api),
         new("admin.privacy", "admin", "Privacy & GDPR", "الخصوصية", "pi pi-eye-slash", "/admin/privacy", 17, Permissions.Tenant.Privacy, Modules.Core),
         new("admin.billing", "admin", "Subscription & billing", "الاشتراك والفوترة", "pi pi-credit-card", "/admin/billing", 18, Permissions.Tenant.Billing, Modules.Core),
         new("admin.company", "admin", "Company profile", "ملف الشركة", "pi pi-building", "/admin/company", 19, Permissions.Tenant.Manage, Modules.Core),
