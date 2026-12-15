@@ -59,6 +59,7 @@ cd web && npm test         # web unit and contract tests
 | [docs/data-model.md](docs/data-model.md) | Entity-relationship diagrams per bounded context, conventions, migrations |
 | [docs/permissions.md](docs/permissions.md) | How access is decided, default groups and the full permission matrix |
 | [docs/operations.md](docs/operations.md) | Local setup, demo data, configuration reference, Docker, production checklist, tests and CI |
+| [docs/deploy-railway.md](docs/deploy-railway.md) | Step-by-step deployment to Railway (SQL Server, Redis, app) |
 
 ## Notes
 

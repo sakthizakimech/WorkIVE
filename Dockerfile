@@ -32,10 +32,10 @@ COPY --from=build /app ./
 COPY --from=web /web/dist ./wwwroot
 RUN mkdir -p /app/data/files && chown -R app:app /app/data
 USER app
-ENV ASPNETCORE_URLS=http://+:8080 \
-    ASPNETCORE_ENVIRONMENT=Production \
+ENV ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_RUNNING_IN_CONTAINER=true \
     Storage__LocalPath=/app/data/files
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD curl -fsS http://localhost:8080/health/live || exit 1
-ENTRYPOINT ["dotnet", "HCM.API.dll"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD curl -fsS "http://localhost:${PORT:-8080}/health/live" || exit 1
+# Listens on $PORT when the platform provides one (Railway, Cloud Run, Heroku-style hosts), otherwise 8080.
+ENTRYPOINT ["sh", "-c", "export ASPNETCORE_URLS=\"http://+:${PORT:-8080}\" && exec dotnet HCM.API.dll"]
