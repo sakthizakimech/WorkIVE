@@ -12,7 +12,7 @@ const visible = (f: FieldDef) => !f.showWhen || f.showWhen(props.model)
 
 <template>
   <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
-    <template v-for="f in fields" :key="f.key">
+    <template v-for="(f, i) in fields" :key="`${f.key}:${i}`">
       <div v-if="visible(f)" :class="f.span === 2 || ['localized', 'textarea', 'json', 'code', 'multiselect', 'tags'].includes(f.type ?? '') ? 'sm:col-span-2' : ''">
         <div v-if="f.type === 'bool'" class="flex items-center justify-between gap-3 rounded-lg border border-surface-200 px-3 py-2 dark:border-surface-700">
           <label :for="f.key" class="text-sm text-surface-700 dark:text-surface-200">{{ labelOf(f) }}</label>

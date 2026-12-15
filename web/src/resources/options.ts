@@ -62,6 +62,8 @@ export const ENUMS: Record<string, string[]> = {
   WorkflowSubjectType: ['LeaveRequest', 'AttendanceRegularization', 'PayrollRun', 'EmployeeChange', 'AssetRequest', 'AssetAssignment', 'Onboarding', 'Offboarding', 'LetterRequest', 'ServiceRequest', 'OvertimeRequest', 'LeaveEncashment', 'Loan'],
   JobChangeReason: ['Hire', 'Transfer', 'Promotion', 'Demotion', 'Reorganization', 'Correction'],
   ExportJobStatus: ['Queued', 'Running', 'Completed', 'Failed'],
+  SubscriptionStatus: ['Trialing', 'Active', 'PastDue', 'Cancelled', 'Expired'],
+  InvoiceStatus: ['Draft', 'Open', 'Paid', 'Void', 'Uncollectible'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }
 
