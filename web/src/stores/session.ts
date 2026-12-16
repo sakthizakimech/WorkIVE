@@ -2,13 +2,20 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { auth, http, refreshSession, ApiError } from '@/api/http'
 import type { LoginResult, Me, MenuNode, TenantChoice } from '@/api/types'
-import { setLanguage, type Lang } from '@/i18n'
+import { i18n, setLanguage, type Lang } from '@/i18n'
 
 export type LoginOutcome =
   | { kind: 'ok' }
   | { kind: 'mfa'; challenge: string }
   | { kind: 'tenants'; tenants: TenantChoice[] }
   | { kind: 'error'; code: string; message?: string }
+
+function platformMenu(): MenuNode[] {
+  const t = i18n.global.t
+  const item = (key: string, icon: string, route: string, order: number): MenuNode =>
+    ({ id: key, key, label: t(`nav.${key}`), icon, accentColor: null, route, order, showInMobileTabBar: true, children: [] })
+  return [item('tenants', 'pi pi-building', '/platform/tenants', 1), item('plans', 'pi pi-tags', '/platform/plans', 2), item('metrics', 'pi pi-chart-bar', '/platform/metrics', 3)]
+}
 
 export const useSession = defineStore('session', () => {
   const me = ref<Me | null>(null)
@@ -18,7 +25,9 @@ export const useSession = defineStore('session', () => {
   const isAuthenticated = computed(() => !!me.value)
   const permissions = computed(() => new Set(me.value?.permissions ?? []))
   const modules = computed(() => new Set(me.value?.modules ?? []))
-  const menu = computed<MenuNode[]>(() => me.value?.menu ?? [])
+  /** A platform administrator signed in without an organization: only the platform pages apply. */
+  const platformOnly = computed(() => !!me.value?.isPlatformAdmin && !me.value.tenantId)
+  const menu = computed<MenuNode[]>(() => platformOnly.value ? platformMenu() : me.value?.menu ?? [])
   const flatMenu = computed(() => {
     const out: MenuNode[] = []
     const walk = (n: MenuNode[]) => n.forEach(x => { out.push(x); walk(x.children) })
@@ -105,5 +114,5 @@ export const useSession = defineStore('session', () => {
     me.value = null
   }
 
-  return { me, ready, mustChangePassword, isAuthenticated, menu, flatMenu, can, hasModule, hasFeature, loadMe, bootstrap, login, verifyMfa, externalLogin, switchTenant, logout, expire }
+  return { me, ready, mustChangePassword, isAuthenticated, platformOnly, menu, flatMenu, can, hasModule, hasFeature, loadMe, bootstrap, login, verifyMfa, externalLogin, switchTenant, logout, expire }
 })

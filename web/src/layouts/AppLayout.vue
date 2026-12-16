@@ -57,6 +57,7 @@ onMounted(async () => {
   window.addEventListener('online', setOnline)
   window.addEventListener('offline', setOnline)
   loadOverrides(ui.lang)
+  if (session.platformOnly) return // notifications, approvals and punches belong to an organization
   await Promise.allSettled([notifications.refresh(), notifications.refreshInbox(), offlinePunches.sync()])
   notifications.connect()
   poll = setInterval(() => notifications.refreshInbox(), 120_000)
@@ -107,7 +108,7 @@ watch(jump, id => { if (id) { router.push(`/employees/${id}`); jump.value = null
               <Button icon="pi pi-check-square" text rounded severity="secondary" :aria-label="$t('nav.approvals')" @click="navigate" />
             </OverlayBadge>
           </RouterLink>
-          <NotificationBell />
+          <NotificationBell v-if="!session.platformOnly" />
           <button type="button" class="ms-1 flex items-center gap-2 rounded-full p-1 pe-3 hover:bg-surface-100 dark:hover:bg-surface-800" aria-haspopup="true" @click="e => userMenu?.toggle(e)">
             <Avatar :label="initials(session.me?.displayName)" shape="circle" class="!bg-primary-600 !text-white" />
             <span class="hidden max-w-40 truncate text-sm font-medium sm:block">{{ session.me?.displayName }}</span>

@@ -161,11 +161,13 @@ router.beforeEach(async to => {
   const session = useSession()
   await session.bootstrap()
   if (to.meta.public) {
-    if (session.isAuthenticated && to.path === '/login') return '/'
+    if (session.isAuthenticated && to.path === '/login') return session.platformOnly ? '/platform/tenants' : '/'
     return true
   }
   if (!session.isAuthenticated) return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
   if (to.meta.platform && !session.me?.isPlatformAdmin) return '/'
+  // Without an organization only the platform pages and the user's own profile (password, MFA) work.
+  if (session.platformOnly && !to.meta.platform && to.path !== '/me/profile') return '/platform/tenants'
   if (to.meta.permission?.length && !session.can(...to.meta.permission)) return { path: '/', query: { denied: '1' } }
   return true
 })
