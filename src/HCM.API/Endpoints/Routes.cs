@@ -423,7 +423,17 @@ public static class Routes
             var json = System.Text.Json.JsonSerializer.Serialize(new { baseDomains });
             return Results.Text($"window.__HCM_CONFIG__={json};", "text/javascript; charset=utf-8");
         }).AllowAnonymous().ExcludeFromDescription();
+        // Browser errors, logged with the server's so they show up in the same place (Railway logs, OpenTelemetry).
+        g.MapPost("/client-errors", (ClientErrorReport report, HttpContext http, ILoggerFactory loggers) =>
+        {
+            static string? Cut(string? v, int max) => v is null ? null : v.Length <= max ? v : v[..max];
+            loggers.CreateLogger("HCM.ClientErrors").LogWarning("Browser error {ClientMessage} at {ClientUrl} ({ClientSource}) build {ClientBuild} agent {UserAgent}\n{ClientStack}",
+                Cut(report.Message, 500), Cut(report.Url, 300), Cut(report.Source, 60), Cut(report.Build, 40), Cut(http.Request.Headers.UserAgent.ToString(), 200), Cut(report.Stack, 4000));
+            return Results.NoContent();
+        }).AllowAnonymous().RequireRateLimiting(RateLimits.ClientErrors).ExcludeFromDescription();
         g.MapGet("/push-key", (IConfiguration configuration) => Results.Ok(new { publicKey = configuration["Push:VapidPublicKey"] }))
             .AllowAnonymous().WithName("GetPushPublicKey");
     }
 }
+
+public sealed record ClientErrorReport(string Message, string? Stack, string? Url, string? Source, string? Build);

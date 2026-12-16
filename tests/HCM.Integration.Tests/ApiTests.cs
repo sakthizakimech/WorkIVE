@@ -41,6 +41,14 @@ public class ApiTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Browser_errors_are_accepted_without_signing_in()
+    {
+        var client = factory.CreateClient();
+        var res = await client.PostAsJsonAsync("/api/v1/public/client-errors", new { message = "boom", stack = "at x", url = "/leave", source = "window", build = (string?)null });
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+    }
+
+    [Fact]
     public async Task Protected_endpoints_require_a_token()
     {
         var client = factory.CreateClient();

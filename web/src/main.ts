@@ -12,6 +12,7 @@ import App from './App.vue'
 import { router } from './router'
 import { i18n } from './i18n'
 import { registerServiceWorker } from './pwa'
+import { installErrorReporting, reportError } from './utils/errorReporter'
 
 const Workive = definePreset(Aura, {
   semantic: {
@@ -22,6 +23,7 @@ const Workive = definePreset(Aura, {
   }
 })
 
+installErrorReporting()
 const app = createApp(App)
 app.use(createPinia())
 app.use(i18n)
@@ -33,6 +35,7 @@ app.directive('tooltip', Tooltip)
 // Never leave a blank page: an unexpected rendering error is logged and the user is told, instead of the app vanishing.
 app.config.errorHandler = (error, _instance, info) => {
   console.error('Unhandled UI error', info, error)
+  reportError(error, `vue:${info}`)
   const root = document.getElementById('app')
   if (root && !root.textContent?.trim()) {
     root.innerHTML = '<div style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:1.5rem;text-align:center">'

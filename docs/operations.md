@@ -163,3 +163,25 @@ To run the integration suite against a server you already have, set `HCM_TEST_CO
 1. **backend**: restore, Release build, unit tests with coverage, then the integration tests twice, on SQL Server and on PostgreSQL (Docker is available on `ubuntu-latest`). Test results are uploaded as an artifact.
 2. **web**: `npm ci`, `vue-tsc -b`, `npm test`, `npm run build`.
 3. **image**: builds the Docker image with BuildKit layer caching (not pushed), after both jobs pass.
+
+## Monitoring and backups
+
+| What | Where | Setup |
+|---|---|---|
+| Server errors | Railway → app → Logs (Serilog), or any OpenTelemetry backend via `OTEL_EXPORTER_OTLP_ENDPOINT` | None |
+| Browser errors | Same logs, category `HCM.ClientErrors` ("Browser error …"). The web app reports uncaught errors, failed renders and router failures, at most 10 per page load | None |
+| Uptime | GitHub Actions workflow **Uptime** checks `/health/ready` and the sign-in page every 30 minutes; a failure emails the repository owner | Optional repository variable `APP_URL` (defaults to the Railway host) |
+| Database backups | GitHub Actions workflow **Database backup** runs `pg_dump` nightly and keeps the dump as an artifact for 30 days | Repository secret `DATABASE_PUBLIC_URL` = Railway → Postgres → Variables → `DATABASE_PUBLIC_URL`. On Railway Pro, also turn on Postgres → Backups |
+
+Restore a backup: download the `workive-db-…` artifact, then `pg_restore --clean --if-exists --no-owner -d "<target database URL>" workive.dump`.
+
+Scheduled workflows run from the repository's default branch, so these two start once this work is merged into `main`.
+
+## End-to-end tests
+
+`web/e2e` holds Playwright tests that drive the real app: sign-in for every demo role, every menu page without errors, leave apply → approve, and a payroll month from draft to the employee's payslip. CI runs them against the Docker image with PostgreSQL. Locally, start the app with demo data and `RateLimits__SensitivePerMinute=500`, then:
+
+```
+cd web
+E2E_BASE_URL=http://localhost:8080 E2E_PASSWORD=<Seed:DemoPassword> npm run e2e
+```

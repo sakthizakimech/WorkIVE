@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { reportError } from '@/utils/errorReporter'
 import { useSession } from '@/stores/session'
 import { P } from '@/utils/permissions'
 
@@ -154,7 +155,7 @@ router.onError((error, to) => {
   if (missingChunk && Date.now() - last > 60_000) {
     sessionStorage.setItem('hcm.chunkReload', String(Date.now()))
     window.location.assign(to.fullPath)
-  }
+  } else reportError(error, 'router')
 })
 
 router.beforeEach(async to => {

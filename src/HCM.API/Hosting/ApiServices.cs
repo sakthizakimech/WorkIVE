@@ -70,6 +70,8 @@ public static class ApiServices
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(RateLimits.Sensitive, http => RateLimitPartition.GetFixedWindowLimiter("s:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = configuration.GetValue("RateLimits:SensitivePerMinute", 10), Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            o.AddPolicy(RateLimits.ClientErrors, http => RateLimitPartition.GetFixedWindowLimiter("e:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
             {
                 var key = http.User.FindFirst(HcmClaims.ApiKey)?.Value ?? http.User.FindFirst(HcmClaims.UserId)?.Value ?? http.Connection.RemoteIpAddress?.ToString() ?? "anon";
