@@ -93,6 +93,13 @@ public sealed class BankAccount : TenantEntity
     public string Currency { get; private set; } = default!;
     public bool IsPrimary { get; internal set; }
     public decimal? SplitPercentage { get; internal set; }
+
+    /// <summary>Corrects the account number (already encrypted) and routing code, e.g. after a bank-file validation failure.</summary>
+    public void CorrectDetails(string accountNumber, string? routingCode)
+    {
+        AccountNumber = Guard.NotEmpty(accountNumber, nameof(accountNumber), 64);
+        RoutingCode = routingCode;
+    }
 }
 
 public sealed class EmploymentContract : TenantEntity, IEffectiveDated

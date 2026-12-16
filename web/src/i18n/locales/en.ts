@@ -593,6 +593,10 @@ export default {
       WeeklyOff: 'Weekly off'
     },
     BankFileFormat: {
+      Bacs: 'BACS (UK)',
+      Giro: 'GIRO (Singapore)',
+      Nacha: 'NACHA ACH (US)',
+      SaudiWps: 'WPS Mudad (Saudi Arabia)',
       Generic: 'Generic CSV',
       Neft: 'NEFT',
       WpsSif: 'WPS (SIF)'
@@ -1845,6 +1849,13 @@ export default {
     teams: 'Teams'
   },
   payroll: {
+    bankFileDefault: 'Bank file (country format)',
+    bankFileAs: 'Bank file: {format}',
+    returnFile: 'Return: {name}',
+    returns: {
+      'epf-ecr': 'EPF ECR', esi: 'ESI contribution', pt: 'Professional tax', tds: 'TDS (salary)', gosi: 'GOSI contributions',
+      cpf: 'CPF contributions', fps: 'FPS data (RTI)', 'payroll-tax': 'Payroll tax summary', gpssa: 'GPSSA contributions'
+    },
     addComponent: 'Add component',
     adjustmentsSubtitle: 'One-time earnings and deductions for a pay period',
     applyStructure: 'Apply structure',

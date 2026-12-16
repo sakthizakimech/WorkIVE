@@ -35,7 +35,7 @@ export const ENUMS: Record<string, string[]> = {
   PayrollRunType: ['Regular', 'OffCycle', 'FinalSettlement', 'Bonus'],
   PayrollRunStatus: ['Draft', 'Calculated', 'InReview', 'Approved', 'Locked', 'Published', 'Cancelled'],
   LoanStatus: ['Requested', 'Active', 'Closed', 'Rejected', 'Cancelled'],
-  BankFileFormat: ['Generic', 'WpsSif', 'Neft'],
+  BankFileFormat: ['Generic', 'WpsSif', 'Neft', 'Bacs', 'Nacha', 'SaudiWps', 'Giro'],
   AssetStatus: ['Available', 'Assigned', 'InMaintenance', 'Disposed', 'Lost', 'Reserved'],
   AssetCondition: ['New', 'Good', 'Fair', 'Poor', 'Damaged'],
   DepreciationMethod: ['None', 'StraightLine', 'DecliningBalance'],

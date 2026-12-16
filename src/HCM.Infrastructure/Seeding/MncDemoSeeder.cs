@@ -162,6 +162,55 @@ public sealed class MncDemoSeeder(
             ["US", "US", "US", "IN", "MX"], 20),
     ];
 
+    /// <summary>One-time update of an existing demo tenant: payer bank details and statutory identifiers that statutory returns and bank files need.</summary>
+    public const string StatutoryDataUpgrade = "2026-12-mnc-demo-statutory-data";
+
+    public async Task BackfillAsync(CancellationToken ct)
+    {
+        var tenantId = await db.Set<Tenant>().IgnoreQueryFilters().Where(t => t.Subdomain == Subdomain && !t.IsDeleted).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+        if (tenantId is null) return;
+        using var scope = tenantContext.BeginScope(tenantId.Value);
+        if (await db.Set<TenantUpgrade>().AnyAsync(u => u.TenantId == tenantId && u.Key == StatutoryDataUpgrade, ct)) return;
+        var entities = await db.Set<LegalEntity>().Where(l => l.TenantId == tenantId).ToListAsync(ct);
+        foreach (var le in entities)
+        {
+            SetPayerBank(le);
+            var people = await db.Set<Employee>().Include(e => e.BankAccounts).Where(e => e.LegalEntityId == le.Id).OrderBy(e => e.EmployeeNumber).ToListAsync(ct);
+            var i = 0;
+            foreach (var e in people)
+            {
+                i++;
+                if (string.IsNullOrEmpty(e.NationalIdNumber) && string.IsNullOrEmpty(e.TaxIdNumber) && string.IsNullOrEmpty(e.SocialSecurityNumber))
+                    e.SetIdentifiers(NationalId(le.CountryCode, i), TaxIdFor(le.CountryCode, i, e.Name.LastName), SocialId(le.CountryCode, i));
+                if (e.CustomFieldsJson is "{}" or "" && CountryFields(le.CountryCode, i) is { } fields) e.SetCustomFields(fields);
+                if (le.CountryCode == "GB")
+                    foreach (var b in e.BankAccounts) b.CorrectDetails(encryptor.Encrypt(UkAccount(i)), "20-00-00");
+            }
+        }
+        db.Add(TenantUpgrade.Applied(tenantId.Value, StatutoryDataUpgrade));
+        await uow.SaveChangesAsync(ct);
+        logger.LogInformation("Demo tenant '{Subdomain}' updated with statutory identifiers and payer bank details", Subdomain);
+    }
+
+    private static void SetPayerBank(LegalEntity le)
+    {
+        switch (le.CountryCode)
+        {
+            case "AE": le.SetBankDetails("0000001234567", "302620122", null); break;
+            case "US": le.SetBankDetails("1123456789", "021000021", null); break;
+            case "SA": le.SetBankDetails("7001234567", "RJHISARI", null); break;
+        }
+    }
+
+    /// <summary>Country identifiers kept in custom fields: India's UAN and ESI number, the UAE's MOL person ID (WPS).</summary>
+    private static string? CountryFields(string country, int i) => country switch
+    {
+        "IN" => $$"""{"uan":"1010{{i * 7919 % 100000000:D8}}","esiNumber":"31{{i * 104729 % 100000000:D8}}"}""",
+        "AE" => $$"""{"molPersonId":"1002{{i * 7919 % 10000000000L:D10}}"}""",
+        _ => null
+    };
+    private static string UkAccount(int i) => $"{(i * 104729) % 100000000:D8}";
+
     public async Task SeedAsync(CancellationToken ct)
     {
         if (await db.Set<Tenant>().IgnoreQueryFilters().AnyAsync(t => t.Subdomain == Subdomain, ct)) return;
@@ -205,6 +254,7 @@ public sealed class MncDemoSeeder(
         {
             var le = LegalEntity.Create(tenant.Id, c.EntityCode, c.EntityName, c.Country, c.Currency, c.TimeZone, c.Registration, c.TaxNumber,
                 new Address(c.Street, null, c.Branches[0].City, c.Branches[0].State, c.Branches[0].PostalCode, c.Country));
+            SetPayerBank(le);
             db.Add(le);
             var branches = c.Branches.Select(b => Branch.Create(tenant.Id, le.Id, b.Code, b.Name, c.TimeZone)).ToList();
             db.AddRange(branches);
@@ -302,6 +352,29 @@ public sealed class MncDemoSeeder(
         }
     }
 
+    // Demo identifiers in each country's format.
+    private static string? NationalId(string country, int i) => country switch
+    {
+        "AE" => $"784198{i * 7919 % 1000000000:D9}",
+        "SA" => $"{(i % 3 == 0 ? 2 : 1)}{i * 104729 % 1000000000:D9}",
+        "SG" => $"S{8000000 + i * 7919 % 1000000:D7}{(char)('A' + i % 26)}",
+        "IN" => $"{2000 + i % 8000:D4}{i * 7919 % 100000000:D8}",
+        _ => null
+    };
+
+    private static string? TaxIdFor(string country, int i, string lastName) => country switch
+    {
+        "IN" => $"{char.ToUpperInvariant(lastName[0])}{(char)('A' + i % 26)}{(char)('A' + i * 7 % 26)}P{char.ToUpperInvariant(lastName[0])}{1000 + i * 37 % 9000:D4}{(char)('A' + i * 3 % 26)}",
+        _ => null
+    };
+
+    private static string? SocialId(string country, int i) => country switch
+    {
+        "GB" => $"Q{(char)('A' + i % 23)}{i * 7919 % 1000000:D6}{(char)('A' + i % 4)}",
+        "US" => $"{100 + i % 600:D3}-{10 + i % 89:D2}-{1000 + i * 37 % 9000:D4}",
+        _ => null
+    };
+
     private async Task<Employee> HireAsync(Guid tenantId, CountrySetup c, LegalEntity le, List<Branch> branches, Dictionary<string, Department> depts, Shift shift,
         Person p, int i, DateOnly today, HashSet<string> emails, CancellationToken ct)
     {
@@ -326,7 +399,9 @@ public sealed class MncDemoSeeder(
         emp.AddContract(await sequences.NextAsync("CONTRACT", ct, le.Code), ContractType.Unlimited, EmploymentType.FullTime, hireDate, null,
             c.NoticeDays, c.ProbationMonths, c.WeeklyHours, null);
         emp.ChangeSalary(c.Currency, hireDate, SalaryChangeReason.Hire, Salary(c.Country, p, setup.Code));
-        emp.AddBankAccount(c.Bank, $"{p.First} {p.Last}", encryptor.Encrypt($"{(i * 104729) % 1000000000:D9}{i % 100:D2}"),
+        emp.SetIdentifiers(NationalId(c.Country, i), TaxIdFor(c.Country, i, p.Last), SocialId(c.Country, i));
+        if (CountryFields(c.Country, i) is { } fields) emp.SetCustomFields(fields);
+        emp.AddBankAccount(c.Bank, $"{p.First} {p.Last}", encryptor.Encrypt(c.Country == "GB" ? UkAccount(i) : $"{(i * 104729) % 1000000000:D9}{i % 100:D2}"),
             c.Country is "AE" or "SA" or "GB" ? $"{c.Country}{(i * 13 % 89) + 10:D2}{(i * 7919L * 1000003) % 100000000000000L:D14}{i % 10000:D4}" : null,
             c.Country switch { "IN" => "HDFC0001234", "GB" => "20-00-00", "US" => "021000021", "SG" => "7171", _ => null }, c.Swift, c.Currency, makePrimary: true);
         db.Add(emp);

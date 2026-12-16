@@ -208,6 +208,8 @@ public static class Routes
         g.Get<ExportBankFileQuery>("/runs/{runId:guid}/bank-file");
         g.Get<ExportPayrollRegisterQuery>("/runs/{runId:guid}/register");
         g.Get<ExportPayrollJournalQuery>("/runs/{runId:guid}/journal");
+        g.Get<ListStatutoryReturnsQuery>("/runs/{runId:guid}/returns");
+        g.Get<ExportStatutoryReturnQuery>("/runs/{runId:guid}/returns/{kind}");
         g.Get<GetPayslipQuery>("/payslips/{payslipId:guid}");
         g.Get<GetPayslipPdfQuery>("/payslips/{payslipId:guid}/pdf");
     }

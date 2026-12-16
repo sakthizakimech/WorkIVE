@@ -215,6 +215,8 @@ public sealed class InfrastructureInitializer(IServiceProvider services, IConfig
             await sp.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
             await sp.GetRequiredService<MncDemoSeeder>().SeedAsync(ct);
         }
+        try { await sp.GetRequiredService<MncDemoSeeder>().BackfillAsync(ct); }
+        catch (Exception ex) { logger.LogError(ex, "Updating the demo tenant failed"); }
         if (configuration.GetValue("Jobs:RegisterRecurring", true))
         {
             var jobs = sp.GetRequiredService<IBackgroundJobs>();

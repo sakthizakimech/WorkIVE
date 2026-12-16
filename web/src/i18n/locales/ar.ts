@@ -593,6 +593,10 @@ export default {
       WeeklyOff: 'راحة أسبوعية'
     },
     BankFileFormat: {
+      Bacs: 'تحويل BACS (المملكة المتحدة)',
+      Giro: 'تحويل GIRO (سنغافورة)',
+      Nacha: 'تحويل NACHA (الولايات المتحدة)',
+      SaudiWps: 'حماية الأجور - مدد (السعودية)',
       Generic: 'CSV عام',
       Neft: 'NEFT',
       WpsSif: 'حماية الأجور (SIF)'
@@ -1845,6 +1849,13 @@ export default {
     teams: 'الفرق'
   },
   payroll: {
+    bankFileDefault: 'ملف البنك (صيغة البلد)',
+    bankFileAs: 'ملف البنك: {format}',
+    returnFile: 'إقرار: {name}',
+    returns: {
+      'epf-ecr': 'إقرار صندوق الادخار EPF', esi: 'اشتراكات التأمين ESI', pt: 'الضريبة المهنية', tds: 'الضريبة المستقطعة TDS', gosi: 'اشتراكات التأمينات GOSI',
+      cpf: 'اشتراكات صندوق CPF', fps: 'بيانات الدفع الكامل FPS', 'payroll-tax': 'ملخص ضرائب الرواتب', gpssa: 'اشتراكات المعاشات GPSSA'
+    },
     addComponent: 'إضافة مكوّن',
     adjustmentsSubtitle: 'مستحقات واستقطاعات لمرة واحدة لفترة الرواتب',
     applyStructure: 'تطبيق الهيكل',
