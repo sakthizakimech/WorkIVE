@@ -28,6 +28,19 @@ public class ApiTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Sign_in_page_gets_base_domains_and_tenant_branding()
+    {
+        var client = factory.CreateClient();
+        var config = await client.GetAsync("/api/v1/public/app-config.js");
+        Assert.Equal(HttpStatusCode.OK, config.StatusCode);
+        Assert.StartsWith("window.__HCM_CONFIG__={\"baseDomains\":[", await config.Content.ReadAsStringAsync());
+
+        var demo = await Json(await client.GetAsync("/api/v1/public/tenants/demo"));
+        Assert.True(demo.TryGetProperty("branding", out _));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/public/tenants/no-such-org")).StatusCode);
+    }
+
+    [Fact]
     public async Task Protected_endpoints_require_a_token()
     {
         var client = factory.CreateClient();

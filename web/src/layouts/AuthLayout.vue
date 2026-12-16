@@ -13,8 +13,9 @@ onMounted(async () => {
   const sub = auth.tenant
   if (!sub) return
   try {
-    tenant.value = await http.get<PublicTenantInfo>(`/public/tenants/${sub}`)
-    ui.applyBranding(tenant.value.branding)
+    const info = await http.get<PublicTenantInfo | null>(`/public/tenants/${sub}`)
+    tenant.value = info?.branding ? info : null
+    if (tenant.value) ui.applyBranding(tenant.value.branding)
   } catch { tenant.value = null }
 })
 </script>
@@ -22,16 +23,16 @@ onMounted(async () => {
 <template>
   <div class="grid min-h-screen lg:grid-cols-2">
     <aside class="relative hidden overflow-hidden bg-primary-700 lg:block"
-      :style="tenant?.branding.loginBackgroundUrl ? { backgroundImage: `url(${tenant.branding.loginBackgroundUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined">
+      :style="tenant?.branding?.loginBackgroundUrl ? { backgroundImage: `url(${tenant.branding.loginBackgroundUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined">
       <div class="absolute inset-0 bg-gradient-to-br from-primary-800/90 via-primary-700/80 to-primary-500/70" />
       <div class="relative flex h-full flex-col justify-between p-12 text-white">
         <div class="flex items-center gap-3">
-          <img v-if="tenant?.branding.logoUrl" :src="tenant.branding.logoUrl" alt="" class="h-10 w-auto rounded bg-white/90 p-1" />
+          <img v-if="tenant?.branding?.logoUrl" :src="tenant.branding.logoUrl" alt="" class="h-10 w-auto rounded bg-white/90 p-1" />
           <img v-else src="/icon.svg" alt="" class="h-10 w-10" />
           <span class="text-lg font-semibold">{{ tenant?.name ?? 'WorkIVE HCM' }}</span>
         </div>
         <div class="max-w-md">
-          <h2 class="text-3xl font-semibold leading-tight">{{ tenant?.branding.loginTagline || $t('auth.tagline') }}</h2>
+          <h2 class="text-3xl font-semibold leading-tight">{{ tenant?.branding?.loginTagline || $t('auth.tagline') }}</h2>
           <ul class="mt-8 space-y-3 text-primary-50">
             <li v-for="k in ['selfService', 'approvals', 'payroll', 'insights']" :key="k" class="flex items-center gap-3">
               <i class="pi pi-check-circle text-primary-200" />{{ $t(`auth.feature.${k}`) }}

@@ -415,6 +415,14 @@ public static class Routes
         g.Get<GetTranslationOverridesQuery>("/translations/{language}");
         g.Get<DownloadPublicFileQuery>("/files/{fileId:guid}");
         // Web Push: browsers need the VAPID public key to subscribe (it is public by design).
+        // Read by index.html before the app starts, so the browser resolves tenant subdomains exactly as the server does.
+        g.MapGet("/app-config.js", (IConfiguration configuration) =>
+        {
+            var baseDomains = (configuration["App:BaseDomains"] ?? "localhost")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var json = System.Text.Json.JsonSerializer.Serialize(new { baseDomains });
+            return Results.Text($"window.__HCM_CONFIG__={json};", "text/javascript; charset=utf-8");
+        }).AllowAnonymous().ExcludeFromDescription();
         g.MapGet("/push-key", (IConfiguration configuration) => Results.Ok(new { publicKey = configuration["Push:VapidPublicKey"] }))
             .AllowAnonymous().WithName("GetPushPublicKey");
     }

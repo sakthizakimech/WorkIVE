@@ -552,8 +552,7 @@ internal sealed class GetPublicTenantInfoHandler(IReadStore db, Common.Security.
     public async Task<PublicTenantInfo?> Handle(GetPublicTenantInfoQuery q, CancellationToken ct)
     {
         var sub = q.Subdomain.ToLowerInvariant();
-        var t = await db.Query<Tenant>().FirstOrDefaultAsync(x => x.Subdomain == sub, ct);
-        if (t is null) return null;
+        var t = await db.Query<Tenant>().FirstOrDefaultAsync(x => x.Subdomain == sub, ct) ?? throw new NotFoundException("Organisation", q.Subdomain);
         bool sso;
         using (tenantContext.BeginScope(t.Id)) sso = await features.IsModuleEnabledAsync(Modules.Sso, ct);
         return new PublicTenantInfo(t.Name, t.Subdomain, t.Branding, t.DefaultCulture, sso);
