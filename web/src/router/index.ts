@@ -130,13 +130,15 @@ export const router = createRouter({
   scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [
     {
-      path: '/',
+      // Not '/': that path belongs to the app layout below, and a second '/' parent would capture it and render empty.
+      path: '/auth',
+      redirect: '/login',
       component: () => import('@/layouts/AuthLayout.vue'),
       children: [
-        { path: 'login', component: v('auth/LoginView'), meta: { public: true, title: 'auth.signIn' } },
-        { path: 'forgot-password', component: v('auth/ForgotPasswordView'), meta: { public: true, title: 'auth.forgotPassword' } },
-        { path: 'reset-password', component: v('auth/ResetPasswordView'), meta: { public: true, title: 'auth.resetPassword' } },
-        { path: 'signup', component: v('auth/SignupView'), meta: { public: true, title: 'auth.signUp' } }
+        { path: '/login', component: v('auth/LoginView'), meta: { public: true, title: 'auth.signIn' } },
+        { path: '/forgot-password', component: v('auth/ForgotPasswordView'), meta: { public: true, title: 'auth.forgotPassword' } },
+        { path: '/reset-password', component: v('auth/ResetPasswordView'), meta: { public: true, title: 'auth.resetPassword' } },
+        { path: '/signup', component: v('auth/SignupView'), meta: { public: true, title: 'auth.signUp' } }
       ]
     },
     { path: '/', component: () => import('@/layouts/AppLayout.vue'), children: appRoutes },
