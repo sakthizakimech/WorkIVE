@@ -2,7 +2,7 @@
 
 ## Local development
 
-Prerequisites: .NET SDK 10, Node 22+, Docker (for SQL Server and for the integration tests).
+Prerequisites: .NET SDK 10, Node 22+, Docker (for the database and for the integration tests).
 
 ```bash
 # 1. SQL Server (any 2019+ instance works; this one is disposable)
@@ -16,6 +16,15 @@ ConnectionStrings__Default="Server=localhost,1433;Database=WorkiveHcm;User Id=sa
 # 3. Web on http://localhost:5173 (proxies /api, /hubs, /health and /openapi to the API)
 cd web && npm ci && npm run dev
 ```
+
+To use PostgreSQL (14 or later) instead of SQL Server, start one and point the API at it. The provider is picked from the connection string:
+
+```bash
+docker run -d --name hcmpg -e POSTGRES_PASSWORD='<password>' -p 5432:5432 postgres:17-alpine
+ConnectionStrings__Default="Host=localhost;Database=workive;Username=postgres;Password=<password>" dotnet run
+```
+
+On PostgreSQL, tables and columns are lower-case (`employees.firstname`), text columns use `citext` so searches and unique keys stay case-insensitive as on SQL Server, and optimistic concurrency uses an application-maintained `rowversion` column.
 
 `appsettings.Development.json` supplies development-only JWT and encryption keys, in-memory Hangfire storage and the demo seed. Never reuse those keys anywhere else.
 
@@ -52,7 +61,8 @@ All settings can come from `appsettings.json`, environment variables (`Section__
 
 | Key | Required | Notes |
 |---|---|---|
-| `ConnectionStrings:Default` | yes | SQL Server connection string |
+| `ConnectionStrings:Default` | yes | SQL Server or PostgreSQL connection string. PostgreSQL accepts keyword form (`Host=…;Database=…;Username=…;Password=…`) or a URL (`postgresql://user:password@host:5432/db`, as Railway, Heroku and Render provide) |
+| `Database:Provider` | | `SqlServer` or `PostgreSql`. Detected from the connection string when unset |
 | `Jwt:SigningKey` | yes | 32+ random characters. `Jwt:Issuer` / `Jwt:Audience` default to `workive-hcm` |
 | `Encryption:Key` or `Encryption:Keys:{id}` | yes | Base64 of 32 random bytes. To rotate, add a new id under `Keys`, set `Encryption:ActiveKeyId` to it and keep the old keys so existing data can still be decrypted |
 | `App:PublicUrl` | yes | Used in e-mails, payment redirects and links |
@@ -61,7 +71,7 @@ All settings can come from `appsettings.json`, environment variables (`Section__
 | `Cors:Origins` | | Only needed when the PWA is served from another origin |
 | `Redis:Configuration` | | Distributed cache, shared data-protection keys and SignalR backplane. Empty means in-memory, which is fine for a single instance. Rate limits are always counted per instance |
 | `Database:AutoMigrate` | | Apply migrations at start-up (`true` in `appsettings.json`) |
-| `Jobs:Storage` | | `SqlServer` (default) or `InMemory` |
+| `Jobs:Storage` | | `Database` (default: Hangfire tables in the app database, schema `jobs` on PostgreSQL) or `InMemory` |
 | `Jobs:RunServer`, `Jobs:Workers`, `Jobs:RegisterRecurring` | | Run Hangfire workers in this instance. You can split web and worker roles across instances |
 | `Storage:Provider` | | `Local` (`Storage:LocalPath`) or `S3` (`Storage:S3:Endpoint`, `Bucket`, `Region`, `AccessKey`, `SecretKey`; works with any S3-compatible store) |
 | `Smtp:*` | | `Host`, `Port`, `EnableSsl`, `UserName`, `Password`, `From`, `FromName`. With no host, e-mails are logged instead of sent |
@@ -95,7 +105,7 @@ docker compose up --build
 ### Production checklist
 
 - Generate unique `JWT_SIGNING_KEY` and `ENCRYPTION_KEY` values, keep them in a secret store, and back up the encryption keys. Data encrypted under a lost key cannot be recovered.
-- Use a managed SQL Server with point-in-time backups.
+- Use a managed SQL Server or PostgreSQL with point-in-time backups.
 - Set `Redis:Configuration` whenever more than one API instance runs (shared cache, data-protection keys and SignalR backplane).
 - Use S3 (or compatible) storage when instances do not share a disk.
 - Configure SMTP, and optionally Twilio and VAPID keys.
@@ -108,7 +118,10 @@ docker compose up --build
 |---|---|---|
 | Domain (leave maths, payroll country rules, workflow engine, shifts) | `dotnet test tests/HCM.Domain.Tests` | — |
 | Application (expression engine, validators, pipeline behaviours) | `dotnet test tests/HCM.Application.Tests` | — |
-| Integration (real API + SQL Server in Testcontainers: auth, tenant isolation, platform admin, payroll calculation, country provisioning, reports) | `dotnet test tests/HCM.Integration.Tests` | Docker |
+| Integration (real API + SQL Server in Testcontainers: auth, tenant isolation, platform admin, payroll calculation, country provisioning, every report, dataset field, aggregate and filter) | `dotnet test tests/HCM.Integration.Tests` | Docker |
+| Integration on PostgreSQL (same suite) | `HCM_TEST_PROVIDER=PostgreSql dotnet test tests/HCM.Integration.Tests` | Docker |
+
+To run the integration suite against a server you already have, set `HCM_TEST_CONNECTION` to its connection string (with `HCM_TEST_PROVIDER` for PostgreSQL). Each run creates and drops its own database.
 | Web (CSV parser, formatting, permission catalogue in sync with the API, en/ar key parity) | `cd web && npm test` | — |
 
 `dotnet test HCM.sln` runs all three .NET suites.
@@ -116,6 +129,6 @@ docker compose up --build
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push and pull request:
-1. **backend**: restore, Release build, unit tests with coverage, then integration tests (Docker is available on `ubuntu-latest`). Test results are uploaded as an artifact.
+1. **backend**: restore, Release build, unit tests with coverage, then the integration tests twice, on SQL Server and on PostgreSQL (Docker is available on `ubuntu-latest`). Test results are uploaded as an artifact.
 2. **web**: `npm ci`, `vue-tsc -b`, `npm test`, `npm run build`.
 3. **image**: builds the Docker image with BuildKit layer caching (not pushed), after both jobs pass.

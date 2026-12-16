@@ -136,9 +136,12 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<WorkflowStepDefinition> WorkflowStepDefinitions => Set<WorkflowStepDefinition>();
     public DbSet<WorkflowTask> WorkflowTasks => Set<WorkflowTask>();
 
+    /// <summary>True when running on PostgreSQL (Npgsql); SQL Server otherwise.</summary>
+    public bool IsPostgreSql => Database.IsNpgsql();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
-        ValueConventions.Apply(b);
+        ValueConventions.Apply(b, IsPostgreSql);
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -150,13 +153,16 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
         foreach (var et in b.Model.GetEntityTypes().Where(t => t.BaseType is null && typeof(Entity).IsAssignableFrom(t.ClrType)).ToList())
         {
             var clr = et.ClrType;
-            b.Entity(clr).Property(nameof(Entity.RowVersion)).IsRowVersion();
+            // SQL Server maintains rowversion itself; on PostgreSQL the unit of work issues a new version on every insert and update.
+            if (IsPostgreSql) b.Entity(clr).Property(nameof(Entity.RowVersion)).IsConcurrencyToken().ValueGeneratedNever();
+            else b.Entity(clr).Property(nameof(Entity.RowVersion)).IsRowVersion();
             // Keys are generated client-side (Guid v7); without this, new children reached through a tracked parent's navigation are treated as existing rows.
             b.Entity(clr).Property(nameof(Entity.Id)).ValueGeneratedNever();
             b.Entity(clr).Ignore(nameof(Entity.DomainEvents));
             if (typeof(ITenantScoped).IsAssignableFrom(clr)) b.Entity(clr).HasIndex(nameof(ITenantScoped.TenantId));
             b.Entity(clr).HasQueryFilter(BuildFilter(clr));
         }
+        if (IsPostgreSql) PostgreSqlModel.Apply(b);
     }
 
     private LambdaExpression BuildFilter(Type clr)

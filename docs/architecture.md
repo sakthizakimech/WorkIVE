@@ -15,7 +15,7 @@ flowchart LR
     DOM["HCM.Domain<br/>aggregates, rules, events"]
     INF["HCM.Infrastructure<br/>EF Core, Dapper, Identity, adapters"]
   end
-  SQL[(SQL Server)]
+  SQL[(SQL Server or PostgreSQL)]
   REDIS[(Redis<br/>cache · SignalR backplane)]
   FILES[(Local disk / S3)]
   EXT["Stripe · SMTP · Twilio · Web Push · webhook subscribers"]
@@ -82,7 +82,7 @@ The web client translates the codes through `errors.*`.
 - **Domain events** are raised by aggregates. On `SaveChanges` they are written to `OutboxMessages` in the same transaction, then dispatched in-process as MediatR notifications. Handlers send notifications, start workflows, update ledgers and so on. Dispatch loops until no new events appear.
 - **The outbox processor** runs every minute. It delivers integration events to tenant webhook subscriptions, signed with `X-HCM-Signature: t={unix},v1={hex HMAC-SHA256(secret, "{t}.{body}")}`, and retries a message up to 10 times. Deliveries are logged in `WebhookDeliveries`.
 - **Notifications** combine in-app records (pushed live over SignalR), e-mail (SMTP), SMS and WhatsApp (Twilio) and Web Push (VAPID). Content comes from per-tenant, per-language templates (`NotificationTemplates`).
-- **Hangfire** runs with SQL Server storage in production and in-memory storage in development. Its dashboard is at `/jobs` for platform admins. Recurring jobs, all run once per tenant:
+- **Hangfire** runs with database storage (SQL Server, or PostgreSQL in schema `jobs`) in production and in-memory storage in development. Its dashboard is at `/jobs` for platform admins. Recurring jobs, all run once per tenant:
 
   | Job | Schedule (UTC) | Purpose |
   |---|---|---|

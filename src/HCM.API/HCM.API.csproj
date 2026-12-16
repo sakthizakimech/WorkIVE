@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\HCM.Infrastructure\HCM.Infrastructure.csproj" />
+    <ProjectReference Include="..\HCM.Migrations.PostgreSql\HCM.Migrations.PostgreSql.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />

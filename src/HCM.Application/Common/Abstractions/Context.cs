@@ -72,9 +72,14 @@ public interface IReadStore
     IQueryable<T> QueryAllTenants<T>() where T : class;
 }
 
+public enum SqlDialect { SqlServer = 0, PostgreSql = 1 }
+
 /// <summary>Dapper-based raw SQL access for reporting reads (read-replica ready).</summary>
 public interface IReportingConnection
 {
+    /// <summary>The SQL dialect of the underlying database; report SQL is written in T-SQL and translated when needed.</summary>
+    SqlDialect Dialect { get; }
+
     Task<IReadOnlyList<IDictionary<string, object?>>> QueryAsync(string sql, object? parameters, CancellationToken ct);
     Task<T?> ScalarAsync<T>(string sql, object? parameters, CancellationToken ct);
 }

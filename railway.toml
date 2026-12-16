@@ -1,5 +1,5 @@
 # Railway config-as-code for the WorkIVE HCM app service (API + PWA in one image).
-# SQL Server and Redis run as separate Railway services; see docs/deploy-railway.md.
+# The database (Railway PostgreSQL) runs as a separate Railway service; see docs/deploy-railway.md.
 [build]
 builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"

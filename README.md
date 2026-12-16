@@ -4,7 +4,7 @@ A multi-tenant SaaS human capital management platform for organisations operatin
 
 | | |
 |---|---|
-| **Backend** | .NET 10 · ASP.NET Core minimal APIs · EF Core 10 (SQL Server) + Dapper · MediatR (CQRS) · FluentValidation · Mapster · ASP.NET Identity + JWT · Hangfire · SignalR · Redis · Serilog · OpenTelemetry · QuestPDF · ClosedXML |
+| **Backend** | .NET 10 · ASP.NET Core minimal APIs · EF Core 10 (SQL Server or PostgreSQL) + Dapper · MediatR (CQRS) · FluentValidation · Mapster · ASP.NET Identity + JWT · Hangfire · SignalR · Redis · Serilog · OpenTelemetry · QuestPDF · ClosedXML |
 | **Frontend** | Vue 3 · TypeScript · Vite · Pinia · PrimeVue 4 · Tailwind CSS 4 · vue-i18n · Workbox PWA |
 | **Architecture** | Domain-driven design in four layers: `HCM.Domain` → `HCM.Application` → `HCM.Infrastructure` → `HCM.API` |
 | **Delivery** | One Docker image (API + PWA), docker-compose stack, GitHub Actions CI |
@@ -34,7 +34,7 @@ Open http://localhost:8080 and sign in with organization `demo`, user `admin@dem
 ## Development
 
 ```bash
-# API (needs a SQL Server; see docs/operations.md)
+# API (needs SQL Server or PostgreSQL; see docs/operations.md)
 cd src/HCM.API
 ConnectionStrings__Default="Server=localhost,1433;Database=WorkiveHcm;User Id=sa;Password=<password>;TrustServerCertificate=True" dotnet run
 
@@ -59,7 +59,7 @@ cd web && npm test         # web unit and contract tests
 | [docs/data-model.md](docs/data-model.md) | Entity-relationship diagrams per bounded context, conventions, migrations |
 | [docs/permissions.md](docs/permissions.md) | How access is decided, default groups and the full permission matrix |
 | [docs/operations.md](docs/operations.md) | Local setup, demo data, configuration reference, Docker, production checklist, tests and CI |
-| [docs/deploy-railway.md](docs/deploy-railway.md) | Step-by-step deployment to Railway (SQL Server, Redis, app) |
+| [docs/deploy-railway.md](docs/deploy-railway.md) | Step-by-step deployment to Railway (PostgreSQL and the app) |
 
 ## Notes
 

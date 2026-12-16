@@ -16,6 +16,7 @@ COPY Directory.Build.props Directory.Packages.props HCM.sln ./
 COPY src/HCM.Domain/HCM.Domain.csproj src/HCM.Domain/
 COPY src/HCM.Application/HCM.Application.csproj src/HCM.Application/
 COPY src/HCM.Infrastructure/HCM.Infrastructure.csproj src/HCM.Infrastructure/
+COPY src/HCM.Migrations.PostgreSql/HCM.Migrations.PostgreSql.csproj src/HCM.Migrations.PostgreSql/
 COPY src/HCM.API/HCM.API.csproj src/HCM.API/
 RUN dotnet restore src/HCM.API/HCM.API.csproj
 COPY src/ src/

@@ -40,7 +40,13 @@ jobs:
       - name: Integration tests (SQL Server via Testcontainers)
         run: >
           dotnet test tests/HCM.Integration.Tests/HCM.Integration.Tests.csproj --no-build -c Release
-          --logger trx --results-directory TestResults
+          --logger "trx;LogFileName=integration-sqlserver.trx" --results-directory TestResults
+      - name: Integration tests (PostgreSQL via Testcontainers)
+        env:
+          HCM_TEST_PROVIDER: PostgreSql
+        run: >
+          dotnet test tests/HCM.Integration.Tests/HCM.Integration.Tests.csproj --no-build -c Release
+          --logger "trx;LogFileName=integration-postgresql.trx" --results-directory TestResults
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

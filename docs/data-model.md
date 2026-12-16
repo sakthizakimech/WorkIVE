@@ -1,6 +1,6 @@
 # Data model
 
-SQL Server, one database for all tenants. There are 106 tables, created by the single EF Core migration `InitialCreate` (`src/HCM.Infrastructure/Persistence/Migrations`).
+One database for all tenants, on SQL Server or PostgreSQL. There are 106 tables, created by the EF Core migration `InitialCreate`. Each provider has its own migrations: SQL Server in `src/HCM.Infrastructure/Persistence/Migrations`, PostgreSQL in the `src/HCM.Migrations.PostgreSql` project. On PostgreSQL, names are lower-case and text columns use `citext`.
 
 Conventions on every table:
 
@@ -159,8 +159,15 @@ erDiagram
 
 ```bash
 dotnet tool install --global dotnet-ef        # once
+# SQL Server
 dotnet ef migrations add <Name> -p src/HCM.Infrastructure -s src/HCM.API -o Persistence/Migrations
 dotnet ef migrations script --idempotent -p src/HCM.Infrastructure -s src/HCM.API -o migrate.sql
+
+# PostgreSQL (add the same migration here, so both providers stay in step)
+dotnet ef migrations add <Name> -p src/HCM.Migrations.PostgreSql -s src/HCM.Migrations.PostgreSql -o Migrations
+dotnet ef migrations script --idempotent -p src/HCM.Migrations.PostgreSql -s src/HCM.Migrations.PostgreSql -o migrate-postgresql.sql
 ```
+
+Report datasets are written once, in T-SQL. On PostgreSQL the report engine translates them (`PostgreSqlTranslator`) before running them; the integration suite runs every dataset on both databases.
 
 The API applies pending migrations at start-up (`Database:AutoMigrate`, `true` in `appsettings.json`). For controlled production roll-outs, set it to `false` and apply the idempotent script instead.
