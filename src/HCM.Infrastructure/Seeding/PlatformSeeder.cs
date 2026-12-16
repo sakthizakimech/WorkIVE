@@ -151,6 +151,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("payroll.runs", "payroll", "Payroll runs", "مسيرات الرواتب", "pi pi-play", "/payroll/runs", 1, Permissions.Payroll.View, Modules.Payroll),
         new("payroll.adjustments", "payroll", "Adjustments", "التسويات", "pi pi-plus-circle", "/payroll/adjustments", 2, Permissions.Payroll.AdjustmentManage, Modules.Payroll),
         new("payroll.loans", "payroll", "Loans & advances", "القروض والسلف", "pi pi-money-bill", "/payroll/loans", 3, Permissions.Payroll.LoanManage, Modules.Payroll),
+        new("payroll.yearEnd", "payroll", "Year-end statements", "كشوف نهاية السنة", "pi pi-calendar", "/payroll/year-end", 8, Permissions.Payroll.View, Modules.Payroll),
         new("payroll.taxProfiles", "payroll", "Tax profiles", "الملفات الضريبية", "pi pi-percentage", "/payroll/tax-profiles", 7, Permissions.Payroll.TaxProfileManage, Modules.Payroll),
         new("payroll.settlements", "payroll", "Final settlements", "التسويات النهائية", "pi pi-sign-out", "/payroll/settlements", 4, Permissions.Payroll.SettlementManage, Modules.Payroll),
         new("payroll.components", "payroll", "Pay components", "مكونات الراتب", "pi pi-list-check", "/payroll/components", 5, Permissions.Payroll.ComponentManage, Modules.Payroll),

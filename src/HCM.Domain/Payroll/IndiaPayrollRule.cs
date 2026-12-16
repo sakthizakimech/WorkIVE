@@ -160,6 +160,17 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
         return doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
     }
 
+    /// <summary>New-regime annual tax (with standard deduction, rebate, marginal relief and cess) under the country's statutory settings.</summary>
+    public static decimal NewRegimeTax(decimal annualGross, string statutoryJson = "{}") => AnnualTax(annualGross, Settings.From(statutoryJson));
+
+    public static decimal NewRegimeStandardDeduction(string statutoryJson = "{}") => Settings.From(statutoryJson).StandardDeduction;
+
+    public static decimal OldRegimeStandardDeduction(string statutoryJson = "{}")
+    {
+        using var s = StatutorySettings.Parse(statutoryJson);
+        return s.Decimal("oldRegimeStandardDeduction", 50000m);
+    }
+
     private static decimal AnnualTax(decimal annualGross, Settings s) => AnnualTax(annualGross, s.Slabs, s.StandardDeduction, s.RebateLimit, s.CessRate);
 
     public EndOfServiceResult CalculateEndOfService(EndOfServiceContext ctx)

@@ -63,6 +63,8 @@ public static class Routes
         g.Get<GetMyPayslipsQuery>("/payslips");
         g.Get<GetMyLoansQuery>("/loans");
         g.Get<GetMyTaxProfileQuery>("/tax-profile");
+        g.Get<GetMyYearEndStatementsQuery>("/year-end");
+        g.Get<GetMyYearEndStatementPdfQuery>("/year-end/{taxYear:int}/pdf");
         g.Put<SaveMyTaxProfileCommand>("/tax-profile");
         g.Get<GetMyAssetsQuery>("/assets");
         g.Get<GetMyRequestsQuery>("/requests");
@@ -210,6 +212,9 @@ public static class Routes
         g.Get<ExportPayrollJournalQuery>("/runs/{runId:guid}/journal");
         g.Get<ListStatutoryReturnsQuery>("/runs/{runId:guid}/returns");
         g.Get<ExportStatutoryReturnQuery>("/runs/{runId:guid}/returns/{kind}");
+        g.Get<ListYearEndStatementsQuery>("/year-end");
+        g.Get<ExportYearEndSummaryQuery>("/year-end/summary");
+        g.Get<GetYearEndStatementPdfQuery>("/year-end/{employeeId:guid}/{taxYear:int}/pdf");
         g.Get<GetPayslipQuery>("/payslips/{payslipId:guid}");
         g.Get<GetPayslipPdfQuery>("/payslips/{payslipId:guid}/pdf");
     }

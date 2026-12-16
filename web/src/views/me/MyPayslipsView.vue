@@ -11,17 +11,24 @@ import { fmtDate, fmtMoney, monthName } from '@/utils/format'
 import { useNotify } from '@/composables/useNotify'
 
 interface MyPayslip { id: string; year: number; month: number; payDate: string; currency: string; grossEarnings: number; totalDeductions: number; netPay: number }
+interface YearEnd { taxYear: number; taxYearLabel: string; kind: string; title: string; periods: number; yearComplete: boolean }
 interface Loan { id: string; loanType: string; principal: number; currency: string; installmentAmount: number; outstanding: number; loanStatus: string }
 const notify = useNotify()
 const year = ref<number | null>(null)
 const slips = ref<MyPayslip[]>([])
 const loans = ref<Loan[]>([])
+const yearEnd = ref<YearEnd[]>([])
 const years = computed(() => Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i).map(y => ({ label: String(y), value: y })))
 async function load() {
   try { slips.value = await http.get<MyPayslip[]>('/me/payslips', { year: year.value }) } catch (e) { notify.error(e) }
 }
-onMounted(async () => { load(); try { loans.value = await http.get<Loan[]>('/me/loans') } catch { loans.value = [] } })
+onMounted(async () => {
+  load()
+  http.get<YearEnd[]>('/me/year-end').then(r => (yearEnd.value = r ?? [])).catch(() => (yearEnd.value = []))
+  try { loans.value = await http.get<Loan[]>('/me/loans') } catch { loans.value = [] }
+})
 const latest = computed(() => slips.value[0])
+const downloadYearEnd = (y: YearEnd) => notify.attempt(() => http.download(`/me/year-end/${y.taxYear}/pdf`))
 const download = (s: MyPayslip) => notify.attempt(() => http.download(`/payroll/payslips/${s.id}/pdf`))
 </script>
 
@@ -49,6 +56,18 @@ const download = (s: MyPayslip) => notify.attempt(() => http.download(`/payroll/
         <Column :header="$t('payroll.net')"><template #body="{ data }"><span class="font-semibold">{{ fmtMoney(data.netPay, data.currency) }}</span></template></Column>
         <Column body-class="text-end"><template #body="{ data }"><Button icon="pi pi-file-pdf" text rounded :aria-label="$t('common.download')" @click.stop="download(data)" /></template></Column>
       </DataTable>
+    </div>
+    <div v-if="yearEnd.length" class="hcm-card mt-4">
+      <h3 class="mb-3 font-semibold">{{ $t('yearEnd.mine') }}</h3>
+      <ul class="divide-y divide-surface-100 dark:divide-surface-800">
+        <li v-for="y in yearEnd" :key="`${y.kind}-${y.taxYear}`" class="flex items-center justify-between gap-3 py-2">
+          <div>
+            <p class="font-medium">{{ y.title }} · {{ y.taxYearLabel }}</p>
+            <p class="text-sm text-surface-500">{{ $t('yearEnd.periodsCount', { n: y.periods }) }}<span v-if="!y.yearComplete"> · {{ $t('yearEnd.inProgress') }}</span></p>
+          </div>
+          <Button icon="pi pi-file-pdf" :label="$t('common.download')" text @click="downloadYearEnd(y)" />
+        </li>
+      </ul>
     </div>
     <div v-if="loans.length" class="hcm-card mt-4">
       <h3 class="mb-3 font-semibold">{{ $t('payroll.myLoans') }}</h3>

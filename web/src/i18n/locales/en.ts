@@ -1699,6 +1699,11 @@ export default {
     types: 'Leave types',
     upcomingHolidays: 'Upcoming holidays'
   },
+  yearEnd: {
+    subtitle: 'Form 16, P60, W-2, IR8A and salary certificates from locked payroll',
+    taxYear: 'Tax year', summary: 'Summary (Excel)', empty: 'No locked payroll for this entity in the tax year', periods: 'Pay periods', tax: 'Income tax',
+    mine: 'Year-end tax statements', periodsCount: '{n} pay periods', inProgress: 'tax year in progress'
+  },
   tax: {
     subtitle: 'Your tax details for the year. Payroll uses them to work out the tax taken from your pay.',
     notApplicable: 'Your country needs no tax details from you. Tax is worked out from your pay.',
@@ -1747,6 +1752,7 @@ export default {
   },
   nav: {
     myTax: 'My tax',
+    yearEnd: 'Year-end statements',
     taxProfiles: 'Tax profiles',
     adjustments: 'Adjustments',
     announcements: 'Announcements',

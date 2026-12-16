@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
         services.AddScoped<IAttendanceCalculator, AttendanceCalculator>();
         services.AddScoped<IPayrollCalculator, PayrollCalculator>();
+        services.AddScoped<Features.Payroll.YearEndBuilder>();
         services.AddScoped<ICustomFieldValidator, CustomFieldValidator>();
         services.AddScoped<IReportEngine, ReportEngine>();
         services.AddScoped<IFileService, FileService>();
