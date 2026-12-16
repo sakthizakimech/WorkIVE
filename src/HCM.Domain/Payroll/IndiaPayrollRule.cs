@@ -5,7 +5,8 @@ namespace HCM.Domain.Payroll;
 
 /// <summary>
 /// India: EPF (12% employee / 12% employer on PF wages, wage ceiling configurable), ESI (0.75% / 3.25% when gross ≤ threshold),
-/// Professional Tax (state slab), TDS under the new regime with standard deduction, 87A rebate and 4% cess, spread over remaining months.
+/// Professional Tax (state slab), TDS under the new regime (default) or, when the employee's tax profile chooses it, the old regime with
+/// their declared deductions and HRA exemption; standard deduction, 87A rebate and 4% cess, spread over remaining months.
 /// Gratuity (Payment of Gratuity Act): 15/26 × last basic × completed years (≥ 5 years; rounded up when ≥ 6 months), capped.
 /// </summary>
 public sealed class IndiaPayrollRule : IPayrollCountryRule
@@ -74,10 +75,25 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
         // TDS: project annual taxable income, compute annual tax, deduct remaining tax evenly across remaining months of FY.
         var monthsRemaining = Math.Max(1, 12 - ctx.PeriodMonthIndex + 1);
         var projectedAnnual = ctx.YearToDateTaxableEarnings + ctx.TaxableEarnings * monthsRemaining;
-        var annualTax = AnnualTax(projectedAnnual, s);
+        var tax = ctx.TaxData;
+        decimal annualTax;
+        string basis;
+        if (tax.IndiaRegime == IndiaTaxRegime.Old)
+        {
+            var monthlyBasic = ctx.ComponentAmounts.GetValueOrDefault(Json(ctx.StatutoryJson, "basicComponent", "BASIC"));
+            var monthlyHra = ctx.ComponentAmounts.GetValueOrDefault(Json(ctx.StatutoryJson, "hraComponent", "HRA"));
+            var (deductions, detail) = OldRegimeDeductions(tax.IndiaDeclarations, monthlyBasic * 12m, monthlyHra * 12m);
+            annualTax = OldRegimeTax(projectedAnnual, deductions, ctx.StatutoryJson);
+            basis = $"old regime, deductions {deductions:N0} ({detail})";
+        }
+        else
+        {
+            annualTax = AnnualTax(projectedAnnual, s);
+            basis = "new regime";
+        }
         var remainingTax = Math.Max(0, annualTax - ctx.YearToDateTaxPaid);
         var monthlyTds = Math.Round(remainingTax / monthsRemaining, 0, MidpointRounding.AwayFromZero);
-        if (monthlyTds > 0) lines.Add(new("TDS", "Income Tax (TDS)", PayComponentType.Deduction, monthlyTds, $"Projected annual taxable {projectedAnnual:N0}; annual tax {annualTax:N0}"));
+        if (monthlyTds > 0) lines.Add(new("TDS", "Income Tax (TDS)", PayComponentType.Deduction, monthlyTds, $"Projected annual taxable {projectedAnnual:N0}; annual tax {annualTax:N0}; {basis}"));
 
         return lines;
     }
@@ -100,6 +116,48 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
             tax = Math.Min(tax, taxable - rebateLimit);
         }
         return Math.Round(tax * (1 + cessRate), 0, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Chapter VI-A and house-property deductions under the old regime, each within its cap, plus the HRA exemption:
+    /// the least of HRA received, rent paid less 10% of basic, and 50% (metro) or 40% of basic.
+    /// </summary>
+    public static (decimal Total, string Detail) OldRegimeDeductions(IReadOnlyDictionary<string, decimal> declared, decimal annualBasic, decimal annualHra)
+    {
+        decimal Capped(string section) => IndiaDeclarationSections.Caps.TryGetValue(section, out var cap)
+            ? Math.Min(declared.GetValueOrDefault(section), cap) : declared.GetValueOrDefault(section);
+        var parts = new List<(string Name, decimal Amount)>
+        {
+            ("80C", Capped(IndiaDeclarationSections.Section80C)), ("80CCD(1B)", Capped(IndiaDeclarationSections.Section80CCD1B)),
+            ("80D", Capped(IndiaDeclarationSections.Section80D)), ("80E", Capped(IndiaDeclarationSections.Section80E)),
+            ("80G", Capped(IndiaDeclarationSections.Section80G)), ("24(b)", Capped(IndiaDeclarationSections.HomeLoanInterest))
+        };
+        var rent = declared.GetValueOrDefault(IndiaDeclarationSections.RentPaid);
+        if (rent > 0 && annualHra > 0)
+        {
+            var metro = declared.GetValueOrDefault(IndiaDeclarationSections.MetroCity) > 0;
+            var hra = Math.Max(0, Math.Min(annualHra, Math.Min(rent - annualBasic * 0.10m, annualBasic * (metro ? 0.50m : 0.40m))));
+            parts.Add(("HRA", hra));
+        }
+        var used = parts.Where(p => p.Amount > 0).ToList();
+        return (used.Sum(p => p.Amount), used.Count == 0 ? "none declared" : string.Join(", ", used.Select(p => $"{p.Name} {p.Amount:N0}")));
+    }
+
+    /// <summary>Old regime: standard deduction 50,000, slabs 0 / 5% / 20% / 30%, section 87A rebate of up to 12,500 when taxable income is at most 5 lakh, 4% cess.</summary>
+    public static decimal OldRegimeTax(decimal annualGross, decimal deductions, string statutoryJson = "{}")
+    {
+        using var s = StatutorySettings.Parse(statutoryJson);
+        var taxable = Math.Max(0, annualGross - s.Decimal("oldRegimeStandardDeduction", 50000m) - deductions);
+        var tax = StatutorySettings.Progressive(taxable, s.Bands("oldRegimeSlabs", [(250000m, 0m), (500000m, 0.05m), (1000000m, 0.20m), (decimal.MaxValue, 0.30m)]));
+        if (taxable <= s.Decimal("oldRegimeRebateLimit", 500000m)) tax = Math.Max(0, tax - s.Decimal("oldRegimeRebate", 12500m));
+        return Math.Round(tax * (1 + s.Decimal("cessRate", 0.04m)), 0, MidpointRounding.AwayFromZero);
+    }
+
+    private static string Json(string json, string name, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return fallback;
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
     }
 
     private static decimal AnnualTax(decimal annualGross, Settings s) => AnnualTax(annualGross, s.Slabs, s.StandardDeduction, s.RebateLimit, s.CessRate);

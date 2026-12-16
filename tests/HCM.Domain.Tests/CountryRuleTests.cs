@@ -14,12 +14,12 @@ internal static class RuleContext
     }
 
     public static PayrollCalculationContext Build(string country, (PayComponent Component, decimal Amount)[] pay, string? nationality = null, int? age = 35,
-        int monthIndex = 1, decimal ytdTaxable = 0, decimal ytdTax = 0, string json = "{}", string? state = null)
+        int monthIndex = 1, decimal ytdTaxable = 0, decimal ytdTax = 0, string json = "{}", string? state = null, EmployeeTaxData? tax = null)
     {
         var amounts = pay.ToDictionary(p => p.Component.Code, p => p.Amount);
         var taxable = pay.Where(p => p.Component.Type == PayComponentType.Earning).Sum(p => p.Amount);
         return new PayrollCalculationContext(Guid.NewGuid(), country, nationality, new(2026, 4, 1), new(2026, 4, 30), monthIndex, new(2020, 1, 1), age, 6,
-            amounts, pay.Select(p => p.Component).ToList(), taxable, ytdTaxable, ytdTax, json, state);
+            amounts, pay.Select(p => p.Component).ToList(), taxable, ytdTaxable, ytdTax, json, state, tax);
     }
 
     public static decimal Line(IReadOnlyList<StatutoryLine> lines, string code) => lines.Single(l => l.Code == code).Amount;

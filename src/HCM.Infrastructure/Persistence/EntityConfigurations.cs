@@ -46,6 +46,28 @@ internal sealed class EmployeeConfig : IEntityTypeConfiguration<Employee>
     }
 }
 
+internal sealed class TenantUpgradeConfig : IEntityTypeConfiguration<TenantUpgrade>
+{
+    public void Configure(EntityTypeBuilder<TenantUpgrade> b)
+    {
+        b.Property(u => u.Key).HasMaxLength(100);
+        b.HasIndex(u => new { u.TenantId, u.Key }).IsUnique();
+    }
+}
+
+internal sealed class EmployeeTaxProfileConfig : IEntityTypeConfiguration<EmployeeTaxProfile>
+{
+    public void Configure(EntityTypeBuilder<EmployeeTaxProfile> b)
+    {
+        b.HasIndex(p => new { p.TenantId, p.EmployeeId, p.TaxYear }).IsUnique().HasFilter("[IsDeleted] = 0");
+        b.HasIndex(p => new { p.TenantId, p.TaxYear, p.DeclarationStatus });
+        b.Property(p => p.UkTaxCode).HasMaxLength(16);
+        b.Property(p => p.UkStudentLoanPlans).HasMaxLength(32);
+        b.Property(p => p.ReviewNote).HasMaxLength(1000);
+        b.Property(p => p.IndiaDeclarationsJson).HasMaxLength(4000);
+    }
+}
+
 internal sealed class TenantConfig : IEntityTypeConfiguration<Tenant>
 {
     public void Configure(EntityTypeBuilder<Tenant> b)

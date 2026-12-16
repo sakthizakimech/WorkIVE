@@ -141,4 +141,7 @@ public interface ITenantProvisioner
 
     /// <summary>Adds a country's statutory leave types, public holidays and pay components; skips anything already present.</summary>
     Task AddCountryAsync(Guid tenantId, string countryCode, CancellationToken ct);
+
+    /// <summary>Applies one-time upgrades the tenant has not had yet, such as permissions added to system groups after it was created.</summary>
+    Task UpgradeAsync(Guid tenantId, CancellationToken ct);
 }

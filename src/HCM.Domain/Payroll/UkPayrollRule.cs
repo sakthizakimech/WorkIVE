@@ -27,23 +27,55 @@ public sealed class UkPayrollRule : IPayrollCountryRule
         var lines = new List<StatutoryLine>();
         var gross = ctx.Components.Where(c => c.Type == PayComponentType.Earning).Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code));
 
-        // PAYE, cumulative: tax due on pay to date against allowance and bands to date, less tax already deducted.
-        // With no pay history in the tax year, use the month 1 basis: one month's allowance and bands, nothing carried forward.
-        var month1 = ctx.YearToDateTaxableEarnings == 0 && ctx.YearToDateTaxPaid == 0;
+        // PAYE. The employee's tax code (tax profile) or, without one, 1257L with the allowance tapered above 100,000.
+        // Cumulative: tax due on pay to date against allowance and bands to date, less tax already deducted. With no pay history in the
+        // tax year, or a W1/M1 code, use the month 1 basis: one month's allowance and bands, nothing carried forward.
+        var code = UkTaxCodes.Parse(ctx.TaxData.UkTaxCode, s.Decimal("higherRate", 0.40m), s.Decimal("additionalRate", 0.45m), s.Decimal("basicRate", 0.20m));
+        var codeLabel = code?.Code ?? "1257L";
+        var month1 = code?.NonCumulative == true || (ctx.YearToDateTaxableEarnings == 0 && ctx.YearToDateTaxPaid == 0);
         var month = month1 ? 1 : Math.Clamp(ctx.PeriodMonthIndex, 1, 12);
-        var payToDate = ctx.YearToDateTaxableEarnings + ctx.TaxableEarnings;
-        var allowance = s.Decimal("personalAllowance", 12570m);
-        var taper = s.Decimal("allowanceTaperThreshold", 100000m);
-        var projected = payToDate / month * Periods;
-        if (projected > taper) allowance = Math.Max(0, allowance - (projected - taper) / 2m);
+        var payToDate = (month1 ? 0 : ctx.YearToDateTaxableEarnings) + ctx.TaxableEarnings;
+        var paidToDate = month1 ? 0 : ctx.YearToDateTaxPaid;
         var fraction = month / Periods;
-        var bands = s.Bands("taxBands", [(37700m, 0.20m), (125140m, 0.40m), (decimal.MaxValue, 0.45m)])
-            .Select(b => (b.UpTo == decimal.MaxValue ? b.UpTo : b.UpTo * fraction, b.Rate)).ToArray();
-        var taxableToDate = Math.Max(0, payToDate - allowance * fraction);
-        var taxDue = Math.Floor(Progressive(taxableToDate, bands) * 100m) / 100m;
-        var paye = Math.Max(0, taxDue - ctx.YearToDateTaxPaid);
-        if (paye > 0) lines.Add(new("PAYE", "Income tax (PAYE)", PayComponentType.Deduction, Money(paye),
-            month1 ? "Tax code 1257L M1 (no pay history in this tax year)" : $"Tax code 1257L, month {month}: pay to date {payToDate:N2}"));
+        decimal taxDue;
+        if (code?.NoTax == true) taxDue = 0;
+        else if (code?.FlatRate is { } flat) taxDue = Math.Floor(payToDate * flat * 100m) / 100m;
+        else
+        {
+            var allowance = code?.Allowance ?? s.Decimal("personalAllowance", 12570m);
+            if (code is null)
+            {
+                var projected = payToDate / month * Periods;
+                var taper = s.Decimal("allowanceTaperThreshold", 100000m);
+                if (projected > taper) allowance = Math.Max(0, allowance - (projected - taper) / 2m);
+            }
+            var bands = s.Bands("taxBands", [(37700m, 0.20m), (125140m, 0.40m), (decimal.MaxValue, 0.45m)])
+                .Select(b => (b.UpTo == decimal.MaxValue ? b.UpTo : b.UpTo * fraction, b.Rate)).ToArray();
+            var taxableToDate = Math.Max(0, payToDate - allowance * fraction);
+            taxDue = Math.Floor(Progressive(taxableToDate, bands) * 100m) / 100m;
+        }
+        var paye = Math.Max(0, taxDue - paidToDate);
+        // K codes: the overriding limit stops tax taking more than half of the period's pay.
+        if (code is { Allowance: < 0 }) paye = Math.Min(paye, Math.Floor(ctx.TaxableEarnings * s.Decimal("overridingLimit", 0.5m) * 100m) / 100m);
+        if (paye > 0)
+        {
+            var note = month1 ? $"Tax code {codeLabel}, month 1 basis" : $"Tax code {codeLabel}, month {month}: pay to date {payToDate:N2}";
+            if (code?.Scottish == true) note += "; Scottish rates are not modelled, UK rates applied";
+            lines.Add(new("PAYE", "Income tax (PAYE)", PayComponentType.Deduction, Money(paye), note));
+        }
+
+        // Student and postgraduate loans: a share of the period's pay above each plan's threshold, rounded down to whole pounds.
+        foreach (var plan in ctx.TaxData.UkStudentLoanPlans)
+        {
+            var (key, threshold, rate) = plan switch
+            {
+                "1" => ("plan1", 26900m, 0.09m), "2" => ("plan2", 29385m, 0.09m), "4" => ("plan4", 33795m, 0.09m),
+                "5" => ("plan5", 25000m, 0.09m), "PG" => ("postgraduate", 21000m, 0.06m), _ => ("", 0m, 0m)
+            };
+            if (rate == 0) continue;
+            var repay = Math.Floor(Math.Max(0, gross - s.Decimal($"studentLoan.{key}Threshold", threshold) / Periods) * s.Decimal($"studentLoan.{key}Rate", rate));
+            if (repay > 0) lines.Add(new(plan == "PG" ? "PGL" : "SL", plan == "PG" ? "Postgraduate loan" : $"Student loan (plan {plan})", PayComponentType.Deduction, repay));
+        }
 
         // Class 1 National Insurance on this period's earnings.
         var pt = s.Decimal("niPrimaryThreshold", 12570m) / Periods;

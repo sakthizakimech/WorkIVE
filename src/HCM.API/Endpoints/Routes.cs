@@ -62,6 +62,8 @@ public static class Routes
         g.Get<GetMyHolidaysQuery>("/holidays/{year:int}");
         g.Get<GetMyPayslipsQuery>("/payslips");
         g.Get<GetMyLoansQuery>("/loans");
+        g.Get<GetMyTaxProfileQuery>("/tax-profile");
+        g.Put<SaveMyTaxProfileCommand>("/tax-profile");
         g.Get<GetMyAssetsQuery>("/assets");
         g.Get<GetMyRequestsQuery>("/requests");
         g.Get<GetMyLoginHistoryQuery>("/login-history");
@@ -187,6 +189,10 @@ public static class Routes
         g.Delete<DeletePayrollAdjustmentCommand>("/adjustments/{id:guid}");
         g.Get<ListLoansQuery>("/loans");
         g.Post<RequestLoanCommand>("/loans");
+        g.Get<ListTaxProfilesQuery>("/tax-profiles");
+        g.Get<GetTaxProfileQuery>("/tax-profiles/{employeeId:guid}");
+        g.Put<SaveTaxProfileCommand>("/tax-profiles/{employeeId:guid}");
+        g.Post<ReviewTaxDeclarationCommand>("/tax-profiles/declarations/{profileId:guid}/review");
         g.Get<ListPayrollRunsQuery>("/runs");
         g.Post<CreatePayrollRunCommand>("/runs");
         g.Get<GetPayrollRunQuery>("/runs/{id:guid}");

@@ -87,6 +87,8 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<ListView> ListViews => Set<ListView>();
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<LoanRepayment> LoanRepayments => Set<LoanRepayment>();
+    public DbSet<EmployeeTaxProfile> EmployeeTaxProfiles => Set<EmployeeTaxProfile>();
+    public DbSet<TenantUpgrade> TenantUpgrades => Set<TenantUpgrade>();
     public DbSet<LoginHistory> LoginHistory => Set<LoginHistory>();
     public DbSet<LookupType> LookupTypes => Set<LookupType>();
     public DbSet<LookupValue> LookupValues => Set<LookupValue>();

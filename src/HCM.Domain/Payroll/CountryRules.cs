@@ -19,7 +19,11 @@ public sealed record PayrollCalculationContext(
     decimal YearToDateTaxableEarnings,
     decimal YearToDateTaxPaid,
     string StatutoryJson,
-    string? StateCode);
+    string? StateCode,
+    EmployeeTaxData? Tax = null)
+{
+    public EmployeeTaxData TaxData => Tax ?? EmployeeTaxData.Default;
+}
 
 public sealed record StatutoryLine(string Code, string Name, PayComponentType Type, decimal Amount, string? Note = null);
 

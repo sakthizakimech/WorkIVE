@@ -78,3 +78,18 @@ export interface Payslip {
   employeeName: string; currency: string; workingDays: number; paidDays: number; lopDays: number; overtimeHours: number; grossEarnings: number; totalDeductions: number
   employerContributions: number; netPay: number; bankName: string | null; bankAccountMasked: string | null; lines: { code: string; name: string; type: string; amount: number; note: string | null }[]; warnings: string | null
 }
+
+export type IndiaTaxRegime = 'New' | 'Old'
+export type UsFilingStatus = 'Single' | 'MarriedJointly' | 'HeadOfHousehold'
+export type TaxDeclarationStatus = 'Draft' | 'Submitted' | 'Verified' | 'Rejected'
+export interface TaxProfile {
+  id: Guid | null; employeeId: Guid; employeeNumber: string; employeeName: string; countryCode: string; taxYear: number; taxYearLabel: string
+  ukTaxCode: string | null; ukStudentLoanPlans: string[]
+  indiaRegime: IndiaTaxRegime; indiaDeclarations: Record<string, number>; declarationStatus: TaxDeclarationStatus; reviewNote: string | null
+  submittedAt: string | null; reviewedAt: string | null
+  usFilingStatus: UsFilingStatus; usDependentsCredit: number; usOtherIncome: number; usDeductions: number; usExtraWithholding: number
+}
+export interface TaxProfileRow {
+  employeeId: Guid; employeeNumber: string; employeeName: string; countryCode: string; profileId: Guid | null; ukTaxCode: string | null; ukStudentLoanPlans: string | null
+  indiaRegime: IndiaTaxRegime | null; declarationStatus: TaxDeclarationStatus | null; declaredTotal: number; usFilingStatus: UsFilingStatus | null; submittedAt: string | null
+}

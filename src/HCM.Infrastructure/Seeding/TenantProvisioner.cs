@@ -9,6 +9,7 @@ using HCM.Domain.Leave;
 using HCM.Domain.Payroll;
 using HCM.Domain.Requests;
 using HCM.Domain.Security;
+using HCM.Domain.Tenancy;
 using HCM.Domain.Workflow;
 using HCM.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -35,8 +36,34 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
         await SeedWorkflowsAsync(tenantId, ct);
         await SeedCommonLeaveTypesAsync(tenantId, ct);
         await SeedShiftsAsync(tenantId, countryCode, ct);
+        foreach (var r in PermissionRollouts) db.Add(TenantUpgrade.Applied(tenantId, r.Key)); // new tenants get them from Groups
         await uow.SaveChangesAsync(ct);
         await AddCountryAsync(tenantId, countryCode, ct);
+    }
+
+    /// <summary>
+    /// Permissions granted to system groups after tenants already existed. Each is applied once per tenant and recorded,
+    /// so an administrator who later removes one from a group keeps it removed. Add new entries at the end.
+    /// </summary>
+    internal static readonly (string Key, string Group, string[] Permissions)[] PermissionRollouts =
+    [
+        ("2026-12-payroll-tax-profiles", GroupCodes.Payroll, [Permissions.Payroll.TaxProfileManage]),
+    ];
+
+    public async Task UpgradeAsync(Guid tenantId, CancellationToken ct)
+    {
+        using var scope = tenantContext.BeginScope(tenantId);
+        var applied = await db.Set<TenantUpgrade>().Where(u => u.TenantId == tenantId).Select(u => u.Key).ToListAsync(ct);
+        var pending = PermissionRollouts.Where(r => !applied.Contains(r.Key)).ToList();
+        if (pending.Count == 0) return;
+        var codes = pending.Select(p => p.Group).Distinct().ToList();
+        var groups = await db.Set<UserGroup>().Include(g => g.Permissions).Where(g => g.TenantId == tenantId && g.IsSystem && codes.Contains(g.Code)).ToListAsync(ct);
+        foreach (var r in pending)
+        {
+            groups.FirstOrDefault(g => g.Code == r.Group)?.GrantPermissions(r.Permissions);
+            db.Add(TenantUpgrade.Applied(tenantId, r.Key));
+        }
+        await uow.SaveChangesAsync(ct);
     }
 
     /// <summary>Adds the leave types, holiday calendar and pay components of a country the tenant operates in.</summary>
@@ -99,7 +126,7 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
             Permissions.Employees.View, Permissions.Employees.SalaryView, Permissions.Employees.SalaryEdit, Permissions.Employees.BankView,
             Permissions.Payroll.View, Permissions.Payroll.Run, Permissions.Payroll.Lock, Permissions.Payroll.Publish, Permissions.Payroll.ComponentManage,
             Permissions.Payroll.StructureManage, Permissions.Payroll.AdjustmentManage, Permissions.Payroll.LoanManage, Permissions.Payroll.Export,
-            Permissions.Payroll.SettlementManage, Permissions.Leave.BalanceView, Permissions.Attendance.View,
+            Permissions.Payroll.SettlementManage, Permissions.Payroll.TaxProfileManage, Permissions.Leave.BalanceView, Permissions.Attendance.View,
             Permissions.Reports.View, Permissions.Reports.Export, Permissions.Dashboards.View
         ]),
         (GroupCodes.Finance, "Finance approvers", "اعتماد المالية", DataScope.All, ["salary"],

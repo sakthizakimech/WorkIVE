@@ -42,6 +42,7 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'me/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip' } },
   { path: 'me/requests', component: v('me/MyRequestsView'), meta: { title: 'nav.myRequests', employee: true } },
   { path: 'me/assets', component: v('me/MyAssetsView'), meta: { title: 'nav.myAssets', employee: true } },
+  { path: 'me/tax', component: v('me/MyTaxView'), meta: { title: 'nav.myTax', employee: true } },
   { path: 'me/documents', component: v('me/MyDocumentsView'), meta: { title: 'nav.myDocuments' } },
   { path: 'me/privacy', component: v('me/MyPrivacyView'), meta: { title: 'nav.myPrivacy', employee: true } },
 
@@ -73,6 +74,7 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'payroll/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip', permission: [P.Payroll.View] } },
   { path: 'payroll/adjustments', component: v('payroll/AdjustmentsView'), meta: { title: 'nav.adjustments', permission: [P.Payroll.AdjustmentManage, P.Payroll.View] } },
   resource('payroll/loans', 'loans', 'nav.loans', [P.Payroll.LoanManage, P.Payroll.View]),
+  { path: 'payroll/tax-profiles', component: v('payroll/TaxProfilesView'), meta: { title: 'nav.taxProfiles', permission: [P.Payroll.TaxProfileManage] } },
   { path: 'payroll/settlements', component: v('payroll/SettlementsView'), meta: { title: 'nav.settlements', permission: [P.Payroll.SettlementManage] } },
   { path: 'payroll/components', component: v('payroll/ComponentsView'), meta: { title: 'nav.payComponents', permission: [P.Payroll.ComponentManage] } },
   { path: 'payroll/structures', component: v('payroll/StructuresView'), meta: { title: 'nav.salaryStructures', permission: [P.Payroll.StructureManage] } },

@@ -209,6 +209,7 @@ public sealed class InfrastructureInitializer(IServiceProvider services, IConfig
         }
         if (configuration.GetValue("Seed:Platform", true)) await sp.GetRequiredService<PlatformSeeder>().SeedAsync(ct);
         await sp.GetRequiredService<PlatformAdminSeeder>().SeedAsync(ct);
+        await UpgradeTenantsAsync(sp, ct);
         if (configuration.GetValue("Seed:Demo", false))
         {
             await sp.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
@@ -219,6 +220,18 @@ public sealed class InfrastructureInitializer(IServiceProvider services, IConfig
             var jobs = sp.GetRequiredService<IBackgroundJobs>();
             RecurringJobs.Register(jobs);
             jobs.Recurring<OutboxProcessor>("outbox", p => p.ProcessAsync(CancellationToken.None), "* * * * *");
+        }
+    }
+
+    private async Task UpgradeTenantsAsync(IServiceProvider sp, CancellationToken ct)
+    {
+        var db = sp.GetRequiredService<HcmDbContext>();
+        var tenantIds = await db.Set<HCM.Domain.Tenancy.Tenant>().IgnoreQueryFilters().Where(t => !t.IsDeleted).Select(t => t.Id).ToListAsync(ct);
+        var provisioner = sp.GetRequiredService<ITenantProvisioner>();
+        foreach (var id in tenantIds)
+        {
+            try { await provisioner.UpgradeAsync(id, ct); }
+            catch (Exception ex) { logger.LogError(ex, "Upgrading tenant {TenantId} failed", id); }
         }
     }
 

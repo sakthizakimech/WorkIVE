@@ -60,6 +60,8 @@ public sealed class PayrollCalculator(
         var fyStart = new DateOnly(fyStartYear, fyStartMonth, 1);
         var taxCodes = rule.IncomeTaxCodes.Count > 0 ? rule.IncomeTaxCodes : ["TDS"];
         var monthIndex = (run.Year * 12 + run.Month) - (fyStart.Year * 12 + fyStart.Month) + 1;
+        // Employee tax profiles for the tax year (UK tax code and student loans, Indian regime and declarations, US W-4).
+        var taxProfiles = await db.Query<EmployeeTaxProfile>().Where(p => ids.Contains(p.EmployeeId) && p.TaxYear == fyStartYear).ToDictionaryAsync(p => p.EmployeeId, ct);
         var ytd = await (from p in db.Query<Payslip>()
                          join r in db.Query<PayrollRun>() on p.PayrollRunId equals r.Id
                          where ids.Contains(p.EmployeeId) && r.Id != run.Id && r.LegalEntityId == run.LegalEntityId && !p.IsOnHold
@@ -224,7 +226,7 @@ public sealed class PayrollCalculator(
             var statutory = rule.CalculateStatutory(new PayrollCalculationContext(e.Id, le.CountryCode, e.Nationality, run.PeriodStart, run.PeriodEnd, monthIndex, e.HireDate,
                 e.AgeOn(run.PeriodEnd), e.YearsOfService(run.PeriodEnd), values, components, taxable,
                 empYtd.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount), empYtd.Where(l => taxCodes.Contains(l.ComponentCode)).Sum(l => l.Amount),
-                country?.StatutoryRulesJson ?? "{}", e.HomeAddress?.State));
+                country?.StatutoryRulesJson ?? "{}", e.HomeAddress?.State, taxProfiles.GetValueOrDefault(e.Id)?.ToTaxData()));
             foreach (var s in statutory)
                 lines.Add(new PayslipLineInput(s.Code, s.Name, s.Type, Math.Round(s.Amount, settings.RoundingDecimals, MidpointRounding.AwayFromZero), false, 700, null, s.Note));
 
