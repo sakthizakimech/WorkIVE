@@ -114,7 +114,8 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   }
   if (!res.ok) throw await toError(res)
   if (opts.raw) return res as unknown as T
-  if (res.status === 204) return undefined as T
+  // null, not undefined: callers use `attempt(...) !== undefined` to tell success from failure.
+  if (res.status === 204) return null as T
   const type = res.headers.get('content-type') ?? ''
   if (type.includes('json')) return (await res.json()) as T
   return (await res.text()) as unknown as T
