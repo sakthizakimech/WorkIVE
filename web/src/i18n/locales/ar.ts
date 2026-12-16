@@ -1856,6 +1856,12 @@ export default {
   },
   payroll: {
     bankFileDefault: 'ملف البنك (صيغة البلد)',
+    arrears: 'فروقات الراتب',
+    arrearsHelp: 'يقارن الأشهر المدفوعة بسجل الراتب الحالي (مثلاً بعد زيادة بأثر رجعي) ويدفع الفرق كتسويات بأثر رجعي.',
+    noArrears: 'لا توجد فروقات: الأشهر المدفوعة تطابق سجل الراتب.',
+    paid: 'المدفوع', due: 'المستحق',
+    payArrearsIn: 'الدفع في {period}',
+    arrearsRaised: 'تمت إضافة {count} من تسويات الفروقات',
     bankFileAs: 'ملف البنك: {format}',
     returnFile: 'إقرار: {name}',
     returns: {

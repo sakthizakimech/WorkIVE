@@ -189,6 +189,8 @@ public static class Routes
         g.Post<CreatePayrollAdjustmentCommand>("/adjustments");
         g.Post<ImportPayrollAdjustmentsCommand>("/adjustments/import");
         g.Delete<DeletePayrollAdjustmentCommand>("/adjustments/{id:guid}");
+        g.Get<GetSalaryArrearsQuery>("/arrears/{employeeId:guid}");
+        g.Post<CreateSalaryArrearsCommand>("/arrears/{employeeId:guid}");
         g.Get<ListLoansQuery>("/loans");
         g.Post<RequestLoanCommand>("/loans");
         g.Get<ListTaxProfilesQuery>("/tax-profiles");

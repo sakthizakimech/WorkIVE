@@ -1856,6 +1856,12 @@ export default {
   },
   payroll: {
     bankFileDefault: 'Bank file (country format)',
+    arrears: 'Salary arrears',
+    arrearsHelp: 'Compares months already paid with the current salary history (for example after a backdated raise) and pays the difference as retro adjustments.',
+    noArrears: 'No arrears: paid months match the salary history.',
+    paid: 'Paid', due: 'Due',
+    payArrearsIn: 'Pay in {period}',
+    arrearsRaised: '{count} arrears adjustments added',
     bankFileAs: 'Bank file: {format}',
     returnFile: 'Return: {name}',
     returns: {

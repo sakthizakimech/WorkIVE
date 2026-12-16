@@ -22,8 +22,7 @@ public class PayrollFilingTests(ApiFactory factory)
     public async Task Approved_payroll_produces_each_countrys_bank_file_returns_and_year_end_statements()
     {
         var payroll = await factory.SignInAsync(Tenant, User("payroll"));
-        var approvers = new List<HttpClient>();
-        foreach (var login in new[] { "cfo", "payroll", "admin", "ceo", "chro" }) approvers.Add(await factory.SignInAsync(Tenant, User(login)));
+        var approvers = await ApproversAsync();
         var entities = await Json(await payroll.GetAsync("/api/v1/organization/legal-entities"));
         var expected = new Dictionary<string, string[]>
         {
@@ -49,21 +48,7 @@ public class PayrollFilingTests(ApiFactory factory)
             var early = await payroll.GetAsync($"/api/v1/payroll/runs/{runId}/returns/{expected[country][0]}");
             Assert.Equal(HttpStatusCode.UnprocessableEntity, early.StatusCode);
 
-            await Json(await payroll.PostAsJsonAsync($"/api/v1/payroll/runs/{runId}/submit", new { notes = (string?)null }));
-            for (var round = 0; round < 6; round++)
-            {
-                var status = (await Json(await payroll.GetAsync($"/api/v1/payroll/runs/{runId}"))).GetProperty("runStatus").GetString();
-                if (status == "Approved") break;
-                foreach (var approver in approvers)
-                {
-                    var inbox = await Json(await approver.GetAsync("/api/v1/workflow/inbox?take=100"));
-                    foreach (var item in inbox.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("subjectId").GetString() == runId))
-                    {
-                        var instanceId = item.GetProperty("instanceId").GetGuid();
-                        await Json(await approver.PostAsJsonAsync($"/api/v1/workflow/instances/{instanceId}/decision", new { instanceId, decision = "Approve", comment = "ok" }));
-                    }
-                }
-            }
+            await ApproveAsync(payroll, approvers, runId!);
             Assert.Equal("Approved", (await Json(await payroll.GetAsync($"/api/v1/payroll/runs/{runId}"))).GetProperty("runStatus").GetString());
 
             var kinds = (await Json(await payroll.GetAsync($"/api/v1/payroll/runs/{runId}/returns"))).EnumerateArray().Select(r => r.GetProperty("kind").GetString()).ToArray();
@@ -108,5 +93,69 @@ public class PayrollFilingTests(ApiFactory factory)
         Assert.Contains(mine.EnumerateArray(), y => y.GetProperty("taxYear").GetInt32() == 2030 && y.GetProperty("kind").GetString() == "form16");
         var own = await employee.GetAsync("/api/v1/me/year-end/2030/pdf");
         Assert.True(own.IsSuccessStatusCode, await own.Content.ReadAsStringAsync());
+    }
+
+    private static async Task ApproveAsync(HttpClient payroll, List<HttpClient> approvers, string runId)
+    {
+        await Json(await payroll.PostAsJsonAsync($"/api/v1/payroll/runs/{runId}/submit", new { notes = (string?)null }));
+        for (var round = 0; round < 6; round++)
+        {
+            var status = (await Json(await payroll.GetAsync($"/api/v1/payroll/runs/{runId}"))).GetProperty("runStatus").GetString();
+            if (status == "Approved") break;
+            foreach (var approver in approvers)
+            {
+                var inbox = await Json(await approver.GetAsync("/api/v1/workflow/inbox?take=100"));
+                foreach (var item in inbox.GetProperty("items").EnumerateArray().Where(i => i.GetProperty("subjectId").GetString() == runId))
+                {
+                    var instanceId = item.GetProperty("instanceId").GetGuid();
+                    await Json(await approver.PostAsJsonAsync($"/api/v1/workflow/instances/{instanceId}/decision", new { instanceId, decision = "Approve", comment = "ok" }));
+                }
+            }
+        }
+    }
+
+    private async Task<List<HttpClient>> ApproversAsync()
+    {
+        var approvers = new List<HttpClient>();
+        foreach (var login in new[] { "cfo", "payroll", "admin", "ceo", "chro" }) approvers.Add(await factory.SignInAsync(Tenant, User(login)));
+        return approvers;
+    }
+
+    [Fact]
+    public async Task Backdated_raise_into_paid_months_is_paid_as_arrears_once()
+    {
+        var payroll = await factory.SignInAsync(Tenant, User("payroll"));
+        var admin = await factory.SignInAsync(Tenant, User("admin"));
+        var entities = await Json(await payroll.GetAsync("/api/v1/organization/legal-entities"));
+        var uae = entities.EnumerateArray().First(e => e.GetProperty("countryCode").GetString() == "AE").GetProperty("id").GetGuid();
+        var runId = (await Json(await payroll.PostAsJsonAsync("/api/v1/payroll/runs", new { legalEntityId = uae, year = 2030, month = 9, runType = "Regular" }))).GetString()!;
+        await Json(await payroll.PostAsJsonAsync($"/api/v1/payroll/runs/{runId}/calculate", new { employeeIds = (Guid[]?)null }));
+        await ApproveAsync(payroll, await ApproversAsync(), runId);
+        await Json(await payroll.PostAsJsonAsync($"/api/v1/payroll/runs/{runId}/lock", new { }));
+
+        var slip = (await Json(await payroll.GetAsync($"/api/v1/payroll/runs/{runId}/payslips?pageSize=1"))).GetProperty("items")[0];
+        var employeeId = slip.GetProperty("employeeId").GetGuid();
+        var none = await Json(await payroll.GetAsync($"/api/v1/payroll/arrears/{employeeId}"));
+        Assert.Equal(0, none.GetProperty("lines").GetArrayLength());
+
+        // A raise of 1,000 on basic pay, backdated to the start of the locked month.
+        var employee = await Json(await admin.GetAsync($"/api/v1/employees/{employeeId}"));
+        var current = employee.GetProperty("salaryHistory")[0];
+        var components = current.GetProperty("components").EnumerateArray()
+            .Select(c => new { componentCode = c.GetProperty("code").GetString(), amount = c.GetProperty("amount").GetDecimal() + (c.GetProperty("code").GetString() == "BASIC" ? 1000 : 0) })
+            .ToList();
+        await Json(await admin.PostAsJsonAsync($"/api/v1/employees/{employeeId}/salary",
+            new { employeeId, effectiveFrom = "2030-09-01", reason = "Increment", currency = current.GetProperty("currency").GetString(), components, notes = "backdated" }));
+
+        var preview = await Json(await payroll.GetAsync($"/api/v1/payroll/arrears/{employeeId}"));
+        var basic = preview.GetProperty("lines").EnumerateArray().Single(l => l.GetProperty("componentCode").GetString() == "BASIC");
+        Assert.Equal(1000m, basic.GetProperty("difference").GetDecimal());
+
+        var early = await payroll.PostAsJsonAsync($"/api/v1/payroll/arrears/{employeeId}", new { year = 2030, month = 9 });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, early.StatusCode);
+        var created = await Json(await payroll.PostAsJsonAsync($"/api/v1/payroll/arrears/{employeeId}", new { year = 2030, month = 10 }));
+        Assert.True(created.GetInt32() >= 1);
+        var after = await Json(await payroll.GetAsync($"/api/v1/payroll/arrears/{employeeId}"));
+        Assert.Equal(0, after.GetProperty("lines").GetArrayLength());
     }
 }
