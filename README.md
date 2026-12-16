@@ -29,7 +29,7 @@ cp .env.example .env          # set the CHANGE-ME values
 docker compose up --build
 ```
 
-Open http://localhost:8080 and sign in with organization `demo`, user `admin@demo-hcm.example`, password `Demo@Workive2026`. More demo users are listed in [docs/operations.md](docs/operations.md#demo-tenant).
+Open http://localhost:8080 and sign in with organization `demo`, user `admin@demo-hcm.example`, password `Demo@Workive2026`. A second demo organization, `mnc` (user `admin@mnc-hcm.example`), is a multinational across the UAE, Saudi Arabia, India, the UK, Singapore and the US. More demo users are listed in [docs/operations.md](docs/operations.md#demo-tenant).
 
 ## Development
 

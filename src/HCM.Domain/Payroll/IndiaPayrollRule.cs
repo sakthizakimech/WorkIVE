@@ -11,6 +11,8 @@ namespace HCM.Domain.Payroll;
 public sealed class IndiaPayrollRule : IPayrollCountryRule
 {
     public string CountryCode => "IN";
+    public int? TaxYearStartMonth => 4;
+    public IReadOnlyCollection<string> IncomeTaxCodes => ["TDS"];
 
     public sealed record TaxSlab(decimal UpTo, decimal Rate);
 

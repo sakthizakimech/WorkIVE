@@ -334,7 +334,7 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
     private sealed record LeaveSeed(string Code, string En, string Ar, bool Paid, string Color, decimal Entitlement, AccrualFrequency Accrual,
         bool HalfDay = true, bool Tracked = true, bool Probation = false, int Notice = 0, int? AttachmentAfter = null, Gender? Gender = null,
         decimal CarryForward = 0, int CarryExpiryMonths = 0, bool Encash = false, bool EncashOnExit = false, int MinServiceMonths = 0, int? MaxTimes = null,
-        int? MaxConsecutive = null, bool CountWeekends = false);
+        int? MaxConsecutive = null, bool CountWeekends = false, Dictionary<int, decimal>? Tiers = null);
 
     private async Task SeedCommonLeaveTypesAsync(Guid tenantId, CancellationToken ct) =>
         await AddLeaveTypesAsync(tenantId, null,
@@ -369,6 +369,66 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
                 AttachmentAfter: 0, CountWeekends: true),
             new("PL_IN", "Paternity leave (India)", "إجازة الأبوة", true, "#8B5CF6", 5, AccrualFrequency.AnnualUpfront, HalfDay: false, Gender: Gender.Male),
         ], ct),
+        // Saudi Labour Law (arts. 109, 113, 117, 151, 160): 21 days, 30 after five years; Hajj once after two years.
+        "SA" => AddLeaveTypesAsync(tenantId, "SA",
+        [
+            new("AL_SA", "Annual leave (Saudi Arabia)", "الإجازة السنوية (السعودية)", true, "#3B82F6", 21, AccrualFrequency.Monthly, Notice: 14, CarryForward: 10,
+                CarryExpiryMonths: 6, EncashOnExit: true, CountWeekends: true, Tiers: new() { [5] = 30 }),
+            new("SL_SA", "Sick leave – full pay (Saudi Arabia)", "الإجازة المرضية بأجر كامل (السعودية)", true, "#EF4444", 30, AccrualFrequency.AnnualUpfront,
+                AttachmentAfter: 1, Probation: true),
+            new("ML_SA", "Maternity leave (Saudi Arabia)", "إجازة الأمومة (السعودية)", true, "#EC4899", 84, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Probation: true, Gender: Gender.Female, AttachmentAfter: 0, CountWeekends: true),
+            new("PL_SA", "Paternity leave (Saudi Arabia)", "إجازة الأبوة (السعودية)", true, "#8B5CF6", 3, AccrualFrequency.AnnualUpfront, HalfDay: false,
+                Probation: true, Gender: Gender.Male),
+            new("MAR_SA", "Marriage leave (Saudi Arabia)", "إجازة الزواج (السعودية)", true, "#F472B6", 5, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Probation: true, MaxTimes: 1),
+            new("BL_SA", "Bereavement leave (Saudi Arabia)", "إجازة الحداد (السعودية)", true, "#475569", 5, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Probation: true),
+            new("HAJJ_SA", "Hajj leave (Saudi Arabia)", "إجازة الحج (السعودية)", true, "#059669", 10, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                MaxTimes: 1, Notice: 30, CountWeekends: true, MinServiceMonths: 24),
+        ], ct),
+        // United Kingdom: 25 days plus bank holidays (above the 5.6-week statutory minimum); untaken leave is paid on exit.
+        "GB" => AddLeaveTypesAsync(tenantId, "GB",
+        [
+            new("AL_GB", "Annual leave (UK)", "الإجازة السنوية (المملكة المتحدة)", true, "#3B82F6", 25, AccrualFrequency.Monthly, Notice: 14, CarryForward: 5,
+                CarryExpiryMonths: 3, EncashOnExit: true),
+            new("SL_GB", "Company sick leave (UK)", "الإجازة المرضية (المملكة المتحدة)", true, "#EF4444", 10, AccrualFrequency.AnnualUpfront, AttachmentAfter: 7,
+                Probation: true),
+            new("ML_GB", "Maternity leave (UK)", "إجازة الأمومة (المملكة المتحدة)", true, "#EC4899", 365, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Probation: true, Gender: Gender.Female, AttachmentAfter: 0, CountWeekends: true, Notice: 105),
+            new("PL_GB", "Paternity leave (UK)", "إجازة الأبوة (المملكة المتحدة)", true, "#8B5CF6", 10, AccrualFrequency.AnnualUpfront, HalfDay: false,
+                Gender: Gender.Male, Notice: 105, MinServiceMonths: 6),
+            new("CL_GB", "Compassionate leave (UK)", "إجازة الحداد (المملكة المتحدة)", true, "#475569", 5, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Probation: true),
+        ], ct),
+        // Singapore Employment Act: 7 days rising by one per year of service to 14; 14 days outpatient within 60 days hospitalisation.
+        "SG" => AddLeaveTypesAsync(tenantId, "SG",
+        [
+            new("AL_SG", "Annual leave (Singapore)", "الإجازة السنوية (سنغافورة)", true, "#3B82F6", 7, AccrualFrequency.Monthly, Notice: 7, CarryForward: 7,
+                CarryExpiryMonths: 12, EncashOnExit: true, MinServiceMonths: 3,
+                Tiers: new() { [1] = 8, [2] = 9, [3] = 10, [4] = 11, [5] = 12, [6] = 13, [7] = 14 }),
+            new("SL_SG", "Outpatient sick leave (Singapore)", "الإجازة المرضية (سنغافورة)", true, "#EF4444", 14, AccrualFrequency.AnnualUpfront, AttachmentAfter: 1,
+                MinServiceMonths: 3),
+            new("HL_SG", "Hospitalisation leave (Singapore)", "إجازة الاستشفاء (سنغافورة)", true, "#DC2626", 46, AccrualFrequency.AnnualUpfront, AttachmentAfter: 0,
+                MinServiceMonths: 3, CountWeekends: true),
+            new("ML_SG", "Maternity leave (Singapore)", "إجازة الأمومة (سنغافورة)", true, "#EC4899", 112, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Gender: Gender.Female, AttachmentAfter: 0, CountWeekends: true),
+            new("PL_SG", "Paternity leave (Singapore)", "إجازة الأبوة (سنغافورة)", true, "#8B5CF6", 20, AccrualFrequency.AnnualUpfront, HalfDay: false,
+                Gender: Gender.Male),
+            new("CCL_SG", "Childcare leave (Singapore)", "إجازة رعاية الأطفال (سنغافورة)", true, "#F59E0B", 6, AccrualFrequency.AnnualUpfront, MinServiceMonths: 3),
+        ], ct),
+        // United States: no federal paid-leave entitlement; typical company PTO, state-law sick leave and unpaid FMLA leave.
+        "US" => AddLeaveTypesAsync(tenantId, "US",
+        [
+            new("PTO_US", "Paid time off (US)", "إجازة مدفوعة (الولايات المتحدة)", true, "#3B82F6", 15, AccrualFrequency.Monthly, Notice: 14, CarryForward: 5,
+                CarryExpiryMonths: 3, Tiers: new() { [5] = 20 }),
+            new("SL_US", "Sick leave (US)", "الإجازة المرضية (الولايات المتحدة)", true, "#EF4444", 5, AccrualFrequency.AnnualUpfront, Probation: true),
+            new("FMLA_US", "Family and medical leave (FMLA, unpaid)", "إجازة عائلية وطبية غير مدفوعة", false, "#94A3B8", 60, AccrualFrequency.None, HalfDay: false,
+                Tracked: false, AttachmentAfter: 0, MinServiceMonths: 12, Notice: 30),
+            new("PAR_US", "Parental leave (US)", "إجازة الوالدية (الولايات المتحدة)", true, "#8B5CF6", 20, AccrualFrequency.None, HalfDay: false, Tracked: false),
+            new("BL_US", "Bereavement leave (US)", "إجازة الحداد (الولايات المتحدة)", true, "#475569", 3, AccrualFrequency.None, HalfDay: false, Tracked: false,
+                Probation: true),
+        ], ct),
         _ => AddLeaveTypesAsync(tenantId, country,
         [
             new($"AL_{country}", $"Annual leave ({country})", "الإجازة السنوية", true, "#3B82F6", 21, AccrualFrequency.Monthly, Notice: 7, CarryForward: 5, CarryExpiryMonths: 3),
@@ -389,7 +449,7 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
             if (!s.Tracked || s.Accrual == AccrualFrequency.None && s.Entitlement == 0) continue;
             var policy = LeavePolicy.Create(tenantId, type.Id, $"{s.En} – standard", s.Accrual, s.Entitlement, from);
             policy.Configure(proRataJoin: true, proRataExit: true, s.MinServiceMonths, s.CarryForward, s.CarryExpiryMonths, maxBalance: null, s.Encash,
-                maxEncashmentDays: s.Encash ? 30 : 0, s.EncashOnExit, roundingStep: 0.5m, serviceTiers: null, employmentType: null);
+                maxEncashmentDays: s.Encash ? 30 : 0, s.EncashOnExit, roundingStep: 0.5m, serviceTiers: s.Tiers, employmentType: null);
             db.Add(policy);
         }
     }
@@ -439,6 +499,23 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
                 Add("CONVEYANCE", "Conveyance allowance", "بدل التنقل", PayComponentType.Earning, CalculationMethod.Fixed, 30, countryCode: "IN");
                 Add("SPECIAL", "Special allowance", "بدل خاص", PayComponentType.Earning, CalculationMethod.Fixed, 40, countryCode: "IN");
                 Add("LTA", "Leave travel allowance", "بدل سفر الإجازة", PayComponentType.Earning, CalculationMethod.Input, 75, prorated: false, countryCode: "IN");
+                break;
+            case "SA":
+                // Basic + housing form the GOSI contribution wage and the end-of-service wage.
+                Add("HOUSING_SA", "Housing allowance", "بدل السكن", PayComponentType.Earning, CalculationMethod.Fixed, 20, gratuity: true, social: true, countryCode: "SA");
+                Add("TRANSPORT_SA", "Transport allowance", "بدل المواصلات", PayComponentType.Earning, CalculationMethod.Fixed, 30, countryCode: "SA");
+                Add("OTHER_ALW_SA", "Other allowance", "بدلات أخرى", PayComponentType.Earning, CalculationMethod.Fixed, 40, countryCode: "SA");
+                break;
+            case "GB":
+                Add("CAR_ALW_GB", "Car allowance", "بدل السيارة", PayComponentType.Earning, CalculationMethod.Fixed, 30, countryCode: "GB");
+                Add("LONDON_GB", "London weighting", "بدل لندن", PayComponentType.Earning, CalculationMethod.Fixed, 35, countryCode: "GB");
+                break;
+            case "SG":
+                Add("FIXED_ALW_SG", "Fixed allowance", "بدل ثابت", PayComponentType.Earning, CalculationMethod.Fixed, 30, countryCode: "SG");
+                Add("AWS_SG", "Annual wage supplement (13th month)", "الراتب الإضافي السنوي", PayComponentType.Earning, CalculationMethod.Input, 75, prorated: false, countryCode: "SG");
+                break;
+            case "US":
+                Add("STIPEND_US", "Remote work stipend", "بدل العمل عن بعد", PayComponentType.Earning, CalculationMethod.Fixed, 30, countryCode: "US");
                 break;
         }
     }
@@ -491,6 +568,66 @@ internal static class HolidayData
             new(D(2027, 10, 9), "Dussehra", "عيد دوسهرا"),
             new(D(2027, 10, 29), "Diwali", "عيد ديوالي"),
             new(D(2027, 12, 25), "Christmas Day", "عيد الميلاد", true),
+        ],
+        // Expected dates; Islamic holidays follow moon sighting and are confirmed by the government each year.
+        "SA" =>
+        [
+            new(D(2026, 2, 22), "Founding Day", "يوم التأسيس"),
+            new(D(2026, 3, 19), "Eid al-Fitr holiday", "عطلة عيد الفطر"), new(D(2026, 3, 20), "Eid al-Fitr", "عيد الفطر"), new(D(2026, 3, 21), "Eid al-Fitr holiday", "عطلة عيد الفطر"),
+            new(D(2026, 3, 22), "Eid al-Fitr holiday", "عطلة عيد الفطر"),
+            new(D(2026, 5, 26), "Arafat Day", "يوم عرفة"), new(D(2026, 5, 27), "Eid al-Adha", "عيد الأضحى"), new(D(2026, 5, 28), "Eid al-Adha holiday", "عطلة عيد الأضحى"),
+            new(D(2026, 5, 29), "Eid al-Adha holiday", "عطلة عيد الأضحى"),
+            new(D(2026, 9, 23), "Saudi National Day", "اليوم الوطني السعودي"),
+            new(D(2027, 2, 22), "Founding Day", "يوم التأسيس"),
+            new(D(2027, 3, 9), "Eid al-Fitr holiday", "عطلة عيد الفطر"), new(D(2027, 3, 10), "Eid al-Fitr", "عيد الفطر"), new(D(2027, 3, 11), "Eid al-Fitr holiday", "عطلة عيد الفطر"),
+            new(D(2027, 3, 12), "Eid al-Fitr holiday", "عطلة عيد الفطر"),
+            new(D(2027, 5, 15), "Arafat Day", "يوم عرفة"), new(D(2027, 5, 16), "Eid al-Adha", "عيد الأضحى"), new(D(2027, 5, 17), "Eid al-Adha holiday", "عطلة عيد الأضحى"),
+            new(D(2027, 5, 18), "Eid al-Adha holiday", "عطلة عيد الأضحى"),
+            new(D(2027, 9, 23), "Saudi National Day", "اليوم الوطني السعودي"),
+        ],
+        // England and Wales bank holidays, with weekend substitute days.
+        "GB" =>
+        [
+            new(D(2026, 1, 1), "New Year's Day", "رأس السنة الميلادية"), new(D(2026, 4, 3), "Good Friday", "الجمعة العظيمة"),
+            new(D(2026, 4, 6), "Easter Monday", "اثنين الفصح"), new(D(2026, 5, 4), "Early May bank holiday", "عطلة بداية مايو"),
+            new(D(2026, 5, 25), "Spring bank holiday", "عطلة الربيع"), new(D(2026, 8, 31), "Summer bank holiday", "عطلة الصيف"),
+            new(D(2026, 12, 25), "Christmas Day", "عيد الميلاد"), new(D(2026, 12, 28), "Boxing Day (substitute day)", "يوم الهدايا (بديل)"),
+            new(D(2027, 1, 1), "New Year's Day", "رأس السنة الميلادية"), new(D(2027, 3, 26), "Good Friday", "الجمعة العظيمة"),
+            new(D(2027, 3, 29), "Easter Monday", "اثنين الفصح"), new(D(2027, 5, 3), "Early May bank holiday", "عطلة بداية مايو"),
+            new(D(2027, 5, 31), "Spring bank holiday", "عطلة الربيع"), new(D(2027, 8, 30), "Summer bank holiday", "عطلة الصيف"),
+            new(D(2027, 12, 27), "Christmas Day (substitute day)", "عيد الميلاد (بديل)"), new(D(2027, 12, 28), "Boxing Day (substitute day)", "يوم الهدايا (بديل)"),
+        ],
+        // Gazetted holidays; a holiday on a Sunday moves to Monday. Some festival dates are expected and confirmed each year.
+        "SG" =>
+        [
+            new(D(2026, 1, 1), "New Year's Day", "رأس السنة الميلادية"),
+            new(D(2026, 2, 17), "Chinese New Year", "رأس السنة الصينية"), new(D(2026, 2, 18), "Chinese New Year (day 2)", "رأس السنة الصينية (اليوم الثاني)"),
+            new(D(2026, 3, 21), "Hari Raya Puasa", "عيد الفطر"), new(D(2026, 4, 3), "Good Friday", "الجمعة العظيمة"),
+            new(D(2026, 5, 1), "Labour Day", "عيد العمال"), new(D(2026, 5, 27), "Hari Raya Haji", "عيد الأضحى"),
+            new(D(2026, 6, 1), "Vesak Day (observed)", "يوم فيساك"), new(D(2026, 8, 10), "National Day (observed)", "اليوم الوطني"),
+            new(D(2026, 11, 9), "Deepavali (observed)", "ديوالي"), new(D(2026, 12, 25), "Christmas Day", "عيد الميلاد"),
+            new(D(2027, 1, 1), "New Year's Day", "رأس السنة الميلادية"),
+            new(D(2027, 2, 8), "Chinese New Year (observed)", "رأس السنة الصينية"), new(D(2027, 2, 9), "Chinese New Year (day 2, observed)", "رأس السنة الصينية (اليوم الثاني)"),
+            new(D(2027, 3, 10), "Hari Raya Puasa", "عيد الفطر"), new(D(2027, 3, 26), "Good Friday", "الجمعة العظيمة"),
+            new(D(2027, 5, 17), "Hari Raya Haji (observed)", "عيد الأضحى"), new(D(2027, 5, 20), "Vesak Day", "يوم فيساك"),
+            new(D(2027, 8, 9), "National Day", "اليوم الوطني"), new(D(2027, 10, 28), "Deepavali", "ديوالي"),
+            new(D(2027, 12, 25), "Christmas Day", "عيد الميلاد"),
+        ],
+        // Federal holidays, observed on the nearest weekday.
+        "US" =>
+        [
+            new(D(2026, 1, 1), "New Year's Day", "رأس السنة الميلادية"), new(D(2026, 1, 19), "Martin Luther King Jr. Day", "يوم مارتن لوثر كينغ"),
+            new(D(2026, 2, 16), "Presidents' Day", "يوم الرؤساء"), new(D(2026, 5, 25), "Memorial Day", "يوم الذكرى"),
+            new(D(2026, 6, 19), "Juneteenth", "يوم التحرر"), new(D(2026, 7, 3), "Independence Day (observed)", "يوم الاستقلال"),
+            new(D(2026, 9, 7), "Labor Day", "عيد العمال"), new(D(2026, 10, 12), "Columbus Day", "يوم كولومبوس", true),
+            new(D(2026, 11, 11), "Veterans Day", "يوم المحاربين القدامى", true), new(D(2026, 11, 26), "Thanksgiving Day", "عيد الشكر"),
+            new(D(2026, 12, 25), "Christmas Day", "عيد الميلاد"),
+            new(D(2027, 1, 1), "New Year's Day", "رأس السنة الميلادية"), new(D(2027, 1, 18), "Martin Luther King Jr. Day", "يوم مارتن لوثر كينغ"),
+            new(D(2027, 2, 15), "Presidents' Day", "يوم الرؤساء"), new(D(2027, 5, 31), "Memorial Day", "يوم الذكرى"),
+            new(D(2027, 6, 18), "Juneteenth (observed)", "يوم التحرر"), new(D(2027, 7, 5), "Independence Day (observed)", "يوم الاستقلال"),
+            new(D(2027, 9, 6), "Labor Day", "عيد العمال"), new(D(2027, 10, 11), "Columbus Day", "يوم كولومبوس", true),
+            new(D(2027, 11, 11), "Veterans Day", "يوم المحاربين القدامى", true), new(D(2027, 11, 25), "Thanksgiving Day", "عيد الشكر"),
+            new(D(2027, 12, 24), "Christmas Day (observed)", "عيد الميلاد"),
         ],
         _ => []
     };

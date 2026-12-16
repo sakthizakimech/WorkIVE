@@ -53,7 +53,38 @@ With `Seed:Demo=true`, the tenant `demo` (Workive Demo Group) is created. It has
 | `ceo@demo-hcm.example` | CEO |
 | `india.head@`, `india.hr@`, `india.manager@`, `india.employee@demo-hcm.example` | Same roles in the India entity |
 
+The same switch also creates the tenant `mnc` (Meridian Global Group), a fictional multinational with legal entities in the UAE, Saudi Arabia, India, the United Kingdom, Singapore and the United States: 11 branches, about 160 employees with salaries, bank accounts, contracts, shifts per country and opening leave balances. Sign in with organization `mnc` and the same password:
+
+| E-mail (`@mnc-hcm.example`) | Role |
+|---|---|
+| `admin` | Tenant administrator (no employee record) |
+| `ceo` | Group CEO (Dubai); every country head reports here |
+| `chro` | Group Chief People Officer: HR for all countries |
+| `cfo` | Group CFO (London): finance approvals for all countries |
+| `payroll` | Group payroll lead (Bengaluru): payroll for all countries |
+| `it` | Group IT director: assets |
+| `auditor` | External auditor: read-only, no employee record |
+| `ae.head`, `sa.head`, `in.head`, `uk.head`, `sg.head`, `us.head` | Country heads |
+| `ae.hr`, `sa.hr`, `in.hr`, `uk.hr`, `sg.hr`, `us.hr` | Country HR leads, scoped to their own country |
+| `ae.manager` … `us.manager` | Line managers |
+| `ae.employee` … `us.employee` | Employees (self-service) |
+
 Never enable `Seed:Demo` in production.
+
+### Country packs
+
+Adding a country to a tenant (on sign-up, or with the first legal entity in that country) brings its leave types, public holidays and pay components. Payroll applies the country's statutory rule:
+
+| Country | Statutory payroll | End of service | Tax year |
+|---|---|---|---|
+| UAE | GPSSA pension for nationals | Gratuity (21/30 days per year, capped) | January |
+| Saudi Arabia | GOSI annuities and SANED for Saudis, occupational hazards for all | Labour Law arts. 84–85, reduced on resignation | January |
+| India | EPF, ESI, Professional Tax by state, TDS (new regime) | Gratuity Act | April |
+| United Kingdom | PAYE (cumulative, 1257L; month 1 without pay history), Class 1 NI, auto-enrolment pension | Statutory redundancy pay | April |
+| Singapore | CPF by age band with the ordinary-wage ceiling, Skills Development Levy | None (contractual) | January |
+| United States | Federal withholding (single filer), Social Security, Medicare, FUTA; state tax where a flat rate is configured | None (at will) | January |
+
+Rates, thresholds and bands are defaults in each country's statutory settings (Administration → Countries) and can be changed there without a release; review them each tax year. Islamic and some festival holiday dates are expected dates and should be confirmed when announced.
 
 ## Configuration reference
 

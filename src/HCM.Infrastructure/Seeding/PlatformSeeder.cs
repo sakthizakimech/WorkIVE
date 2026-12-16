@@ -66,6 +66,16 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
 
     // ---------------- Countries ----------------
 
+    // Default statutory parameters, editable per country in Administration → Countries. Keys are read by the country payroll rules.
+    private const string SaudiStatutory =
+        """{"annuityEmployeeRate":0.09,"annuityEmployerRate":0.09,"sanedEmployeeRate":0.0075,"sanedEmployerRate":0.0075,"hazardsEmployerRate":0.02,"wageFloor":1500,"wageCeiling":45000,"gosiNationalities":["SA"]}""";
+    private const string UkStatutory =
+        """{"personalAllowance":12570,"taxBands":[{"upTo":37700,"rate":0.20},{"upTo":125140,"rate":0.40},{"rate":0.45}],"niPrimaryThreshold":12570,"niUpperEarningsLimit":50270,"niSecondaryThreshold":5000,"niMainRate":0.08,"niUpperRate":0.02,"niEmployerRate":0.15,"pensionLowerLimit":6240,"pensionUpperLimit":50270,"pensionEmployeeRate":0.05,"pensionEmployerRate":0.03,"redundancyWeeklyPayCap":719}""";
+    private const string UsStatutory =
+        """{"standardDeduction":16100,"socialSecurityWageBase":184500,"socialSecurityRate":0.062,"medicareRate":0.0145,"additionalMedicareRate":0.009,"additionalMedicareThreshold":200000,"futaRate":0.006,"futaWageBase":7000,"stateTaxRates":{}}""";
+    private const string SingaporeStatutory =
+        """{"ordinaryWageCeiling":8000,"cpfNationalities":["SG"],"sdlRate":0.0025,"sdlMinimum":2,"sdlMaximum":11.25}""";
+
     private async Task SeedCountriesAsync(CancellationToken ct)
     {
         var existing = await db.Set<Country>().IgnoreQueryFilters().Select(c => c.Code).ToListAsync(ct);
@@ -77,16 +87,23 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
                 """{"employeePensionRate":0.11,"employerPensionRate":0.15,"pensionSalaryCap":50000,"pensionSalaryFloor":3000,"pensionNationalities":["AE"],"wpsEnabled":true}"""),
             Country.Create("IN", L("India", "الهند"), "INR", "+91", "Asia/Kolkata", "en-IN", sun, ["Aadhaar", "PAN", "Passport", "UAN"], "IN",
                 """{"pfRate":0.12,"pfWageCeiling":15000,"esiEmployeeRate":0.0075,"esiEmployerRate":0.0325,"esiWageCeiling":21000,"taxRegime":"new","professionalTaxState":"KA"}"""),
-            Country.Create("SA", L("Saudi Arabia", "المملكة العربية السعودية"), "SAR", "+966", "Asia/Riyadh", "ar-SA", friSat, ["Iqama", "NationalId", "Passport"], null),
+            Country.Create("SA", L("Saudi Arabia", "المملكة العربية السعودية"), "SAR", "+966", "Asia/Riyadh", "ar-SA", friSat, ["Iqama", "NationalId", "Passport", "GosiNumber"], "SA", SaudiStatutory),
             Country.Create("QA", L("Qatar", "قطر"), "QAR", "+974", "Asia/Qatar", "ar-QA", friSat, ["QID", "Passport"], null),
             Country.Create("KW", L("Kuwait", "الكويت"), "KWD", "+965", "Asia/Kuwait", "ar-KW", friSat, ["CivilId", "Passport"], null),
             Country.Create("BH", L("Bahrain", "البحرين"), "BHD", "+973", "Asia/Bahrain", "ar-BH", friSat, ["CPR", "Passport"], null),
             Country.Create("OM", L("Oman", "عُمان"), "OMR", "+968", "Asia/Muscat", "ar-OM", friSat, ["ResidentCard", "Passport"], null),
             Country.Create("EG", L("Egypt", "مصر"), "EGP", "+20", "Africa/Cairo", "ar-EG", friSat, ["NationalId", "Passport"], null),
-            Country.Create("GB", L("United Kingdom", "المملكة المتحدة"), "GBP", "+44", "Europe/London", "en-GB", satSun, ["NINO", "Passport"], null),
-            Country.Create("US", L("United States", "الولايات المتحدة"), "USD", "+1", "America/New_York", "en-US", satSun, ["SSN", "Passport"], null, "{}", "MM/dd/yyyy"),
+            Country.Create("GB", L("United Kingdom", "المملكة المتحدة"), "GBP", "+44", "Europe/London", "en-GB", satSun, ["NINO", "Passport", "RightToWork"], "GB", UkStatutory),
+            Country.Create("US", L("United States", "الولايات المتحدة"), "USD", "+1", "America/New_York", "en-US", satSun, ["SSN", "Passport", "I9"], "US", UsStatutory, "MM/dd/yyyy"),
+            Country.Create("SG", L("Singapore", "سنغافورة"), "SGD", "+65", "Asia/Singapore", "en-SG", satSun, ["NRIC", "FIN", "Passport", "WorkPass"], "SG", SingaporeStatutory),
         };
         foreach (var c in countries.Where(c => !existing.Contains(c.Code))) db.Add(c);
+
+        // Countries seeded before their payroll rule existed get linked to it (customised statutory settings are kept).
+        var rules = new Dictionary<string, string> { ["SA"] = SaudiStatutory, ["GB"] = UkStatutory, ["US"] = UsStatutory, ["SG"] = SingaporeStatutory };
+        var ruleCountries = rules.Keys.ToArray();
+        var stale = await db.Set<Country>().IgnoreQueryFilters().Where(c => ruleCountries.Contains(c.Code) && c.PayrollRuleCode == null).ToListAsync(ct);
+        foreach (var c in stale) c.UsePayrollRule(c.Code, rules[c.Code]);
     }
 
     // ---------------- Menu ----------------

@@ -55,8 +55,10 @@ public sealed class PayrollCalculator(
         var loans = await db.Query<Loan>().Include(l => l.Repayments).Where(l => ids.Contains(l.EmployeeId) && l.LoanStatus == LoanStatus.Active).ToListAsync(ct);
 
         // Year-to-date (financial year) for progressive tax.
-        var fyStartYear = run.Month >= settings.FinancialYearStartMonth ? run.Year : run.Year - 1;
-        var fyStart = new DateOnly(fyStartYear, settings.FinancialYearStartMonth, 1);
+        var fyStartMonth = rule.TaxYearStartMonth ?? settings.FinancialYearStartMonth;
+        var fyStartYear = run.Month >= fyStartMonth ? run.Year : run.Year - 1;
+        var fyStart = new DateOnly(fyStartYear, fyStartMonth, 1);
+        var taxCodes = rule.IncomeTaxCodes.Count > 0 ? rule.IncomeTaxCodes : ["TDS"];
         var monthIndex = (run.Year * 12 + run.Month) - (fyStart.Year * 12 + fyStart.Month) + 1;
         var ytd = await (from p in db.Query<Payslip>()
                          join r in db.Query<PayrollRun>() on p.PayrollRunId equals r.Id
@@ -221,7 +223,7 @@ public sealed class PayrollCalculator(
             var empYtd = ytd.Where(y => y.EmployeeId == e.Id).SelectMany(y => y.Lines).ToList();
             var statutory = rule.CalculateStatutory(new PayrollCalculationContext(e.Id, le.CountryCode, e.Nationality, run.PeriodStart, run.PeriodEnd, monthIndex, e.HireDate,
                 e.AgeOn(run.PeriodEnd), e.YearsOfService(run.PeriodEnd), values, components, taxable,
-                empYtd.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount), empYtd.Where(l => l.ComponentCode == "TDS").Sum(l => l.Amount),
+                empYtd.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount), empYtd.Where(l => taxCodes.Contains(l.ComponentCode)).Sum(l => l.Amount),
                 country?.StatutoryRulesJson ?? "{}", e.HomeAddress?.State));
             foreach (var s in statutory)
                 lines.Add(new PayslipLineInput(s.Code, s.Name, s.Type, Math.Round(s.Amount, settings.RoundingDecimals, MidpointRounding.AwayFromZero), false, 700, null, s.Note));
@@ -251,7 +253,7 @@ public sealed class PayrollCalculator(
         var unpaidDays = await db.Query<LeaveRequest>().Where(r => r.EmployeeId == employee.Id && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)).SumAsync(r => r.Days, ct);
         var contractType = employee.CurrentContract(lastWorkingDate)?.ContractType ?? ContractType.Unlimited;
         return rule.CalculateEndOfService(new EndOfServiceContext(employee.CountryCode, employee.HireDate, lastWorkingDate, basic, salary.MonthlyGross, type, contractType,
-            unpaidDays, country?.StatutoryRulesJson ?? "{}"));
+            unpaidDays, country?.StatutoryRulesJson ?? "{}", employee.AgeOn(lastWorkingDate)));
     }
 }
 

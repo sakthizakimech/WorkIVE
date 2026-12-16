@@ -87,6 +87,10 @@ public static class DependencyInjection
         // Statutory payroll rules per country (UAE: GPSSA/WPS/gratuity, India: PF/ESI/PT/TDS/gratuity).
         services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.UaePayrollRule>();
         services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.IndiaPayrollRule>();
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.SaudiPayrollRule>();
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.UkPayrollRule>();
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.SingaporePayrollRule>();
+        services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRule, HCM.Domain.Payroll.UsPayrollRule>();
         services.AddSingleton<HCM.Domain.Payroll.IPayrollCountryRuleRegistry, HCM.Domain.Payroll.PayrollCountryRuleRegistry>();
 
         // ---- Cache ----
@@ -184,6 +188,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantProvisioner>(sp => sp.GetRequiredService<TenantProvisioner>());
         services.AddScoped<PlatformSeeder>();
         services.AddScoped<DemoDataSeeder>();
+        services.AddScoped<MncDemoSeeder>();
         services.AddScoped<PlatformAdminSeeder>();
         services.AddHostedService<InfrastructureInitializer>();
         return services;
@@ -204,7 +209,11 @@ public sealed class InfrastructureInitializer(IServiceProvider services, IConfig
         }
         if (configuration.GetValue("Seed:Platform", true)) await sp.GetRequiredService<PlatformSeeder>().SeedAsync(ct);
         await sp.GetRequiredService<PlatformAdminSeeder>().SeedAsync(ct);
-        if (configuration.GetValue("Seed:Demo", false)) await sp.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
+        if (configuration.GetValue("Seed:Demo", false))
+        {
+            await sp.GetRequiredService<DemoDataSeeder>().SeedAsync(ct);
+            await sp.GetRequiredService<MncDemoSeeder>().SeedAsync(ct);
+        }
         if (configuration.GetValue("Jobs:RegisterRecurring", true))
         {
             var jobs = sp.GetRequiredService<IBackgroundJobs>();

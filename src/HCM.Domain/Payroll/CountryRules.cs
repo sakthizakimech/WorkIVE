@@ -32,7 +32,8 @@ public sealed record EndOfServiceContext(
     Employees.TerminationType TerminationType,
     Employees.ContractType ContractType,
     decimal UnpaidLeaveDays,
-    string StatutoryJson);
+    string StatutoryJson,
+    int? Age = null);
 
 public sealed record EndOfServiceResult(decimal Amount, decimal ServiceYears, string Breakdown);
 
@@ -40,6 +41,13 @@ public sealed record EndOfServiceResult(decimal Amount, decimal ServiceYears, st
 public interface IPayrollCountryRule
 {
     string CountryCode { get; }
+
+    /// <summary>First month of the statutory tax year (India and the UK: April). Null uses the payroll setting.</summary>
+    int? TaxYearStartMonth => null;
+
+    /// <summary>Codes of the income-tax lines this rule produces, used to total tax already withheld in the tax year.</summary>
+    IReadOnlyCollection<string> IncomeTaxCodes => [];
+
     IReadOnlyList<StatutoryLine> CalculateStatutory(PayrollCalculationContext context);
     EndOfServiceResult CalculateEndOfService(EndOfServiceContext context);
 }
