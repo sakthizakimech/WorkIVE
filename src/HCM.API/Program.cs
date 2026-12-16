@@ -52,7 +52,13 @@ app.Use(async (http, next) =>
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Hashed bundles (/assets/*) never change and can be cached for a year; the app shell, service worker and manifest
+    // must be revalidated on every load so a new release is picked up at once.
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
+        ctx.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache"
+});
 app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<TenantResolutionMiddleware>();
@@ -71,7 +77,10 @@ app.MapHangfireDashboard("/jobs", new DashboardOptions
     DisplayStorageConnectionString = false
 });
 // Single-page app: anything that is not an API, hub, health or docs route serves index.html.
-app.MapFallbackToFile("index.html").AllowAnonymous();
+app.MapFallbackToFile("index.html", new StaticFileOptions
+{
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl = "no-cache"
+}).AllowAnonymous();
 
 app.Run();
 

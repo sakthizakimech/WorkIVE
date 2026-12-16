@@ -146,6 +146,17 @@ export const router = createRouter({
   ]
 })
 
+// A page left open across a release can ask for code files that no longer exist; load the new version instead of
+// showing a blank screen (at most once per minute, so a real outage cannot cause a reload loop).
+router.onError((error, to) => {
+  const missingChunk = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch/i.test(String(error?.message ?? error))
+  const last = Number(sessionStorage.getItem('hcm.chunkReload') ?? 0)
+  if (missingChunk && Date.now() - last > 60_000) {
+    sessionStorage.setItem('hcm.chunkReload', String(Date.now()))
+    window.location.assign(to.fullPath)
+  }
+})
+
 router.beforeEach(async to => {
   const session = useSession()
   await session.bootstrap()
