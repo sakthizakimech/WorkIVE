@@ -16,14 +16,14 @@ namespace HCM.Infrastructure.Persistence.Migrations
                 table: "Payslips",
                 type: "nvarchar(max)",
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "[]");
 
             migrationBuilder.AddColumn<string>(
                 name: "DimensionValues",
                 table: "Payslips",
                 type: "nvarchar(max)",
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "[]");
 
             migrationBuilder.CreateTable(
                 name: "CostAllocations",

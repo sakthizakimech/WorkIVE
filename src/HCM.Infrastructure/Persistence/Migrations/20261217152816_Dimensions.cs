@@ -22,7 +22,7 @@ namespace HCM.Infrastructure.Persistence.Migrations
                 table: "JobAssignments",
                 type: "nvarchar(max)",
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "[]");
 
             migrationBuilder.AddColumn<Guid>(
                 name: "FunctionalManagerId",

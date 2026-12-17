@@ -16,14 +16,14 @@ namespace HCM.Migrations.PostgreSql.Migrations
                 table: "payslips",
                 type: "text",
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "[]");
 
             migrationBuilder.AddColumn<string>(
                 name: "dimensionvalues",
                 table: "payslips",
                 type: "text",
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "[]");
 
             migrationBuilder.CreateTable(
                 name: "costallocations",

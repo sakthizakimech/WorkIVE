@@ -22,7 +22,7 @@ namespace HCM.Migrations.PostgreSql.Migrations
                 table: "jobassignments",
                 type: "text",
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "[]");
 
             migrationBuilder.AddColumn<Guid>(
                 name: "functionalmanagerid",
