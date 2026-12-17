@@ -65,6 +65,7 @@ export const ENUMS: Record<string, string[]> = {
   SubscriptionStatus: ['Trialing', 'Active', 'PastDue', 'Cancelled', 'Expired'],
   InvoiceStatus: ['Draft', 'Open', 'Paid', 'Void', 'Uncollectible'],
   DimensionItemType: ['Dimension', 'Value', 'Region'],
+  GlAccountKind: ['Expense', 'Deduction', 'EmployerLiability', 'NetPayable'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }
 

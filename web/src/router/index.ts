@@ -74,6 +74,7 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'payroll/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip', permission: [P.Payroll.View] } },
   { path: 'payroll/adjustments', component: v('payroll/AdjustmentsView'), meta: { title: 'nav.adjustments', permission: [P.Payroll.AdjustmentManage, P.Payroll.View] } },
   resource('payroll/loans', 'loans', 'nav.loans', [P.Payroll.LoanManage, P.Payroll.View]),
+  resource('payroll/gl-mappings', 'glMappings', 'nav.glMappings', [P.Payroll.ComponentManage, P.Payroll.Export]),
   { path: 'payroll/year-end', component: v('payroll/YearEndView'), meta: { title: 'nav.yearEnd', permission: [P.Payroll.View] } },
   { path: 'payroll/tax-profiles', component: v('payroll/TaxProfilesView'), meta: { title: 'nav.taxProfiles', permission: [P.Payroll.TaxProfileManage] } },
   { path: 'payroll/settlements', component: v('payroll/SettlementsView'), meta: { title: 'nav.settlements', permission: [P.Payroll.SettlementManage] } },

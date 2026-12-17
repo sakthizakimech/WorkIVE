@@ -29,7 +29,7 @@ public sealed record PayslipLineInput(string Code, string Name, PayComponentType
 public sealed record PayslipInput(
     Guid EmployeeId, string EmployeeNumber, string EmployeeName, Guid? DepartmentId, Guid? CostCenterId, string Currency,
     decimal WorkingDays, decimal PaidDays, decimal LopDays, decimal OvertimeHours, string? BankName, string? BankAccount, string? Iban,
-    string? RoutingCode, IReadOnlyList<PayslipLineInput> Lines, string? Warnings);
+    string? RoutingCode, IReadOnlyList<PayslipLineInput> Lines, string? Warnings, IReadOnlyList<Guid>? DimensionValues = null, IReadOnlyList<CostSplit>? Allocation = null);
 
 public sealed class Payslip : TenantEntity
 {
@@ -54,6 +54,8 @@ public sealed class Payslip : TenantEntity
         Iban = input.Iban;
         RoutingCode = input.RoutingCode;
         Warnings = input.Warnings;
+        DimensionValues = input.DimensionValues?.ToList() ?? [];
+        Allocation = input.Allocation?.ToList() ?? [];
         foreach (var l in input.Lines.Where(l => l.Amount != 0))
             _lines.Add(new PayslipLine(tenantId, l.Code, l.Name, l.Type, l.Amount, l.IsTaxable, l.Order, l.GlAccount, l.Note));
         GrossEarnings = _lines.Where(l => l.Type == PayComponentType.Earning).Sum(l => l.Amount);
@@ -83,6 +85,10 @@ public sealed class Payslip : TenantEntity
     public string? RoutingCode { get; private set; }
     public string? Warnings { get; private set; }
     public bool IsOnHold { get; private set; }
+    /// <summary>The employee's dimension values when the payslip was calculated.</summary>
+    public List<Guid> DimensionValues { get; private set; } = [];
+    /// <summary>The cost split in force for the period; empty = everything to <see cref="CostCenterId"/>.</summary>
+    public List<CostSplit> Allocation { get; private set; } = [];
     public Guid? PdfFileId { get; private set; }
     public IReadOnlyCollection<PayslipLine> Lines => _lines.OrderBy(l => l.Type).ThenBy(l => l.Order).ToList().AsReadOnly();
 

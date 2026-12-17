@@ -276,33 +276,3 @@ internal sealed class ExportPayrollRegisterHandler(IReadStore db, ISpreadsheetSe
     }
 }
 
-/// <summary>GL journal: debits per expense account/cost center, credits to net-pay payable and deduction liabilities.</summary>
-[RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
-public sealed record ExportPayrollJournalQuery(Guid RunId, string SalaryPayableAccount = "2100", string DefaultExpenseAccount = "6000", string DefaultLiabilityAccount = "2200")
-    : IQuery<FileDto>, IPayrollRunRequest;
-
-internal sealed class ExportPayrollJournalHandler(IReadStore db, ISpreadsheetService sheets) : IRequestHandler<ExportPayrollJournalQuery, FileDto>
-{
-    public async Task<FileDto> Handle(ExportPayrollJournalQuery q, CancellationToken ct)
-    {
-        var run = await db.Query<PayrollRun>().FirstOrDefaultAsync(r => r.Id == q.RunId, ct) ?? throw new NotFoundException("PayrollRun", q.RunId);
-        var slips = await db.Query<Payslip>().Include(p => p.Lines).Where(p => p.PayrollRunId == run.Id && !p.IsOnHold).ToListAsync(ct);
-        var costCenters = await db.Query<CostCenter>().ToDictionaryAsync(c => c.Id, c => c.Code, ct);
-        var entries = new List<(string Account, string? CostCenter, string Description, decimal Debit, decimal Credit)>();
-        var lines = slips.SelectMany(s => s.Lines.Select(l => (Slip: s, Line: l))).ToList();
-        foreach (var g in lines.Where(x => x.Line.Type is PayComponentType.Earning or PayComponentType.EmployerContribution)
-                     .GroupBy(x => (Account: x.Line.GlAccount ?? q.DefaultExpenseAccount, Cc: x.Slip.CostCenterId, x.Line.ComponentCode)))
-            entries.Add((g.Key.Account, g.Key.Cc is { } cc ? costCenters.GetValueOrDefault(cc) : null, g.Key.ComponentCode, g.Sum(x => x.Line.Amount), 0));
-        foreach (var g in lines.Where(x => x.Line.Type == PayComponentType.Deduction).GroupBy(x => (Account: x.Line.GlAccount ?? q.DefaultLiabilityAccount, x.Line.ComponentCode)))
-            entries.Add((g.Key.Account, null, g.Key.ComponentCode, 0, g.Sum(x => x.Line.Amount)));
-        foreach (var g in lines.Where(x => x.Line.Type == PayComponentType.EmployerContribution).GroupBy(x => x.Line.ComponentCode))
-            entries.Add((q.DefaultLiabilityAccount, null, $"{g.Key} payable", 0, g.Sum(x => x.Line.Amount)));
-        entries.Add((q.SalaryPayableAccount, null, "Net salaries payable", 0, slips.Sum(s => s.NetPay)));
-        var debit = entries.Sum(e => e.Debit);
-        var credit = entries.Sum(e => e.Credit);
-        if (Math.Abs(debit - credit) > 0.01m) entries.Add((q.SalaryPayableAccount, null, "Rounding", debit < credit ? credit - debit : 0, debit > credit ? debit - credit : 0));
-        var headers = new[] { "Date", "Account", "Cost center", "Description", "Debit", "Credit", "Currency", "Reference" };
-        var rows = entries.Select(e => (IReadOnlyList<object?>)[run.PayDate.ToString("yyyy-MM-dd"), e.Account, e.CostCenter, e.Description, e.Debit, e.Credit, run.Currency, $"PR-{run.Year}{run.Month:00}"]).ToList();
-        return new FileDto(sheets.ExportCsv(headers, rows), "text/csv", $"payroll-journal-{run.Year}-{run.Month:00}.csv");
-    }
-}

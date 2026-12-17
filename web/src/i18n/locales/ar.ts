@@ -526,6 +526,12 @@ export default {
     withdrawSeparation: 'سحب إنهاء الخدمة'
   },
   enums: {
+    GlAccountKind: {
+      Deduction: 'التزام الاستقطاعات',
+      EmployerLiability: 'التزام مساهمات صاحب العمل',
+      Expense: 'مصروف',
+      NetPayable: 'صافي الرواتب المستحقة'
+    },
     TaxDeclarationStatus: { Draft: 'مسودة', Submitted: 'مُرسل', Verified: 'تم التحقق', Rejected: 'مرفوض' },
     IndiaTaxRegime: { New: 'النظام الجديد', Old: 'النظام القديم' },
     UsFilingStatus: { Single: 'أعزب أو متزوج بإقرار منفصل', MarriedJointly: 'متزوج بإقرار مشترك', HeadOfHousehold: 'رب أسرة' },
@@ -1207,6 +1213,9 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    account: 'الحساب',
+    percent: 'الحصة %',
+    dimensionValues: 'قيم الأبعاد',
     dimensionId: 'البُعد',
     parentLegalEntityId: 'الكيان القانوني الأم',
     parentRegionId: 'المنطقة الأم',
@@ -1634,6 +1643,8 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    glEntity: 'فارغ = جميع الكيانات القانونية',
+    glComponent: 'فارغ = كل مكونات هذا النوع',
     parentLegalEntity: 'الشركة القابضة أو الأم؛ تتجمع الصلاحيات والتقارير عبر هذا التسلسل',
     dimensionRequired: 'يجب اختيار قيمة عند كل تعيين أو تغيير وظيفي',
     dimensionInJournal: 'تحمل قيود الرواتب هذا البُعد',
@@ -1768,6 +1779,7 @@ export default {
     countries: { GB: 'المملكة المتحدة', IN: 'الهند', US: 'الولايات المتحدة' }
   },
   nav: {
+    glMappings: 'حسابات الأستاذ العام',
     myTax: 'ضرائبي',
     yearEnd: 'كشوف نهاية السنة',
     taxProfiles: 'الملفات الضريبية',
@@ -1878,6 +1890,15 @@ export default {
     teams: 'الفرق'
   },
   payroll: {
+    glMappings: 'ربط حسابات الأستاذ العام',
+    glMappingsHint: 'الأكثر تحديدًا يُطبَّق: الكيان والمكوّن، ثم المكوّن، ثم الكيان، ثم الشركة',
+    costAllocation: 'توزيع التكلفة',
+    costAllocationHint: 'وزّع تكلفة رواتب هذا الموظف على مراكز التكلفة وقيم الأبعاد اختياريًا. بدون توزيع تذهب التكلفة كاملة إلى مركز تكلفته.',
+    editAllocation: 'تعديل التوزيع',
+    addSplit: 'إضافة حصة',
+    percentTotal: 'الإجمالي',
+    clearAllocation: 'استخدام مركز التكلفة الخاص',
+    noAllocation: 'التكلفة كاملة على مركز تكلفة الموظف',
     bankFileDefault: 'ملف البنك (صيغة البلد)',
     arrears: 'فروقات الراتب',
     arrearsHelp: 'يقارن الأشهر المدفوعة بسجل الراتب الحالي (مثلاً بعد زيادة بأثر رجعي) ويدفع الفرق كتسويات بأثر رجعي.',

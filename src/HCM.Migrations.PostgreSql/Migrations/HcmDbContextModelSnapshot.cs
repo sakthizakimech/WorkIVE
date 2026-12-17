@@ -6395,6 +6395,81 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.ToTable("teams");
                 });
 
+            modelBuilder.Entity("HCM.Domain.Payroll.CostAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("createdby");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("deletedat");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("deletedby");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("effectivefrom");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date")
+                        .HasColumnName("effectiveto");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employeeid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isdeleted");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("modifiedat");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("modifiedby");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("citext")
+                        .HasColumnName("note");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("rowversion");
+
+                    b.Property<string>("Splits")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("splits");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenantid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "EmployeeId", "EffectiveFrom");
+
+                    b.ToTable("costallocations");
+                });
+
             modelBuilder.Entity("HCM.Domain.Payroll.EmployeeTaxProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6525,6 +6600,80 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.HasIndex("TenantId", "TaxYear", "DeclarationStatus");
 
                     b.ToTable("employeetaxprofiles");
+                });
+
+            modelBuilder.Entity("HCM.Domain.Payroll.GlAccountMapping", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Account")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("citext")
+                        .HasColumnName("account");
+
+                    b.Property<string>("ComponentCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("citext")
+                        .HasColumnName("componentcode");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("createdby");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("deletedat");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("deletedby");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isdeleted");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legalentityid");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("modifiedat");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("modifiedby");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("rowversion");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenantid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "LegalEntityId", "ComponentCode", "Kind");
+
+                    b.ToTable("glaccountmappings");
                 });
 
             modelBuilder.Entity("HCM.Domain.Payroll.Loan", b =>
@@ -7105,6 +7254,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Allocation")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("allocation");
+
                     b.Property<string>("BankAccount")
                         .HasColumnType("citext")
                         .HasColumnName("bankaccount");
@@ -7142,6 +7296,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Property<Guid?>("DepartmentId")
                         .HasColumnType("uuid")
                         .HasColumnName("departmentid");
+
+                    b.Property<string>("DimensionValues")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("dimensionvalues");
 
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uuid")

@@ -526,6 +526,12 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    GlAccountKind: {
+      Deduction: 'Deduction liability',
+      EmployerLiability: 'Employer contribution liability',
+      Expense: 'Expense',
+      NetPayable: 'Net pay payable'
+    },
     TaxDeclarationStatus: { Draft: 'Draft', Submitted: 'Submitted', Verified: 'Verified', Rejected: 'Rejected' },
     IndiaTaxRegime: { New: 'New regime', Old: 'Old regime' },
     UsFilingStatus: { Single: 'Single or married filing separately', MarriedJointly: 'Married filing jointly', HeadOfHousehold: 'Head of household' },
@@ -1207,6 +1213,9 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    account: 'Account',
+    percent: 'Share %',
+    dimensionValues: 'Dimension values',
     dimensionId: 'Dimension',
     parentLegalEntityId: 'Parent legal entity',
     parentRegionId: 'Parent region',
@@ -1634,6 +1643,8 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    glEntity: 'Empty = all legal entities',
+    glComponent: 'Empty = every component of this posting kind',
     parentLegalEntity: 'Holding or parent company; access and reports roll up through this hierarchy',
     dimensionRequired: 'Every hire and job change must pick a value',
     dimensionInJournal: 'Payroll journal lines carry this dimension',
@@ -1768,6 +1779,7 @@ export default {
     countries: { GB: 'United Kingdom', IN: 'India', US: 'United States' }
   },
   nav: {
+    glMappings: 'GL accounts',
     myTax: 'My tax',
     yearEnd: 'Year-end statements',
     taxProfiles: 'Tax profiles',
@@ -1878,6 +1890,15 @@ export default {
     teams: 'Teams'
   },
   payroll: {
+    glMappings: 'GL account mapping',
+    glMappingsHint: 'Most specific wins: entity and component, component, entity, then company-wide',
+    costAllocation: 'Cost allocation',
+    costAllocationHint: "Split this employee's payroll cost across cost centres and, optionally, dimension values. Without a split, everything goes to their own cost centre.",
+    editAllocation: 'Edit allocation',
+    addSplit: 'Add split',
+    percentTotal: 'Total',
+    clearAllocation: 'Use own cost centre',
+    noAllocation: "Whole cost to the employee's own cost centre",
     bankFileDefault: 'Bank file (country format)',
     arrears: 'Salary arrears',
     arrearsHelp: 'Compares months already paid with the current salary history (for example after a backdated raise) and pays the difference as retro adjustments.',

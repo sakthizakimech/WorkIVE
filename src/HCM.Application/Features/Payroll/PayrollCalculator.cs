@@ -35,7 +35,7 @@ public sealed class PayrollCalculator(
         var rule = countryRules.Resolve(le.CountryCode) ?? new NoStatutoryRule(le.CountryCode);
 
         var query = db.Query<Employee>()
-            .Include(e => e.SalaryHistory).ThenInclude(s => s.Components).Include(e => e.BankAccounts)
+            .Include(e => e.SalaryHistory).ThenInclude(s => s.Components).Include(e => e.BankAccounts).Include(e => e.Dimensions)
             .Where(e => e.LegalEntityId == run.LegalEntityId && e.HireDate <= run.PeriodEnd && (e.LastWorkingDate == null || e.LastWorkingDate >= run.PeriodStart));
         if (run.RunType != PayrollRunType.FinalSettlement) query = query.Where(e => e.Status != EmploymentStatus.Terminated || e.LastWorkingDate >= run.PeriodStart);
         if (employeeIds is { Count: > 0 }) query = query.Where(e => employeeIds.Contains(e.Id));
@@ -43,6 +43,9 @@ public sealed class PayrollCalculator(
         var ids = employees.Select(e => e.Id).ToList();
 
         // Bulk-load period inputs.
+        var allocations = (await db.Query<CostAllocation>().Where(a => ids.Contains(a.EmployeeId) && a.EffectiveFrom <= run.PeriodEnd
+                && (a.EffectiveTo == null || a.EffectiveTo >= run.PeriodEnd)).ToListAsync(ct))
+            .GroupBy(a => a.EmployeeId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.EffectiveFrom).First().Splits);
         var unpaidTypes = await db.Query<LeaveType>().Where(t => !t.IsPaid).Select(t => t.Id).ToListAsync(ct);
         var leaves = await db.Query<LeaveRequest>().Where(r => ids.Contains(r.EmployeeId) && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)
             && r.StartDate <= run.PeriodEnd && r.EndDate >= run.PeriodStart).ToListAsync(ct);
@@ -237,7 +240,7 @@ public sealed class PayrollCalculator(
 
             results.Add(new PayslipInput(e.Id, e.EmployeeNumber, e.DisplayName, e.DepartmentId, e.CostCenterId, currency, basisDays, Math.Round(paidDays, 2), Math.Round(lopDays, 2),
                 Math.Round(otWorkday + otWeekend + otHoliday, 2), bank?.BankName, bank?.AccountNumber, bank?.Iban, bank?.RoutingCode, lines,
-                warnings.Count == 0 ? null : string.Join(" ", warnings)));
+                warnings.Count == 0 ? null : string.Join(" ", warnings), e.Dimensions.Select(d => d.DimensionValueId).ToList(), allocations.GetValueOrDefault(e.Id)));
         }
         return results;
     }

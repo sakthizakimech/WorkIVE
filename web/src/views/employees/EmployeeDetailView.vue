@@ -28,6 +28,7 @@ import { useNotify } from '@/composables/useNotify'
 import { useSession } from '@/stores/session'
 import { P } from '@/utils/permissions'
 import { useI18n } from 'vue-i18n'
+import CostAllocationCard from '@/components/CostAllocationCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -257,6 +258,7 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
                 </template>
               </Timeline>
             </div>
+            <CostAllocationCard v-if="session.can(P.Payroll.View) || session.can(P.Payroll.StructureManage)" :employee-id="id" :can-edit="session.can(P.Payroll.StructureManage)" class="mt-4" />
           </TabPanel>
           <TabPanel value="salary">
             <div class="hcm-card">

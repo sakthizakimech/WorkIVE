@@ -398,3 +398,22 @@ internal sealed class UserGroupMemberConfig : IEntityTypeConfiguration<UserGroup
 {
     public void Configure(EntityTypeBuilder<UserGroupMember> b) => b.HasIndex(x => new { x.TenantId, x.UserId });
 }
+
+internal sealed class CostAllocationConfig : IEntityTypeConfiguration<CostAllocation>
+{
+    public void Configure(EntityTypeBuilder<CostAllocation> b)
+    {
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.EffectiveFrom });
+        b.Property(x => x.Note).HasMaxLength(500);
+    }
+}
+
+internal sealed class GlAccountMappingConfig : IEntityTypeConfiguration<GlAccountMapping>
+{
+    public void Configure(EntityTypeBuilder<GlAccountMapping> b)
+    {
+        b.Property(x => x.ComponentCode).HasMaxLength(50);
+        b.Property(x => x.Account).HasMaxLength(50);
+        b.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ComponentCode, x.Kind });
+    }
+}

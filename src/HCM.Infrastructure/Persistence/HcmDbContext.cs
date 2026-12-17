@@ -57,6 +57,8 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<Dimension> Dimensions => Set<Dimension>();
     public DbSet<DimensionValue> DimensionValues => Set<DimensionValue>();
     public DbSet<Region> Regions => Set<Region>();
+    public DbSet<CostAllocation> CostAllocations => Set<CostAllocation>();
+    public DbSet<GlAccountMapping> GlAccountMappings => Set<GlAccountMapping>();
     public DbSet<EmployeeDimensionValue> EmployeeDimensionValues => Set<EmployeeDimensionValue>();
     public DbSet<Country> Countries => Set<Country>();
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();

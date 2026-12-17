@@ -234,6 +234,18 @@ export const resources: Record<string, ResourceConfig> = {
     ],
     remove: { path: r => `/payroll/components/${r.id}`, visible: r => !r.isSystem }
   },
+  glMappings: {
+    title: 'payroll.glMappings', subtitle: 'payroll.glMappingsHint', icon: 'pi pi-book', manage: [P.Payroll.ComponentManage],
+    list: { path: '/payroll/gl-mappings' },
+    columns: [{ key: 'legalEntityName', label: 'fields.legalEntityId', format: r => (r.legalEntityName as string) ?? '—' }, { key: 'kind', type: 'enum', enumName: 'GlAccountKind' }, { key: 'componentCode', format: r => (r.componentCode as string) ?? '—' }, { key: 'account' }],
+    form: [
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.glEntity', disabledWhen: (_m, e) => e },
+      { key: 'kind', type: 'select', options: 'enum:GlAccountKind', required: true, default: 'Expense', disabledWhen: (_m, e) => e },
+      { key: 'componentCode', type: 'select', options: 'payComponents', hint: 'hints.glComponent', showWhen: m => m.kind !== 'NetPayable', disabledWhen: (_m, e) => e },
+      { key: 'account', required: true }
+    ],
+    remove: { path: r => `/payroll/gl-mappings/${r.id}` }
+  },
   loans: {
     title: 'payroll.loans', icon: 'pi pi-money-bill', manage: [P.Payroll.LoanManage],
     list: { path: '/payroll/loans' },

@@ -198,6 +198,11 @@ public static class Routes
         g.Delete<DeletePayrollAdjustmentCommand>("/adjustments/{id:guid}");
         g.Get<GetSalaryArrearsQuery>("/arrears/{employeeId:guid}");
         g.Post<CreateSalaryArrearsCommand>("/arrears/{employeeId:guid}");
+        g.Get<ListCostAllocationsQuery>("/cost-allocations/{employeeId:guid}");
+        g.Post<SetCostAllocationCommand>("/cost-allocations/{employeeId:guid}");
+        g.Get<ListGlAccountMappingsQuery>("/gl-mappings");
+        g.Post<SaveGlAccountMappingCommand>("/gl-mappings");
+        g.Delete<DeleteGlAccountMappingCommand>("/gl-mappings/{id:guid}");
         g.Get<ListLoansQuery>("/loans");
         g.Post<RequestLoanCommand>("/loans");
         g.Get<ListTaxProfilesQuery>("/tax-profiles");
