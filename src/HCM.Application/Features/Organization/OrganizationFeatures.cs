@@ -13,7 +13,7 @@ namespace HCM.Application.Features.Organization;
 
 // ======================= DTOs =======================
 public sealed record LegalEntityDto(Guid Id, string Code, string Name, string CountryCode, string BaseCurrency, string? RegistrationNumber, string? TaxNumber,
-    Address? Address, string TimeZone, string? EmployerBankId, string? PayerBankRoutingCode, string? PayerIban, bool IsActive);
+    Address? Address, string TimeZone, string? EmployerBankId, string? PayerBankRoutingCode, string? PayerIban, bool IsActive, Guid? ParentId = null);
 public sealed record BranchDto(Guid Id, Guid LegalEntityId, string Code, string Name, Address? Address, string TimeZone, Geofence? Geofence, Guid? HolidayCalendarId, bool IsActive);
 public sealed record DepartmentDto(Guid Id, Guid LegalEntityId, Guid? BranchId, Guid? ParentId, string Code, string Name, Guid? HeadEmployeeId, string? HeadEmployeeName, Guid? CostCenterId, bool IsActive, int EmployeeCount);
 public sealed record TeamDto(Guid Id, Guid DepartmentId, string Name, Guid? LeadEmployeeId, bool IsActive);
@@ -33,12 +33,12 @@ internal sealed class ListLegalEntitiesHandler(IReadStore db) : IRequestHandler<
 {
     public async Task<IReadOnlyList<LegalEntityDto>> Handle(ListLegalEntitiesQuery q, CancellationToken ct) =>
         await db.Query<LegalEntity>().OrderBy(x => x.Name).Select(x => new LegalEntityDto(x.Id, x.Code, x.Name, x.CountryCode, x.BaseCurrency, x.RegistrationNumber,
-            x.TaxNumber, x.Address, x.TimeZone, x.EmployerBankId, x.PayerBankRoutingCode, x.PayerIban, x.IsActive)).ToListAsync(ct);
+            x.TaxNumber, x.Address, x.TimeZone, x.EmployerBankId, x.PayerBankRoutingCode, x.PayerIban, x.IsActive, x.ParentId)).ToListAsync(ct);
 }
 
 [RequirePermission(Permissions.Organization.Manage)]
 public sealed record SaveLegalEntityCommand(Guid? Id, string Code, string Name, string CountryCode, string BaseCurrency, string TimeZone, string? RegistrationNumber,
-    string? TaxNumber, Address? Address, string? EmployerBankId, string? PayerBankRoutingCode, string? PayerIban, bool IsActive = true) : ICommand<Guid>;
+    string? TaxNumber, Address? Address, string? EmployerBankId, string? PayerBankRoutingCode, string? PayerIban, bool IsActive = true, Guid? ParentId = null) : ICommand<Guid>;
 
 public sealed class SaveLegalEntityValidator : AbstractValidator<SaveLegalEntityCommand>
 {
@@ -73,6 +73,13 @@ internal sealed class SaveLegalEntityHandler(IRepository<LegalEntity> repo, IRea
             e.Update(c.Name, c.RegistrationNumber, c.TaxNumber, c.Address, c.TimeZone, c.IsActive);
         }
         e.SetBankDetails(c.EmployerBankId, c.PayerBankRoutingCode, c.PayerIban);
+        if (c.ParentId is not null)
+        {
+            if (!await db.Query<LegalEntity>().AnyAsync(x => x.Id == c.ParentId, ct)) throw new NotFoundException("LegalEntity", c.ParentId);
+            var parents = await db.Query<LegalEntity>().ToDictionaryAsync(x => x.Id, x => x.ParentId, ct);
+            Hierarchy.EnsureNoCycle(e.Id, c.ParentId, parents);
+        }
+        e.SetParent(c.ParentId);
         return e.Id;
     }
 }

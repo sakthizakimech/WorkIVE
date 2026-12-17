@@ -28,7 +28,8 @@ public sealed record EmployeeDetailDto(
     Guid? ManagerId, string? ManagerName, Guid? CostCenterId, string JobTitle, string CountryCode, Guid? UserId, string CustomFieldsJson, decimal YearsOfService,
     bool SalaryMasked, bool BankMasked,
     IReadOnlyList<DependentDto> Dependents, IReadOnlyList<DocumentDto> Documents, IReadOnlyList<BankAccountDto> BankAccounts, IReadOnlyList<ContractDto> Contracts,
-    IReadOnlyList<JobHistoryDto> JobHistory, IReadOnlyList<SalaryHistoryDto> SalaryHistory, IReadOnlyList<ChecklistItemDto> Checklist);
+    IReadOnlyList<JobHistoryDto> JobHistory, IReadOnlyList<SalaryHistoryDto> SalaryHistory, IReadOnlyList<ChecklistItemDto> Checklist,
+    Guid? FunctionalManagerId = null, string? FunctionalManagerName = null, IReadOnlyDictionary<Guid, Guid>? Dimensions = null);
 
 public sealed record ExpiringDocumentDto(Guid EmployeeId, string EmployeeNumber, string EmployeeName, Guid DocumentId, string DocumentType, string Number, DateOnly ExpiryDate, int DaysToExpiry);
 

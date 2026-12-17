@@ -123,6 +123,13 @@ public static class Routes
         g.Post<SaveGradeCommand>("/grades");
         g.Get<ListPositionsQuery>("/positions");
         g.Post<SavePositionCommand>("/positions");
+        g.Get<ListDimensionsQuery>("/dimensions");
+        g.Post<SaveDimensionCommand>("/dimensions");
+        g.Get<ListDimensionValuesQuery>("/dimensions/values");
+        g.Post<SaveDimensionValueCommand>("/dimensions/values");
+        g.Get<ListRegionsQuery>("/regions");
+        g.Post<SaveRegionCommand>("/regions");
+        g.Delete<DeleteDimensionItemCommand>("/dimension-items/{type}/{id:guid}");
         g.Delete<DeleteOrgUnitCommand>("/{type}/{id:guid}");
         g.Get<GetOrgChartQuery>("/chart");
         g.Get<ListCountriesQuery>("/countries");

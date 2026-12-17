@@ -165,11 +165,64 @@ public sealed class MncDemoSeeder(
     /// <summary>One-time update of an existing demo tenant: payer bank details and statutory identifiers that statutory returns and bank files need.</summary>
     public const string StatutoryDataUpgrade = "2026-12-mnc-demo-statutory-data";
 
+    public const string OrgModelUpgrade = "2026-12-mnc-demo-regions-dimensions";
+
     public async Task BackfillAsync(CancellationToken ct)
     {
         var tenantId = await db.Set<Tenant>().IgnoreQueryFilters().Where(t => t.Subdomain == Subdomain && !t.IsDeleted).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
         if (tenantId is null) return;
         using var scope = tenantContext.BeginScope(tenantId.Value);
+        await BackfillStatutoryDataAsync(tenantId.Value, ct);
+        await SeedOrgModelAsync(tenantId.Value, ct);
+    }
+
+    /// <summary>Regions (EMEA → GCC, Europe; APAC; Americas), a holding structure over the legal entities and a Business unit dimension.</summary>
+    private async Task SeedOrgModelAsync(Guid tenantId, CancellationToken ct)
+    {
+        if (await db.Set<TenantUpgrade>().AnyAsync(u => u.TenantId == tenantId && u.Key == OrgModelUpgrade, ct)) return;
+        LocalizedText Text(string en, string ar) => new() { ["en"] = en, ["ar"] = ar };
+        var emea = Region.Create(tenantId, "EMEA", Text("Europe, Middle East & Africa", "أوروبا والشرق الأوسط وأفريقيا"), null, []);
+        var regions = new[]
+        {
+            emea,
+            Region.Create(tenantId, "GCC", Text("Gulf (GCC)", "دول الخليج"), emea.Id, ["AE", "SA"]),
+            Region.Create(tenantId, "EUROPE", Text("Europe", "أوروبا"), emea.Id, ["GB"]),
+            Region.Create(tenantId, "APAC", Text("Asia Pacific", "آسيا والمحيط الهادئ"), null, ["IN", "SG"]),
+            Region.Create(tenantId, "AMER", Text("Americas", "الأمريكتان"), null, ["US"])
+        };
+        db.AddRange(regions);
+
+        var bu = Dimension.Create(tenantId, "BU", Text("Business unit", "وحدة الأعمال"), "Profit-and-loss owner of the role", false, true, 1);
+        db.Add(bu);
+        var units = new Dictionary<string, DimensionValue>
+        {
+            ["CORP"] = DimensionValue.Create(tenantId, bu.Id, "CORP", Text("Corporate", "الإدارة العامة"), null, "100"),
+            ["COMM"] = DimensionValue.Create(tenantId, bu.Id, "COMM", Text("Commercial", "التجاري"), null, "200"),
+            ["TECH"] = DimensionValue.Create(tenantId, bu.Id, "TECH", Text("Technology", "التقنية"), null, "300"),
+            ["OPS"] = DimensionValue.Create(tenantId, bu.Id, "OPS", Text("Operations", "العمليات"), null, "400")
+        };
+        db.AddRange(units.Values);
+        var unitOf = new Dictionary<string, string> { ["EXEC"] = "CORP", ["HR"] = "CORP", ["FIN"] = "CORP", ["IT"] = "TECH", ["ENG"] = "TECH", ["SALES"] = "COMM", ["MKT"] = "COMM", ["OPS"] = "OPS" };
+
+        // The UAE entity is the group holding company.
+        var entities = await db.Set<LegalEntity>().Where(l => l.TenantId == tenantId).ToListAsync(ct);
+        var holding = entities.FirstOrDefault(l => l.CountryCode == "AE");
+        foreach (var le in entities.Where(l => holding is not null && l.Id != holding.Id && l.ParentId is null)) le.SetParent(holding!.Id);
+
+        var departments = await db.Set<Department>().Where(d => d.TenantId == tenantId).ToDictionaryAsync(d => d.Id, d => d.Code, ct);
+        var people = await db.Set<Employee>().Include(e => e.Dimensions).Include(e => e.JobHistory).Where(e => e.TenantId == tenantId).ToListAsync(ct);
+        foreach (var e in people)
+        {
+            var code = departments.GetValueOrDefault(e.DepartmentId)?.Split('-').Last();
+            if (code is not null && unitOf.TryGetValue(code, out var unit)) e.AssignDimension(bu.Id, units[unit].Id);
+        }
+        db.Add(TenantUpgrade.Applied(tenantId, OrgModelUpgrade));
+        await uow.SaveChangesAsync(ct);
+        logger.LogInformation("Demo tenant '{Subdomain}' given regions, a holding structure and business units", Subdomain);
+    }
+
+    private async Task BackfillStatutoryDataAsync(Guid tenantId, CancellationToken ct)
+    {
         if (await db.Set<TenantUpgrade>().AnyAsync(u => u.TenantId == tenantId && u.Key == StatutoryDataUpgrade, ct)) return;
         var entities = await db.Set<LegalEntity>().Where(l => l.TenantId == tenantId).ToListAsync(ct);
         foreach (var le in entities)
@@ -187,7 +240,7 @@ public sealed class MncDemoSeeder(
                     foreach (var b in e.BankAccounts) b.CorrectDetails(encryptor.Encrypt(UkAccount(i)), "20-00-00");
             }
         }
-        db.Add(TenantUpgrade.Applied(tenantId.Value, StatutoryDataUpgrade));
+        db.Add(TenantUpgrade.Applied(tenantId, StatutoryDataUpgrade));
         await uow.SaveChangesAsync(ct);
         logger.LogInformation("Demo tenant '{Subdomain}' updated with statutory identifiers and payer bank details", Subdomain);
     }

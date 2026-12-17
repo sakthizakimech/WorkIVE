@@ -25,6 +25,7 @@ export const resources: Record<string, ResourceConfig> = {
     columns: [{ key: 'code' }, { key: 'name' }, { key: 'countryCode' }, { key: 'baseCurrency' }, { key: 'timeZone' }, { key: 'isActive', type: 'bool' }],
     form: [
       { key: 'code', required: true }, { key: 'name', required: true }, { key: 'countryCode', type: 'select', options: 'countries', required: true },
+      { key: 'parentId', label: 'fields.parentLegalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.parentLegalEntity' },
       { key: 'baseCurrency', type: 'select', options: 'currencies', required: true }, { key: 'timeZone', type: 'select', options: 'timeZones', required: true },
       { key: 'registrationNumber' }, { key: 'taxNumber' }, ...addressFields, { key: 'employerBankId', hint: 'hints.employerBankId' }, { key: 'payerBankRoutingCode' }, { key: 'payerIban' }, active
     ],
@@ -92,6 +93,42 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'gradeId', type: 'select', options: 'grades' }, { key: 'reportsToPositionId', type: 'select', options: 'positions' }, { key: 'headcount', type: 'number', min: 0, default: 1 }, active
     ],
     remove: orgDelete('Position')
+  },
+  dimensions: {
+    title: 'org.dimensions', icon: 'pi pi-th-large', manage: [P.Organization.Manage], invalidates: ['dimensions', 'dimensionValues'],
+    list: { path: '/organization/dimensions', query: { includeInactive: true } },
+    columns: [{ key: 'code' }, { key: 'name', type: 'localized' }, { key: 'order', type: 'number' }, { key: 'isRequired', type: 'bool' }, { key: 'inJournal', type: 'bool' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', type: 'localized', required: true }, { key: 'description', type: 'textarea', span: 2 },
+      { key: 'order', type: 'number', min: 0, default: 0 }, { key: 'isRequired', type: 'bool', hint: 'hints.dimensionRequired' }, { key: 'inJournal', type: 'bool', default: true, hint: 'hints.dimensionInJournal' }, active
+    ],
+    remove: { path: r => `/organization/dimension-items/Dimension/${r.id}` }
+  },
+  dimensionValues: {
+    title: 'org.dimensionValues', icon: 'pi pi-list', manage: [P.Organization.Manage], invalidates: ['dimensionValues'],
+    list: { path: '/organization/dimensions/values' },
+    filters: [{ key: 'dimensionId', type: 'select', options: 'dimensions' }],
+    searchable: true,
+    columns: [{ key: 'dimensionName', type: 'localized', label: 'fields.dimensionId' }, { key: 'code' }, { key: 'name', type: 'localized' }, { key: 'externalCode' }, { key: 'employeeCount', type: 'number' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'dimensionId', type: 'select', options: 'dimensions', required: true, disabledWhen: (_m, e) => e }, { key: 'code', required: true, disabledWhen: (_m, e) => e },
+      { key: 'name', type: 'localized', required: true },
+      { key: 'parentId', type: 'select', dependsOn: 'dimensionId', options: async (m?: Model) => (m?.dimensionId ? (await http.get<Model[]>('/organization/dimensions/values', { dimensionId: m.dimensionId })).filter(v => v.id !== m.id).map(v => ({ value: v.id, label: `${loc(v.name)} (${v.code})` })) : []) },
+      { key: 'externalCode', hint: 'hints.externalCode' }, active
+    ],
+    remove: { path: r => `/organization/dimension-items/Value/${r.id}` }
+  },
+  regions: {
+    title: 'org.regions', icon: 'pi pi-map', manage: [P.Organization.Manage], invalidates: ['regions'],
+    list: { path: '/organization/regions' },
+    columns: [{ key: 'code' }, { key: 'name', type: 'localized' }, { key: 'countryCodes', type: 'tags' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', type: 'localized', required: true },
+      { key: 'parentId', label: 'fields.parentRegionId', type: 'select', options: 'regions' },
+      { key: 'countryCodes', type: 'multiselect', options: 'countries', span: 2 }, active
+    ],
+    create: { toBody: m => ({ ...m, countryCodes: m.countryCodes ?? [] }) },
+    remove: { path: r => `/organization/dimension-items/Region/${r.id}` }
   },
   countries: {
     title: 'org.countries', icon: 'pi pi-globe', manage: [P.Organization.Manage], invalidates: ['countries'],

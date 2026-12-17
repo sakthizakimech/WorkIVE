@@ -22,6 +22,7 @@ const session = useSession()
 const tabs = computed(() => [
   ['chart', 'organization.chart'], ['legalEntities', 'organization.legalEntities'], ['branches', 'organization.branches'], ['departments', 'organization.departments'],
   ['teams', 'organization.teams'], ['costCenters', 'organization.costCenters'], ['grades', 'organization.grades'], ['positions', 'organization.positions'],
+  ['dimensions', 'organization.dimensions'], ['dimensionValues', 'organization.dimensionValues'], ['regions', 'organization.regions'],
   ['countries', 'organization.countries'], ...(session.can(P.Organization.CustomFieldsManage) ? [['customFields', 'organization.customFields']] : [])
 ])
 const active = computed({ get: () => (route.query.tab as string) ?? 'chart', set: v => router.replace({ query: { tab: v } }) })

@@ -54,6 +54,10 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<ChecklistItem> ChecklistItems => Set<ChecklistItem>();
     public DbSet<ConsentRecord> ConsentRecords => Set<ConsentRecord>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
+    public DbSet<Dimension> Dimensions => Set<Dimension>();
+    public DbSet<DimensionValue> DimensionValues => Set<DimensionValue>();
+    public DbSet<Region> Regions => Set<Region>();
+    public DbSet<EmployeeDimensionValue> EmployeeDimensionValues => Set<EmployeeDimensionValue>();
     public DbSet<Country> Countries => Set<Country>();
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();

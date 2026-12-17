@@ -18,7 +18,15 @@ public sealed class LegalEntity : TenantEntity, IAggregateRoot
     public string? EmployerBankId { get; private set; }
     public string? PayerBankRoutingCode { get; private set; }
     public string? PayerIban { get; private set; }
+    /// <summary>Parent company in the group structure (holding → regional company → subsidiary).</summary>
+    public Guid? ParentId { get; private set; }
     public bool IsActive { get; private set; } = true;
+
+    public void SetParent(Guid? parentId)
+    {
+        Rule.Ensure(parentId != Id, "hierarchy_cycle", "A company cannot be its own parent.");
+        ParentId = parentId;
+    }
 
     public static LegalEntity Create(Guid tenantId, string code, string name, string countryCode, string currency, string timeZone,
         string? registrationNumber = null, string? taxNumber = null, Address? address = null) =>

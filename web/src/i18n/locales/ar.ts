@@ -1201,6 +1201,12 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    dimensionId: 'البُعد',
+    parentLegalEntityId: 'الكيان القانوني الأم',
+    parentRegionId: 'المنطقة الأم',
+    functionalManagerId: 'المدير الوظيفي (غير المباشر)',
+    externalCode: 'الرمز الخارجي',
+    inJournal: 'الترحيل إلى القيد',
     absentThresholdMinutes: 'غياب إذا قل عن (دقائق)',
     accentColor: 'اللون الثانوي',
     accountName: 'اسم الحساب',
@@ -1622,6 +1628,11 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    parentLegalEntity: 'الشركة القابضة أو الأم؛ تتجمع الصلاحيات والتقارير عبر هذا التسلسل',
+    dimensionRequired: 'يجب اختيار قيمة عند كل تعيين أو تغيير وظيفي',
+    dimensionInJournal: 'تحمل قيود الرواتب هذا البُعد',
+    externalCode: 'رمز القطاع في النظام المالي؛ الافتراضي هو الرمز',
+    functionalManager: 'مدير غير مباشر: يرى هذا الموظف ويمكن توجيه الموافقات إليه بجانب المدير المباشر',
     attributeSchema: 'قائمة JSON بالسمات الإضافية للأصول في هذه الفئة',
     audienceValues: 'المعرّفات أو الرموز المطابقة لنوع الجمهور',
     autoNumber: 'اتركه فارغًا لاستخدام الرقم التالي في التسلسل',
@@ -1831,6 +1842,9 @@ export default {
     viewAll: 'عرض الكل'
   },
   org: {
+    dimensions: 'الأبعاد',
+    dimensionValues: 'قيم الأبعاد',
+    regions: 'المناطق',
     branches: 'الفروع',
     costCenters: 'مراكز التكلفة',
     countries: 'الدول',
@@ -1842,6 +1856,9 @@ export default {
     teams: 'الفرق'
   },
   organization: {
+    dimensions: 'الأبعاد',
+    dimensionValues: 'قيم الأبعاد',
+    regions: 'المناطق',
     branches: 'الفروع',
     chart: 'الهيكل التنظيمي',
     costCenters: 'مراكز التكلفة',

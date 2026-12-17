@@ -1201,6 +1201,12 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    dimensionId: 'Dimension',
+    parentLegalEntityId: 'Parent legal entity',
+    parentRegionId: 'Parent region',
+    functionalManagerId: 'Functional (dotted-line) manager',
+    externalCode: 'External code',
+    inJournal: 'Post to journal',
     absentThresholdMinutes: 'Absent below (minutes)',
     accentColor: 'Accent color',
     accountName: 'Account name',
@@ -1622,6 +1628,11 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    parentLegalEntity: 'Holding or parent company; access and reports roll up through this hierarchy',
+    dimensionRequired: 'Every hire and job change must pick a value',
+    dimensionInJournal: 'Payroll journal lines carry this dimension',
+    externalCode: 'Segment code in your finance system; defaults to the code',
+    functionalManager: 'Dotted-line manager: sees this employee and can be routed approvals, alongside the line manager',
     attributeSchema: 'JSON list of extra attributes captured for assets in this category',
     audienceValues: 'IDs or codes matching the audience type',
     autoNumber: 'Leave empty to use the next number in the sequence',
@@ -1831,6 +1842,9 @@ export default {
     viewAll: 'View all'
   },
   org: {
+    dimensions: 'Dimensions',
+    dimensionValues: 'Dimension values',
+    regions: 'Regions',
     branches: 'Branches',
     costCenters: 'Cost centers',
     countries: 'Countries',
@@ -1842,6 +1856,9 @@ export default {
     teams: 'Teams'
   },
   organization: {
+    dimensions: 'Dimensions',
+    dimensionValues: 'Dimension values',
+    regions: 'Regions',
     branches: 'Branches',
     chart: 'Org chart',
     costCenters: 'Cost centers',

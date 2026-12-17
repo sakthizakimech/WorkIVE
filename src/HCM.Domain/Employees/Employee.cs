@@ -8,6 +8,7 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     private readonly List<Dependent> _dependents = [];
     private readonly List<EmployeeDocument> _documents = [];
     private readonly List<BankAccount> _bankAccounts = [];
+    private readonly List<EmployeeDimensionValue> _dimensions = [];
     private readonly List<EmploymentContract> _contracts = [];
     private readonly List<JobAssignment> _jobHistory = [];
     private readonly List<SalaryRecord> _salaryHistory = [];
@@ -55,6 +56,8 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     public Guid? PositionId { get; private set; }
     public Guid? GradeId { get; private set; }
     public Guid? ManagerId { get; private set; }
+    /// <summary>Dotted-line (functional) manager, possibly in another company.</summary>
+    public Guid? FunctionalManagerId { get; private set; }
     public Guid? CostCenterId { get; private set; }
     public string JobTitle { get; private set; } = default!;
     public string CountryCode { get; private set; } = default!;
@@ -64,6 +67,7 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     public IReadOnlyCollection<BankAccount> BankAccounts => _bankAccounts.AsReadOnly();
     public IReadOnlyCollection<EmploymentContract> Contracts => _contracts.AsReadOnly();
     public IReadOnlyCollection<JobAssignment> JobHistory => _jobHistory.AsReadOnly();
+    public IReadOnlyCollection<EmployeeDimensionValue> Dimensions => _dimensions.AsReadOnly();
     public IReadOnlyCollection<SalaryRecord> SalaryHistory => _salaryHistory.AsReadOnly();
     public IReadOnlyCollection<ChecklistItem> Checklist => _checklist.AsReadOnly();
 
@@ -229,8 +233,11 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     private void ApplyJob(JobDetails job, DateOnly effectiveFrom, JobChangeReason reason, string? notes)
     {
         Rule.Ensure(job.ManagerId != Id, "self_manager", "An employee cannot be their own manager.");
+        Rule.Ensure(job.FunctionalManagerId != Id, "self_manager", "An employee cannot be their own functional manager.");
         Guard.NotEmpty(job.JobTitle, "Job title", 200);
         var current = _jobHistory.OrderByDescending(j => j.EffectiveFrom).FirstOrDefault(j => j.EffectiveTo is null);
+        // Unchanged dimensions carry over from the current assignment.
+        job = job with { Dimensions = job.Dimensions ?? _dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId) };
         if (current is not null)
         {
             Rule.Ensure(effectiveFrom > current.EffectiveFrom, "backdated_job", "Job change must be effective after the current assignment start date.");
@@ -244,8 +251,30 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         PositionId = job.PositionId;
         GradeId = job.GradeId;
         ManagerId = job.ManagerId;
+        FunctionalManagerId = job.FunctionalManagerId;
         CostCenterId = job.CostCenterId;
         JobTitle = job.JobTitle;
+        SetDimensions(job.Dimensions!);
+    }
+
+    /// <summary>Sets one dimension on the current job record without a job change (data correction, initial classification).</summary>
+    public void AssignDimension(Guid dimensionId, Guid valueId)
+    {
+        var values = _dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId);
+        values[dimensionId] = valueId;
+        SetDimensions(values);
+        _jobHistory.FirstOrDefault(j => j.EffectiveTo is null)?.SetDimensionValues(values.Values);
+    }
+
+    private void SetDimensions(IReadOnlyDictionary<Guid, Guid> values)
+    {
+        _dimensions.RemoveAll(d => !values.ContainsKey(d.DimensionId));
+        foreach (var (dimensionId, valueId) in values)
+        {
+            var existing = _dimensions.FirstOrDefault(d => d.DimensionId == dimensionId);
+            if (existing is null) _dimensions.Add(new EmployeeDimensionValue(TenantId, dimensionId, valueId));
+            else existing.Change(valueId);
+        }
     }
 
     public void Transfer(JobDetails newJob, DateOnly effectiveFrom, string? notes, string? newCountryCode = null)
@@ -269,7 +298,7 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     {
         var current = CurrentJob(effectiveFrom) ?? throw new DomainException("Employee has no current job.");
         ApplyJob(new JobDetails(current.LegalEntityId, current.BranchId, current.DepartmentId, current.TeamId, current.PositionId,
-            current.GradeId, managerId, current.CostCenterId, current.JobTitle), effectiveFrom, JobChangeReason.Reorganization, null);
+            current.GradeId, managerId, current.CostCenterId, current.JobTitle, current.FunctionalManagerId), effectiveFrom, JobChangeReason.Reorganization, null);
     }
 
     // ---------- Salary ----------

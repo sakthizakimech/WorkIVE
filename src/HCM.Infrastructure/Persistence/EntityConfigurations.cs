@@ -43,6 +43,46 @@ internal sealed class EmployeeConfig : IEntityTypeConfiguration<Employee>
         b.HasMany(e => e.Dependents).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.Documents).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.BankAccounts).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(e => e.Dimensions).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.TenantId, e.FunctionalManagerId });
+    }
+}
+
+internal sealed class EmployeeDimensionValueConfig : IEntityTypeConfiguration<EmployeeDimensionValue>
+{
+    public void Configure(EntityTypeBuilder<EmployeeDimensionValue> b)
+    {
+        b.HasIndex(x => new { x.TenantId, x.DimensionId, x.DimensionValueId });
+        b.HasIndex(x => new { x.EmployeeId, x.DimensionId }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class DimensionConfig : IEntityTypeConfiguration<Dimension>
+{
+    public void Configure(EntityTypeBuilder<Dimension> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(30);
+        b.Property(x => x.Description).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class DimensionValueConfig : IEntityTypeConfiguration<DimensionValue>
+{
+    public void Configure(EntityTypeBuilder<DimensionValue> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(50);
+        b.Property(x => x.ExternalCode).HasMaxLength(50);
+        b.HasIndex(x => new { x.TenantId, x.DimensionId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class RegionConfig : IEntityTypeConfiguration<Region>
+{
+    public void Configure(EntityTypeBuilder<Region> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(30);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 

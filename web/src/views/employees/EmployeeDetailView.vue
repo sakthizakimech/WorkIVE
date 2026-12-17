@@ -22,7 +22,7 @@ import DynamicForm from '@/components/DynamicForm.vue'
 import SalaryLines, { type SalaryLine } from '@/components/SalaryLines.vue'
 import { http } from '@/api/http'
 import type { FieldDef, Model } from '@/resources/types'
-import { customFieldDefs, customFieldJson, customFieldValues, jobFields, personalBody, personalFields, personalModel, type CustomFieldDef } from '@/resources/employeeForms'
+import { customFieldDefs, customFieldJson, customFieldValues, dimensionFieldDefs, dimensionModel, jobFields, withDimensions, personalBody, personalFields, personalModel, type CustomFieldDef } from '@/resources/employeeForms'
 import { fmtDate, fmtMoney, fmtNumber, initials, isoDate } from '@/utils/format'
 import { useNotify } from '@/composables/useNotify'
 import { useSession } from '@/stores/session'
@@ -41,7 +41,11 @@ const cfDefs = ref<CustomFieldDef[]>([])
 async function load() {
   e.value = (await notify.attempt(() => http.get<Model>(`/employees/${id.value}`))) ?? null
 }
-onMounted(async () => { load(); cfDefs.value = await http.get<CustomFieldDef[]>('/organization/custom-fields/Employee').catch(() => []) })
+const dimDefs = ref<FieldDef[]>([])
+onMounted(async () => {
+  load()
+  ;[cfDefs.value, dimDefs.value] = await Promise.all([http.get<CustomFieldDef[]>('/organization/custom-fields/Employee').catch(() => []), dimensionFieldDefs()])
+})
 watch(id, load)
 const cfFields = computed(() => customFieldDefs(cfDefs.value, e.value?.countryCode))
 const cfValues = computed(() => customFieldValues(e.value?.customFieldsJson))
@@ -71,14 +75,15 @@ function editPersonal() {
     save: async m => applied(await notify.attempt(() => http.put<{ applied: boolean; changeRequestId: string | null }>(`/employees/${id.value}/personal`, personalBody(id.value, m, cfFields.value.length ? customFieldJson(m) : e.value!.customFieldsJson))))
   }
 }
-function changeJob() {
+async function changeJob() {
   const x = e.value!
   salaryLines.value = []
+  const dimFields = await dimensionFieldDefs()
   editor.value = {
-    title: t('employees.changeJob'), width: '48rem', fields: jobFields, extra: 'salary',
-    model: { kind: 'Transfer', effectiveFrom: isoDate(new Date()), legalEntityId: x.legalEntityId, branchId: x.branchId, departmentId: x.departmentId, teamId: x.teamId, positionId: x.positionId, gradeId: x.gradeId, managerId: x.managerId, costCenterId: x.costCenterId, jobTitle: x.jobTitle, requireApproval: false, currency: x.salaryHistory?.[0]?.currency ?? 'AED' },
+    title: t('employees.changeJob'), width: '48rem', fields: [...jobFields, ...dimFields], extra: 'salary',
+    model: { kind: 'Transfer', effectiveFrom: isoDate(new Date()), legalEntityId: x.legalEntityId, branchId: x.branchId, departmentId: x.departmentId, teamId: x.teamId, positionId: x.positionId, gradeId: x.gradeId, managerId: x.managerId, functionalManagerId: x.functionalManagerId, costCenterId: x.costCenterId, jobTitle: x.jobTitle, requireApproval: false, currency: x.salaryHistory?.[0]?.currency ?? 'AED', ...dimensionModel(x.dimensions) },
     save: async m => applied(await notify.attempt(() => http.post<{ applied: boolean; changeRequestId: string | null }>(`/employees/${id.value}/job`, {
-      ...m, employeeId: id.value, newSalary: salaryLines.value.some(l => l.componentCode && l.amount) ? salaryLines.value.filter(l => l.componentCode && l.amount) : null
+      ...withDimensions(m), employeeId: id.value, newSalary: salaryLines.value.some(l => l.componentCode && l.amount) ? salaryLines.value.filter(l => l.componentCode && l.amount) : null
     })))
   }
 }
@@ -177,8 +182,10 @@ const kv = computed(() => {
   return [
     ['fields.employeeNumber', x.employeeNumber], ['fields.workEmail', x.workEmail], ['fields.mobilePhone', x.mobilePhone], ['fields.legalEntityId', x.legalEntityName],
     ['fields.departmentId', x.departmentName], ['fields.branchId', x.branchName], ['fields.gradeId', x.gradeName], ['fields.managerId', x.managerName],
+    ['fields.functionalManagerId', x.functionalManagerName],
     ['fields.hireDate', fmtDate(x.hireDate)], ['fields.yearsOfService', fmtNumber(x.yearsOfService, 1)], ['fields.employmentType', t(`enums.EmploymentType.${x.employmentType}`)],
-    ['fields.probationEndDate', fmtDate(x.probationEndDate)], ['fields.lastWorkingDate', fmtDate(x.lastWorkingDate)]
+    ['fields.probationEndDate', fmtDate(x.probationEndDate)], ['fields.lastWorkingDate', fmtDate(x.lastWorkingDate)],
+    ...dimDefs.value.map(f => [f.label!, (f.options as { value: unknown; label: string }[]).find(o => o.value === x.dimensions?.[f.key.slice(4)])?.label])
   ].filter(([, v]) => v) as [string, string][]
 })
 const personalKv = computed(() => {
@@ -231,7 +238,7 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
           <TabPanel value="personal">
             <div class="grid gap-4 lg:grid-cols-2">
               <div class="hcm-card"><h3 class="mb-3 font-semibold">{{ $t('employees.employment') }}</h3>
-                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><template v-for="[k, v] in kv" :key="k"><dt class="text-surface-500">{{ $t(k) }}</dt><dd class="font-medium">{{ v }}</dd></template></dl>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><template v-for="[k, v] in kv" :key="k"><dt class="text-surface-500">{{ k.startsWith('fields.') ? $t(k) : k }}</dt><dd class="font-medium">{{ v }}</dd></template></dl>
               </div>
               <div class="hcm-card"><h3 class="mb-3 font-semibold">{{ $t('employees.personal') }}</h3>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><template v-for="[f, v] in personalKv" :key="f.key"><dt class="text-surface-500">{{ fieldLabel(f) }}</dt><dd class="font-medium break-words">{{ display(f, v) }}</dd></template></dl>

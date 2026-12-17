@@ -21,7 +21,7 @@ internal sealed class EmployeeWithDetailsSpec : Specification<Employee>
     public EmployeeWithDetailsSpec(Guid id) : base(e => e.Id == id)
     {
         Include(nameof(Employee.Dependents)); Include(nameof(Employee.Documents)); Include(nameof(Employee.BankAccounts)); Include(nameof(Employee.Contracts));
-        Include(nameof(Employee.JobHistory)); Include($"{nameof(Employee.SalaryHistory)}.{nameof(SalaryRecord.Components)}"); Include(nameof(Employee.Checklist));
+        Include(nameof(Employee.JobHistory)); Include(nameof(Employee.Dimensions)); Include($"{nameof(Employee.SalaryHistory)}.{nameof(SalaryRecord.Components)}"); Include(nameof(Employee.Checklist));
         SplitQuery();
     }
 }
@@ -35,7 +35,7 @@ public sealed record HireEmployeeCommand(
     DateOnly? DateOfBirth, Gender Gender, string? Nationality, DateOnly HireDate, EmploymentType EmploymentType, Guid LegalEntityId, Guid? BranchId,
     Guid DepartmentId, Guid? TeamId, Guid? PositionId, Guid? GradeId, Guid? ManagerId, Guid? CostCenterId, string JobTitle, int ProbationMonths,
     ContractType ContractType, DateOnly? ContractEndDate, int NoticePeriodDays, decimal WeeklyHours, string Currency, IReadOnlyList<SalaryLineInput> Salary,
-    string? CustomFieldsJson, bool CreateUserAccount = true) : ICommand<HireEmployeeResult>;
+    string? CustomFieldsJson, bool CreateUserAccount = true, Guid? FunctionalManagerId = null, Dictionary<Guid, Guid>? Dimensions = null) : ICommand<HireEmployeeResult>;
 
 public sealed record HireEmployeeResult(Guid EmployeeId, string EmployeeNumber, Guid? UserId, string? TemporaryPassword);
 
@@ -82,7 +82,11 @@ internal sealed class HireEmployeeHandler(
         var number = string.IsNullOrWhiteSpace(c.EmployeeNumber) ? await sequences.NextAsync("EMPLOYEE", ct, le.Code) : c.EmployeeNumber.Trim();
         if (await employees.AnyAsync(e => e.EmployeeNumber == number, ct)) throw new ConflictException($"Employee number {number} already exists.");
 
-        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle);
+        if (c.FunctionalManagerId is not null && !await db.Query<Employee>().AnyAsync(e => e.Id == c.FunctionalManagerId && e.Status != EmploymentStatus.Terminated, ct))
+            throw new DomainException("Functional manager not found or inactive.", "invalid_manager");
+        var dimensions = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct);
+        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle,
+            c.FunctionalManagerId, dimensions);
         var employee = Employee.Hire(tenantId, number, new PersonName(c.FirstName, c.MiddleName, c.LastName, c.NativeFullName), c.WorkEmail, c.HireDate,
             c.EmploymentType, job, le.CountryCode, c.ProbationMonths, c.Gender, c.DateOfBirth, c.Nationality, c.MobilePhone);
         employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", le.CountryCode, c.CustomFieldsJson, ct));
@@ -297,7 +301,7 @@ public enum JobChangeKind { Transfer, Promotion }
 [RequirePermission(Permissions.Employees.Transfer, Permissions.Employees.Promote)]
 public sealed record ChangeJobCommand(Guid EmployeeId, JobChangeKind Kind, DateOnly EffectiveFrom, Guid LegalEntityId, Guid? BranchId, Guid DepartmentId, Guid? TeamId,
     Guid? PositionId, Guid? GradeId, Guid? ManagerId, Guid? CostCenterId, string JobTitle, string? Notes, IReadOnlyList<SalaryLineInput>? NewSalary, string? Currency,
-    bool RequireApproval = false) : ICommand<UpdateResult>;
+    bool RequireApproval = false, Guid? FunctionalManagerId = null, Dictionary<Guid, Guid>? Dimensions = null) : ICommand<UpdateResult>;
 
 internal sealed class ChangeJobHandler(IRepository<Employee> repo, IRepository<EmployeeChangeRequest> changes, IAccessService access, IReadStore db, ITenantContext tenant, IWorkflowEngine workflow) : IRequestHandler<ChangeJobCommand, UpdateResult>
 {
@@ -325,7 +329,11 @@ internal static class JobChangeApplier
     public static async Task ApplyAsync(Employee e, ChangeJobCommand c, IReadStore db, CancellationToken ct)
     {
         var le = await db.Query<LegalEntity>().FirstOrDefaultAsync(x => x.Id == c.LegalEntityId, ct) ?? throw new NotFoundException("LegalEntity", c.LegalEntityId);
-        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle);
+        if (c.FunctionalManagerId == e.Id) throw new DomainException("An employee cannot be their own functional manager.", "self_manager");
+        // Dimensions left out keep their current values.
+        var dimensions = c.Dimensions is null ? null : await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct);
+        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle,
+            c.FunctionalManagerId, dimensions);
         if (c.Kind == JobChangeKind.Transfer) e.Transfer(job, c.EffectiveFrom, c.Notes, le.CountryCode);
         else e.Promote(job, c.EffectiveFrom, c.Notes);
         if (c.NewSalary is { Count: > 0 })

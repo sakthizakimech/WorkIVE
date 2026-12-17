@@ -108,7 +108,7 @@ internal sealed class GetEmployeeHandler(IReadStore db, IAccessService access, I
         await access.EnsureCanAccessEmployeeAsync(q.Id, Permissions.Employees.View, ct);
         var e = await db.Query<Employee>()
             .Include(x => x.Dependents).Include(x => x.Documents).Include(x => x.BankAccounts).Include(x => x.Contracts)
-            .Include(x => x.JobHistory).Include(x => x.SalaryHistory).ThenInclude(s => s.Components).Include(x => x.Checklist)
+            .Include(x => x.JobHistory).Include(x => x.SalaryHistory).ThenInclude(s => s.Components).Include(x => x.Checklist).Include(x => x.Dimensions)
             .FirstOrDefaultAsync(x => x.Id == q.Id, ct) ?? throw new NotFoundException("Employee", q.Id);
 
         var canSalary = await access.CanViewFieldAsync(MaskedFields.Salary, e.Id, ct);
@@ -119,7 +119,8 @@ internal sealed class GetEmployeeHandler(IReadStore db, IAccessService access, I
         var leIds = e.JobHistory.Select(j => j.LegalEntityId).Append(e.LegalEntityId).Distinct().ToList();
         var deptIds = e.JobHistory.Select(j => j.DepartmentId).Append(e.DepartmentId).Distinct().ToList();
         var gradeIds = e.JobHistory.Where(j => j.GradeId != null).Select(j => j.GradeId!.Value).Distinct().ToList();
-        var mgrIds = e.JobHistory.Where(j => j.ManagerId != null).Select(j => j.ManagerId!.Value).Distinct().ToList();
+        var mgrIds = e.JobHistory.Where(j => j.ManagerId != null).Select(j => j.ManagerId!.Value)
+            .Concat(e.FunctionalManagerId is { } fm ? [fm] : []).Distinct().ToList();
         var les = await db.Query<LegalEntity>().Where(x => leIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var depts = await db.Query<Department>().Where(x => deptIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var grades = await db.Query<Grade>().Where(x => gradeIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
@@ -153,7 +154,9 @@ internal sealed class GetEmployeeHandler(IReadStore db, IAccessService access, I
                 ? e.SalaryHistory.OrderByDescending(s => s.EffectiveFrom).Select(s => new SalaryHistoryDto(s.Id, s.EffectiveFrom, s.EffectiveTo, s.Reason, s.Currency, s.MonthlyGross,
                     s.Components.Select(c => new SalaryComponentDto(c.ComponentCode, componentNames.GetValueOrDefault(c.ComponentCode), c.Amount)).ToList(), s.Notes)).ToList()
                 : [],
-            e.Checklist.OrderBy(c => c.Kind).ThenBy(c => c.Order).Select(c => new ChecklistItemDto(c.Id, c.Kind, c.Title, c.OwnerRole, c.DueDate, c.IsBlocking, c.IsCompleted, c.CompletedAt, c.CompletedBy)).ToList());
+            e.Checklist.OrderBy(c => c.Kind).ThenBy(c => c.Order).Select(c => new ChecklistItemDto(c.Id, c.Kind, c.Title, c.OwnerRole, c.DueDate, c.IsBlocking, c.IsCompleted, c.CompletedAt, c.CompletedBy)).ToList(),
+            e.FunctionalManagerId, e.FunctionalManagerId is null ? null : mgrs.GetValueOrDefault(e.FunctionalManagerId.Value),
+            e.Dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId));
     }
 
     private string SafeDecrypt(string value)

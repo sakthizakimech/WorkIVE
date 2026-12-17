@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Stepper from 'primevue/stepper'
@@ -13,6 +13,7 @@ import SalaryLines, { type SalaryLine } from '@/components/SalaryLines.vue'
 import { http, ApiError } from '@/api/http'
 import type { FieldDef, Model } from '@/resources/types'
 import { isoDate } from '@/utils/format'
+import { dimensionFieldDefs, withDimensions } from '@/resources/employeeForms'
 import { useNotify } from '@/composables/useNotify'
 
 const router = useRouter()
@@ -21,7 +22,7 @@ const step = ref('1')
 const errors = ref<Record<string, string>>({})
 const m = ref<Model>({ hireDate: isoDate(new Date()), gender: 'Unspecified', employmentType: 'FullTime', contractType: 'Unlimited', probationMonths: 6, noticePeriodDays: 30, weeklyHours: 40, currency: 'AED', createUserAccount: true })
 const salary = ref<SalaryLine[]>([{ componentCode: 'BASIC', amount: null }, { componentCode: 'HRA', amount: null }])
-const steps: { value: string; label: string; fields: FieldDef[] }[] = [
+const steps = ref<{ value: string; label: string; fields: FieldDef[] }[]>([
   { value: '1', label: 'employees.stepPerson', fields: [
     { key: 'firstName', required: true }, { key: 'middleName' }, { key: 'lastName', required: true }, { key: 'nativeFullName', hint: 'hints.nativeName' },
     { key: 'workEmail', type: 'email', required: true }, { key: 'mobilePhone' }, { key: 'dateOfBirth', type: 'date' }, { key: 'gender', type: 'select', options: 'enum:Gender' },
@@ -32,7 +33,8 @@ const steps: { value: string; label: string; fields: FieldDef[] }[] = [
     { key: 'legalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'branchId', type: 'select', options: 'branches' },
     { key: 'departmentId', type: 'select', options: 'departments', required: true }, { key: 'teamId', type: 'select', options: 'teams' },
     { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
-    { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' }, { key: 'jobTitle', required: true, span: 2 }
+    { key: 'managerId', type: 'employee' }, { key: 'functionalManagerId', type: 'employee', hint: 'hints.functionalManager' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
+    { key: 'jobTitle', required: true, span: 2 }
   ] },
   { value: '3', label: 'employees.stepContract', fields: [
     { key: 'contractType', type: 'select', options: 'enum:ContractType', required: true }, { key: 'contractEndDate', type: 'date', showWhen: x => x.contractType !== 'Unlimited' },
@@ -40,9 +42,10 @@ const steps: { value: string; label: string; fields: FieldDef[] }[] = [
     { key: 'createUserAccount', type: 'bool', hint: 'hints.createUserAccount' }
   ] },
   { value: '4', label: 'employees.stepSalary', fields: [{ key: 'currency', type: 'select', options: 'currencies', required: true }] }
-]
-const current = computed(() => steps.find(s => s.value === step.value)!)
-function valid(s: (typeof steps)[number]) {
+])
+onMounted(async () => { steps.value[1].fields.splice(steps.value[1].fields.length - 1, 0, ...(await dimensionFieldDefs())) })
+const current = computed(() => steps.value.find(s => s.value === step.value)!)
+function valid(s: (typeof steps.value)[number]) {
   return s.fields.every(f => !f.required || (f.showWhen && !f.showWhen(m.value)) || (m.value[f.key] !== null && m.value[f.key] !== undefined && m.value[f.key] !== ''))
 }
 const result = ref<{ employeeId: string; employeeNumber: string; temporaryPassword: string | null } | null>(null)
@@ -51,13 +54,13 @@ async function submit() {
   saving.value = true; errors.value = {}
   try {
     result.value = await http.post('/employees', {
-      ...m.value, employeeNumber: m.value.employeeNumber || null, customFieldsJson: null,
+      ...withDimensions(m.value), employeeNumber: m.value.employeeNumber || null, customFieldsJson: null,
       salary: salary.value.filter(l => l.componentCode && l.amount).map(l => ({ componentCode: l.componentCode, amount: l.amount }))
     })
   } catch (e) {
     if (e instanceof ApiError && e.fieldErrors) {
       errors.value = e.fieldErrors
-      const first = steps.find(s => s.fields.some(f => errors.value[f.key]))
+      const first = steps.value.find(s => s.fields.some(f => errors.value[f.key]))
       if (first) step.value = first.value
     }
     notify.error(e)
