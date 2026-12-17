@@ -3116,6 +3116,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("date")
                         .HasColumnName("noticedate");
 
+                    b.Property<DateOnly?>("PendingJobFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("pendingjobfrom");
+
                     b.Property<string>("PersonalEmail")
                         .HasColumnType("citext")
                         .HasColumnName("personalemail");

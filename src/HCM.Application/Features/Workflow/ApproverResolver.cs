@@ -22,7 +22,7 @@ public sealed class ApproverResolver(IReadStore db, IUserDirectory users, IScope
     {
         var employee = subjectEmployeeId is null ? null : await db.Query<Employee>()
             .Where(e => e.Id == subjectEmployeeId)
-            .Select(e => new EmployeeRef(e.Id, e.ManagerId, e.DepartmentId, e.LegalEntityId, e.CountryCode, e.FunctionalManagerId))
+            .Select(e => new EmployeeRef(e.Id, e.ManagerId, e.DepartmentId, e.LegalEntityId, e.CountryCode, e.FunctionalManagerId, e.PositionId))
             .FirstOrDefaultAsync(ct);
 
         IReadOnlyList<Guid> userIds = type switch
@@ -31,6 +31,7 @@ public sealed class ApproverResolver(IReadStore db, IUserDirectory users, IScope
             ApproverType.NthLevelManager => await ManagerChainAsync(employee, int.TryParse(value, out var n) ? Math.Clamp(n, 1, 10) : 2, ct),
             ApproverType.DepartmentHead => await DepartmentHeadAsync(employee, ct),
             ApproverType.FunctionalManager => await UserOfAsync(employee?.FunctionalManagerId, ct),
+            ApproverType.PositionManager => await PositionManagerAsync(employee, ct),
             ApproverType.Role => await GroupMembersAsync(g => g.Code == (value ?? string.Empty).ToUpper(), employee, subjectLegalEntityId, ct),
             ApproverType.UserGroup => Guid.TryParse(value, out var gid) ? await GroupMembersAsync(g => g.Id == gid, employee, subjectLegalEntityId, ct) : [],
             ApproverType.SpecificUser => Guid.TryParse(value, out var uid) ? [uid] : [],
@@ -43,7 +44,7 @@ public sealed class ApproverResolver(IReadStore db, IUserDirectory users, IScope
         return entries.Where(e => e.IsActive).Select(e => new ResolvedApprover(e.UserId, e.DisplayName)).ToList();
     }
 
-    private sealed record EmployeeRef(Guid Id, Guid? ManagerId, Guid DepartmentId, Guid LegalEntityId, string CountryCode, Guid? FunctionalManagerId);
+    private sealed record EmployeeRef(Guid Id, Guid? ManagerId, Guid DepartmentId, Guid LegalEntityId, string CountryCode, Guid? FunctionalManagerId, Guid? PositionId);
 
     private async Task<IReadOnlyList<Guid>> UserOfAsync(Guid? employeeId, CancellationToken ct)
     {
@@ -78,6 +79,26 @@ public sealed class ApproverResolver(IReadStore db, IUserDirectory users, IScope
             if (head is null || head == employee.Id) continue;
             var found = await UserOfAsync(head, ct);
             if (found.Count > 0) return found;
+        }
+        return [];
+    }
+
+    /// <summary>
+    /// Holders of the position the employee's position reports to; when that position is vacant, the holders of the next one up.
+    /// Works through vacancies and acting managers without anyone keeping the line-manager field in step.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> PositionManagerAsync(EmployeeRef? employee, CancellationToken ct)
+    {
+        if (employee?.PositionId is null) return [];
+        var reportsTo = await db.Query<Position>().Select(p => new { p.Id, p.ReportsToPositionId }).ToDictionaryAsync(p => p.Id, p => p.ReportsToPositionId, ct);
+        foreach (var positionId in Hierarchy.Ancestry(employee.PositionId.Value, reportsTo).Skip(1))
+        {
+            var holders = await db.Query<Employee>()
+                .Where(e => e.PositionId == positionId && e.Id != employee.Id && e.Status != EmploymentStatus.Terminated)
+                .Select(e => e.Id).ToListAsync(ct);
+            if (holders.Count == 0) continue;
+            var map = await users.UserIdsByEmployeeAsync(holders, ct);
+            if (map.Count > 0) return map.Values.Distinct().ToList();
         }
         return [];
     }

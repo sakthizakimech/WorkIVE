@@ -87,7 +87,8 @@ export const resources: Record<string, ResourceConfig> = {
   positions: {
     title: 'org.positions', icon: 'pi pi-id-card', manage: [P.Organization.Manage], invalidates: ['positions'],
     list: { path: '/organization/positions' },
-    columns: [{ key: 'code' }, { key: 'title', type: 'localized' }, { key: 'headcount', type: 'number' }, { key: 'filled', type: 'number' }, { key: 'isActive', type: 'bool' }],
+    filters: [{ key: 'departmentId', type: 'select', options: 'departments' }, { key: 'vacantOnly', type: 'bool' }],
+    columns: [{ key: 'code' }, { key: 'title', type: 'localized' }, { key: 'headcount', type: 'number' }, { key: 'filled', type: 'number' }, { key: 'vacant', type: 'number' }, { key: 'isActive', type: 'bool' }],
     form: [
       { key: 'code', required: true }, { key: 'title', type: 'localized', required: true }, { key: 'departmentId', type: 'select', options: 'departments', required: true },
       { key: 'gradeId', type: 'select', options: 'grades' }, { key: 'reportsToPositionId', type: 'select', options: 'positions' }, { key: 'headcount', type: 'number', min: 0, default: 1 }, active

@@ -20,7 +20,11 @@ public sealed record DepartmentDto(Guid Id, Guid LegalEntityId, Guid? BranchId, 
 public sealed record TeamDto(Guid Id, Guid DepartmentId, string Name, Guid? LeadEmployeeId, bool IsActive);
 public sealed record CostCenterDto(Guid Id, string Code, string Name, Guid? LegalEntityId, string? GlAccount, bool IsActive);
 public sealed record GradeDto(Guid Id, string Code, string Name, int Level, decimal? MinSalary, decimal? MaxSalary, string? Currency, bool IsActive);
-public sealed record PositionDto(Guid Id, string Code, LocalizedText Title, Guid DepartmentId, Guid? GradeId, Guid? ReportsToPositionId, int Headcount, int Filled, bool IsActive);
+public sealed record PositionDto(Guid Id, string Code, LocalizedText Title, Guid DepartmentId, Guid? GradeId, Guid? ReportsToPositionId, int Headcount, int Filled, bool IsActive)
+{
+    /// <summary>Budgeted seats not yet filled.</summary>
+    public int Vacant => Math.Max(0, Headcount - Filled);
+}
 public sealed record CountryDto(Guid Id, string Code, LocalizedText Name, string CurrencyCode, string DefaultCulture, string DefaultTimeZone, string DateFormat, string PhoneCode,
     List<DayOfWeek> WeekendDays, List<string> IdDocumentTypes, List<string> AddressFormat, string? PayrollRuleCode, string StatutoryRulesJson, bool IsActive);
 public sealed record CustomFieldDto(Guid Id, string EntityType, string Key, LocalizedText Label, CustomFieldType FieldType, string? Section, bool IsRequired, bool IsSensitive,
@@ -265,13 +269,17 @@ internal sealed class SaveGradeHandler(IRepository<Grade> repo, ITenantContext t
 }
 
 [RequirePermission(Permissions.Organization.View)]
-public sealed record ListPositionsQuery(Guid? DepartmentId) : IQuery<IReadOnlyList<PositionDto>>;
+/// <param name="VacantOnly">Only active positions with budgeted headcount left (the vacancy list).</param>
+public sealed record ListPositionsQuery(Guid? DepartmentId, bool VacantOnly = false) : IQuery<IReadOnlyList<PositionDto>>;
 internal sealed class ListPositionsHandler(IReadStore db) : IRequestHandler<ListPositionsQuery, IReadOnlyList<PositionDto>>
 {
-    public async Task<IReadOnlyList<PositionDto>> Handle(ListPositionsQuery q, CancellationToken ct) =>
-        await db.Query<Position>().Where(x => q.DepartmentId == null || x.DepartmentId == q.DepartmentId).OrderBy(x => x.Code)
+    public async Task<IReadOnlyList<PositionDto>> Handle(ListPositionsQuery q, CancellationToken ct)
+    {
+        var list = await db.Query<Position>().Where(x => q.DepartmentId == null || x.DepartmentId == q.DepartmentId).OrderBy(x => x.Code)
             .Select(x => new PositionDto(x.Id, x.Code, x.Title, x.DepartmentId, x.GradeId, x.ReportsToPositionId, x.Headcount,
                 db.Query<Employee>().Count(e => e.PositionId == x.Id && e.Status != EmploymentStatus.Terminated), x.IsActive)).ToListAsync(ct);
+        return q.VacantOnly ? list.Where(p => p.IsActive && p.Vacant > 0).ToList() : list;
+    }
 }
 
 [RequirePermission(Permissions.Organization.Manage)]

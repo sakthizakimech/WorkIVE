@@ -43,7 +43,7 @@ public static class WorkflowSubjectTypes
     ];
 }
 
-public enum ApproverType { LineManager = 0, NthLevelManager = 1, Role = 2, UserGroup = 3, SpecificUser = 4, DepartmentHead = 5, Initiator = 6, FunctionalManager = 7 }
+public enum ApproverType { LineManager = 0, NthLevelManager = 1, Role = 2, UserGroup = 3, SpecificUser = 4, DepartmentHead = 5, Initiator = 6, FunctionalManager = 7, PositionManager = 8 }
 public enum ApprovalMode { AnyOne = 0, All = 1 }
 public enum SlaBreachAction { Notify = 0, Escalate = 1, AutoApprove = 2, AutoReject = 3 }
 public enum WorkflowTaskStatus { Pending = 0, Approved = 1, Rejected = 2, Returned = 3, Skipped = 4, Delegated = 5, Escalated = 6, Cancelled = 7 }

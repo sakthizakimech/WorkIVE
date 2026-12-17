@@ -562,6 +562,7 @@ export default {
       AnyOne: 'Any one'
     },
     ApproverType: {
+      PositionManager: 'Holder of the position above',
       DepartmentHead: 'Department head',
       FunctionalManager: 'Functional (dotted-line) manager',
       Initiator: 'Requester',
@@ -1366,6 +1367,8 @@ export default {
     fieldType: 'Field type',
     fileId: 'File',
     filled: 'Filled',
+    vacant: 'Vacant',
+    vacantOnly: 'Vacancies only',
     firstName: 'First name',
     formSchemaJson: 'Form fields',
     format: 'Format',
@@ -2201,6 +2204,7 @@ export default {
     employees: {
       general: {
         autoCreateUserOnHire: 'Create a user account on hire',
+        enforcePositionHeadcount: 'Enforce position headcount',
         defaultOffboardingTasks: 'Default offboarding tasks',
         defaultOnboardingTasks: 'Default onboarding tasks',
         documentExpiryAlertDays: 'Document expiry alert (days before)',

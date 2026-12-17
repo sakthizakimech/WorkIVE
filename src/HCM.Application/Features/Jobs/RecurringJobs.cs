@@ -30,6 +30,7 @@ public sealed class RecurringJobs(IServiceScopeFactory scopes, IReadStore db, IL
     {
         jobs.Recurring<RecurringJobs>("workflow-sla", j => j.WorkflowSlaAsync(CancellationToken.None), "*/15 * * * *");
         jobs.Recurring<RecurringJobs>("attendance-daily", j => j.DailyAttendanceAsync(CancellationToken.None), "15 * * * *");
+        jobs.Recurring<RecurringJobs>("job-changes", j => j.ScheduledJobChangesAsync(CancellationToken.None), "5 * * * *");
         jobs.Recurring<RecurringJobs>("document-expiry", j => j.DocumentExpiryAsync(CancellationToken.None), "0 5 * * *");
         jobs.Recurring<RecurringJobs>("leave-accrual", j => j.MonthlyLeaveAccrualAsync(CancellationToken.None), "30 0 1 * *");
         jobs.Recurring<RecurringJobs>("leave-carry-forward", j => j.YearEndCarryForwardAsync(CancellationToken.None), "0 1 1 1 *");
@@ -50,6 +51,14 @@ public sealed class RecurringJobs(IServiceScopeFactory scopes, IReadStore db, IL
             if (local.Hour != 1) return;
             await sp.GetRequiredService<ISender>().Send(new ProcessDailyAttendanceCommand(DateOnly.FromDateTime(local).AddDays(-1)), ct);
         }, ct, requireModule: Modules.Attendance);
+
+    /// <summary>Hourly: applies transfers, promotions and manager changes once their effective date arrives in the tenant's time zone.</summary>
+    public Task ScheduledJobChangesAsync(CancellationToken ct) =>
+        ForEachTenantAsync("job-changes", async (sp, t) =>
+        {
+            var today = sp.GetRequiredService<IClock>().TodayIn(t.TimeZone);
+            await sp.GetRequiredService<ISender>().Send(new Employees.ApplyScheduledJobChangesCommand(today), ct);
+        }, ct, requireModule: Modules.Employees);
 
     public Task MonthlyLeaveAccrualAsync(CancellationToken ct) =>
         ForEachTenantAsync("leave-accrual", async (sp, t) =>

@@ -230,7 +230,14 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     // ---------- Job ----------
     public JobAssignment? CurrentJob(DateOnly asOf) => _jobHistory.EffectiveOn(asOf);
 
-    private void ApplyJob(JobDetails job, DateOnly effectiveFrom, JobChangeReason reason, string? notes)
+    /// <summary>Earliest future job record not yet reflected on the employee (scheduled transfer, promotion or manager change).</summary>
+    public DateOnly? PendingJobFrom { get; private set; }
+
+    /// <summary>
+    /// Records a job change. With <paramref name="today"/> given and a later effective date, the change is only scheduled: the employee keeps
+    /// their current unit, manager and dimensions until <see cref="ApplyScheduledJob"/> runs on that date.
+    /// </summary>
+    private bool ApplyJob(JobDetails job, DateOnly effectiveFrom, JobChangeReason reason, string? notes, DateOnly? today = null)
     {
         Rule.Ensure(job.ManagerId != Id, "self_manager", "An employee cannot be their own manager.");
         Rule.Ensure(job.FunctionalManagerId != Id, "self_manager", "An employee cannot be their own functional manager.");
@@ -244,6 +251,18 @@ public sealed class Employee : TenantEntity, IAggregateRoot
             current.Close(effectiveFrom.AddDays(-1));
         }
         _jobHistory.Add(new JobAssignment(TenantId, job, effectiveFrom, reason, notes));
+        if (today is { } t && effectiveFrom > t)
+        {
+            PendingJobFrom = PendingJobFrom is { } p && p < effectiveFrom ? p : effectiveFrom;
+            return false;
+        }
+        Snapshot(job);
+        SetDimensions(job.Dimensions!);
+        return true;
+    }
+
+    private void Snapshot(JobDetails job)
+    {
         LegalEntityId = job.LegalEntityId;
         BranchId = job.BranchId;
         DepartmentId = job.DepartmentId;
@@ -254,7 +273,25 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         FunctionalManagerId = job.FunctionalManagerId;
         CostCenterId = job.CostCenterId;
         JobTitle = job.JobTitle;
-        SetDimensions(job.Dimensions!);
+    }
+
+    /// <summary>
+    /// Brings the employee in line with the job record effective <paramref name="today"/> once a scheduled change is due.
+    /// <paramref name="dimensionOfValue"/> maps dimension values to their dimension; <paramref name="countryCode"/> is the new entity's country.
+    /// </summary>
+    public bool ApplyScheduledJob(DateOnly today, IReadOnlyDictionary<Guid, Guid> dimensionOfValue, string? countryCode)
+    {
+        if (PendingJobFrom is null || PendingJobFrom > today) return false;
+        var job = CurrentJob(today);
+        if (job is not null)
+        {
+            Snapshot(new JobDetails(job.LegalEntityId, job.BranchId, job.DepartmentId, job.TeamId, job.PositionId, job.GradeId, job.ManagerId, job.CostCenterId,
+                job.JobTitle, job.FunctionalManagerId));
+            SetDimensions(job.DimensionValues.Where(dimensionOfValue.ContainsKey).ToDictionary(v => dimensionOfValue[v], v => v));
+            if (!string.IsNullOrWhiteSpace(countryCode)) CountryCode = countryCode.ToUpperInvariant();
+        }
+        PendingJobFrom = _jobHistory.Where(j => j.EffectiveFrom > today).Select(j => (DateOnly?)j.EffectiveFrom).Min();
+        return job is not null;
     }
 
     /// <summary>Sets one dimension on the current job record without a job change (data correction, initial classification).</summary>
@@ -263,7 +300,8 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         var values = _dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId);
         values[dimensionId] = valueId;
         SetDimensions(values);
-        _jobHistory.FirstOrDefault(j => j.EffectiveTo is null)?.SetDimensionValues(values.Values);
+        // The record in force now: before any scheduled change, else the open one.
+        _jobHistory.Where(j => PendingJobFrom is not { } p || j.EffectiveFrom < p).MaxBy(j => j.EffectiveFrom)?.SetDimensionValues(values.Values);
     }
 
     private void SetDimensions(IReadOnlyDictionary<Guid, Guid> values)
@@ -277,20 +315,21 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         }
     }
 
-    public void Transfer(JobDetails newJob, DateOnly effectiveFrom, string? notes, string? newCountryCode = null)
+    /// <param name="today">When given and earlier than <paramref name="effectiveFrom"/>, the transfer is scheduled rather than applied now.</param>
+    public void Transfer(JobDetails newJob, DateOnly effectiveFrom, string? notes, string? newCountryCode = null, DateOnly? today = null)
     {
         EnsureActive();
         var old = (LegalEntityId, DepartmentId, BranchId);
-        ApplyJob(newJob, effectiveFrom, JobChangeReason.Transfer, notes);
-        if (newCountryCode is not null) CountryCode = newCountryCode.ToUpperInvariant();
+        var applied = ApplyJob(newJob, effectiveFrom, JobChangeReason.Transfer, notes, today);
+        if (applied && newCountryCode is not null) CountryCode = newCountryCode.ToUpperInvariant();
         Raise(new EmployeeTransferred(TenantId, Id, old.LegalEntityId, newJob.LegalEntityId, old.DepartmentId, newJob.DepartmentId, effectiveFrom));
     }
 
-    public void Promote(JobDetails newJob, DateOnly effectiveFrom, string? notes)
+    public void Promote(JobDetails newJob, DateOnly effectiveFrom, string? notes, DateOnly? today = null)
     {
         EnsureActive();
         var oldGrade = GradeId;
-        ApplyJob(newJob, effectiveFrom, JobChangeReason.Promotion, notes);
+        ApplyJob(newJob, effectiveFrom, JobChangeReason.Promotion, notes, today);
         Raise(new EmployeePromoted(TenantId, Id, oldGrade, newJob.GradeId, newJob.JobTitle, effectiveFrom));
     }
 

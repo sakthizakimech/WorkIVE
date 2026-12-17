@@ -562,6 +562,7 @@ export default {
       AnyOne: 'أي موافق'
     },
     ApproverType: {
+      PositionManager: 'شاغل الوظيفة الأعلى',
       DepartmentHead: 'رئيس القسم',
       FunctionalManager: 'المدير الوظيفي (غير المباشر)',
       Initiator: 'مقدم الطلب',
@@ -1366,6 +1367,8 @@ export default {
     fieldType: 'نوع الحقل',
     fileId: 'الملف',
     filled: 'المشغول',
+    vacant: 'شاغر',
+    vacantOnly: 'الشواغر فقط',
     firstName: 'الاسم الأول',
     formSchemaJson: 'حقول النموذج',
     format: 'الصيغة',
@@ -2201,6 +2204,7 @@ export default {
     employees: {
       general: {
         autoCreateUserOnHire: 'إنشاء حساب مستخدم عند التعيين',
+        enforcePositionHeadcount: 'فرض عدد الوظائف المعتمد',
         defaultOffboardingTasks: 'مهام المغادرة الافتراضية',
         defaultOnboardingTasks: 'مهام الانضمام الافتراضية',
         documentExpiryAlertDays: 'تنبيه انتهاء المستندات (قبل أيام)',

@@ -1,6 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using HCM.Application.Common.Abstractions;
+using HCM.Application.Features.Workflow;
+using HCM.Domain.Tenancy;
+using HCM.Domain.Workflow;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HCM.Integration.Tests;
 
@@ -97,6 +103,11 @@ public class OrgModelTests(ApiFactory factory)
 
         await Json(await admin.PostAsJsonAsync($"/api/v1/employees/{id}/job",
             Job(buBefore.ToDictionary(p => Guid.Parse(p.Key), p => Guid.Parse(p.Value!)).Append(new(dimension, alphaOne)).ToDictionary())));
+        // Dated tomorrow, the change is only scheduled: the employee keeps today's set-up until it is due.
+        var scheduled = await Json(await admin.GetAsync($"/api/v1/employees/{id}"));
+        Assert.False(scheduled.GetProperty("dimensions").TryGetProperty(dimension.ToString(), out _));
+        Assert.NotEqual(functional.GetProperty("id").GetString(), scheduled.GetProperty("functionalManagerId").ToString());
+        await Json(await admin.PostAsJsonAsync("/api/v1/employees/scheduled-job-changes/apply", new { today = effective.ToString("yyyy-MM-dd") }));
         var after = await Json(await admin.GetAsync($"/api/v1/employees/{id}"));
         Assert.Equal(functional.GetProperty("id").GetGuid(), after.GetProperty("functionalManagerId").GetGuid());
         Assert.Equal(alphaOne, after.GetProperty("dimensions").GetProperty(dimension.ToString()).GetGuid());
@@ -116,5 +127,117 @@ public class OrgModelTests(ApiFactory factory)
         {
             id = dimension, code = "PROJ_T", name = new Dictionary<string, string> { ["en"] = "Project" }, isRequired = false, inJournal = true, order = 5, isActive = false
         }));
+    }
+
+    [Fact]
+    public async Task Reports_roll_up_by_region_group_company_and_dimension()
+    {
+        var admin = await factory.SignInAsync(Tenant, User("admin"));
+        var datasets = await Json(await admin.GetAsync("/api/v1/reports/datasets"));
+        var employees = datasets.EnumerateArray().Single(d => d.GetProperty("code").GetString() == "employees");
+        Assert.Contains(employees.GetProperty("fields").EnumerateArray(), f => f.GetProperty("name").GetString() == "dim_BU");
+
+        var spec = new
+        {
+            columns = new object[] { new { field = "regionGroup" }, new { field = "region" }, new { field = "groupCompany" }, new { field = "dim_BU" }, new { field = "headcount", aggregate = "Sum" } },
+            groupBy = new[] { "regionGroup", "region", "groupCompany", "dim_BU" }
+        };
+        var result = await Json(await admin.PostAsJsonAsync("/api/v1/reports/preview", new { datasetCode = "employees", spec, parameters = (object?)null, pageSize = 200 }));
+        var rows = result.GetProperty("rows").EnumerateArray().ToList();
+        string? Value(JsonElement row, string key) => row.EnumerateObject().First(p => p.Name.Equals(key, StringComparison.OrdinalIgnoreCase)).Value.ToString();
+        Assert.Contains(rows, r => Value(r, "region") == "Gulf (GCC)" && Value(r, "regionGroup") == "Europe, Middle East & Africa");
+        Assert.Contains(rows, r => Value(r, "region") == "Asia Pacific" && Value(r, "regionGroup") == "Asia Pacific");
+        Assert.Contains(rows, r => Value(r, "dim_BU") == "Technology");
+        Assert.Single(rows.Select(r => Value(r, "groupCompany")).Distinct());
+
+        var history = await admin.PostAsJsonAsync("/api/v1/reports/preview", new
+        {
+            datasetCode = "org_history",
+            spec = new
+            {
+                columns = new object[] { new { field = "legalEntity" }, new { field = "headcount", aggregate = "Sum" } },
+                filters = new object[] { new { field = "effectiveFrom", op = "Lte", value = "2025-01-01" }, new { field = "effectiveUntil", op = "Gte", value = "2025-01-01" } },
+                groupBy = new[] { "legalEntity" }
+            },
+            parameters = (object?)null, pageSize = 50
+        });
+        Assert.NotEmpty((await Json(history)).GetProperty("rows").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Position_headcount_is_enforced_vacancies_are_listed()
+    {
+        var admin = await factory.SignInAsync(Tenant, User("admin"));
+        var list = (await Json(await admin.GetAsync("/api/v1/employees?pageSize=30"))).GetProperty("items").EnumerateArray().ToList();
+        var first = await Json(await admin.GetAsync($"/api/v1/employees/{list[^3].GetProperty("id").GetGuid()}"));
+        var second = await Json(await admin.GetAsync($"/api/v1/employees/{list[^4].GetProperty("id").GetGuid()}"));
+        var department = first.GetProperty("departmentId").GetGuid();
+        var lead = (await Json(await admin.PostAsJsonAsync("/api/v1/organization/positions", new
+        {
+            code = "T_LEAD", title = new Dictionary<string, string> { ["en"] = "Test lead" }, departmentId = department, headcount = 1
+        }))).GetGuid();
+        var vacancies = await Json(await admin.GetAsync("/api/v1/organization/positions?vacantOnly=true"));
+        Assert.Contains(vacancies.EnumerateArray(), p => p.GetProperty("id").GetGuid() == lead && p.GetProperty("vacant").GetInt32() == 1);
+
+        var setting = (await Json(await admin.PostAsJsonAsync("/api/v1/config/settings", new
+        {
+            key = "employees.general", scope = "Tenant", valueJson = "{\"enforcePositionHeadcount\":true}",
+            effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1).ToString("yyyy-MM-dd")
+        }))).GetGuid();
+        try
+        {
+            object Move(JsonElement e, int days) => new
+            {
+                employeeId = e.GetProperty("id").GetGuid(), kind = "Promotion", effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(days).ToString("yyyy-MM-dd"),
+                legalEntityId = e.GetProperty("legalEntityId").GetGuid(), departmentId = e.GetProperty("departmentId").GetGuid(), positionId = lead,
+                managerId = e.GetProperty("managerId").ValueKind == JsonValueKind.Null ? (Guid?)null : e.GetProperty("managerId").GetGuid(), jobTitle = "Test lead"
+            };
+            await Json(await admin.PostAsJsonAsync($"/api/v1/employees/{first.GetProperty("id").GetGuid()}/job", Move(first, 1)));
+            await Json(await admin.PostAsJsonAsync("/api/v1/employees/scheduled-job-changes/apply",
+                new { today = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1).ToString("yyyy-MM-dd") }));
+            var full = await admin.PostAsJsonAsync($"/api/v1/employees/{second.GetProperty("id").GetGuid()}/job", Move(second, 1));
+            Assert.Equal("position_full", await ErrorCode(full));
+            vacancies = await Json(await admin.GetAsync("/api/v1/organization/positions?vacantOnly=true"));
+            Assert.DoesNotContain(vacancies.EnumerateArray(), p => p.GetProperty("id").GetGuid() == lead);
+        }
+        finally
+        {
+            await admin.DeleteAsync($"/api/v1/config/settings/values/{setting}");
+        }
+    }
+
+    [Fact]
+    public async Task Position_manager_approver_is_the_holder_of_the_position_above_skipping_vacancies()
+    {
+        var admin = await factory.SignInAsync(Tenant, User("admin"));
+        var me = await Json(await (await factory.SignInAsync(Tenant, User("sg.head"))).GetAsync("/api/v1/me"));
+        var head = await Json(await admin.GetAsync($"/api/v1/employees/{me.GetProperty("employeeId").GetGuid()}"));
+        var list = (await Json(await admin.GetAsync("/api/v1/employees?pageSize=40"))).GetProperty("items").EnumerateArray().ToList();
+        var member = await Json(await admin.GetAsync($"/api/v1/employees/{list[^6].GetProperty("id").GetGuid()}"));
+
+        async Task<Guid> Position(string code, Guid department, Guid? reportsTo) => (await Json(await admin.PostAsJsonAsync("/api/v1/organization/positions", new
+        {
+            code, title = new Dictionary<string, string> { ["en"] = code }, departmentId = department, reportsToPositionId = reportsTo, headcount = 1
+        }))).GetGuid();
+        var top = await Position("T_TOP", head.GetProperty("departmentId").GetGuid(), null);
+        var middle = await Position("T_MIDDLE", member.GetProperty("departmentId").GetGuid(), top); // left vacant
+        var seat = await Position("T_SEAT", member.GetProperty("departmentId").GetGuid(), middle);
+
+        var effective = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2).ToString("yyyy-MM-dd");
+        foreach (var (e, position) in new[] { (head, top), (member, seat) })
+            await Json(await admin.PostAsJsonAsync($"/api/v1/employees/{e.GetProperty("id").GetGuid()}/job", new
+            {
+                employeeId = e.GetProperty("id").GetGuid(), kind = "Promotion", effectiveFrom = effective, legalEntityId = e.GetProperty("legalEntityId").GetGuid(),
+                departmentId = e.GetProperty("departmentId").GetGuid(), positionId = position, jobTitle = e.GetProperty("jobTitle").GetString(),
+                managerId = e.GetProperty("managerId").ValueKind == JsonValueKind.Null ? (Guid?)null : e.GetProperty("managerId").GetGuid()
+            }));
+        await Json(await admin.PostAsJsonAsync("/api/v1/employees/scheduled-job-changes/apply", new { today = effective }));
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var tenantId = await scope.ServiceProvider.GetRequiredService<IReadStore>().Query<HCM.Domain.Tenancy.Tenant>().Where(t => t.Subdomain == Tenant).Select(t => t.Id).SingleAsync();
+        using var _ = scope.ServiceProvider.GetRequiredService<ITenantContext>().BeginScope(tenantId);
+        var approvers = await scope.ServiceProvider.GetRequiredService<IApproverResolver>()
+            .ResolveAsync(ApproverType.PositionManager, null, member.GetProperty("id").GetGuid(), Guid.NewGuid(), CancellationToken.None);
+        Assert.Equal(me.GetProperty("userId").GetGuid(), Assert.Single(approvers).UserId);
     }
 }

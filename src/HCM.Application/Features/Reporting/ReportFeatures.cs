@@ -24,17 +24,26 @@ public sealed record ReportDetailDto(Guid Id, string Code, LocalizedText Name, s
 [RequirePermission(Permissions.Reports.View), RequireModule(Modules.Reports)]
 public sealed record ListDatasetsQuery : IQuery<IReadOnlyList<DatasetDto>>;
 
-internal sealed class ListDatasetsHandler(IAccessService access, IFeatureGate features) : IRequestHandler<ListDatasetsQuery, IReadOnlyList<DatasetDto>>
+internal sealed class ListDatasetsHandler(IAccessService access, IFeatureGate features, IReadStore db) : IRequestHandler<ListDatasetsQuery, IReadOnlyList<DatasetDto>>
 {
     public async Task<IReadOnlyList<DatasetDto>> Handle(ListDatasetsQuery q, CancellationToken ct)
     {
         var result = new List<DatasetDto>();
+        // The tenant's dimensions, each as a value field and a parent (roll-up) field on datasets about employees.
+        var dimensions = await db.Query<Domain.Organization.Dimension>().Where(d => d.IsActive).OrderBy(d => d.Order).ThenBy(d => d.Code)
+            .Select(d => new { d.Code, d.Name }).ToListAsync(ct);
+        var dimensionFields = dimensions.SelectMany(d => new[]
+        {
+            new DatasetFieldDto($"dim_{d.Code}", d.Name.Resolve("en"), FieldType.String, true, false, null),
+            new DatasetFieldDto($"dimparent_{d.Code}", $"{d.Name.Resolve("en")} (parent)", FieldType.String, true, false, null)
+        }).ToList();
         foreach (var ds in DatasetCatalog.All)
         {
             if (!await access.HasPermissionAsync(ds.Permission, ct) || !await features.IsModuleEnabledAsync(ds.Module, ct)) continue;
             var fields = new List<DatasetFieldDto>();
             foreach (var f in ds.Fields)
                 fields.Add(new DatasetFieldDto(f.Name, f.Label, f.Type, f.Groupable, f.MaskCategory is not null && !await access.CanViewFieldAsync(f.MaskCategory, null, ct), f.Lookup));
+            if (ds.HasEmployeeColumns) fields.AddRange(dimensionFields);
             result.Add(new DatasetDto(ds.Code, ds.Name, ds.Module, fields, ds.DefaultDateField));
         }
         return result;

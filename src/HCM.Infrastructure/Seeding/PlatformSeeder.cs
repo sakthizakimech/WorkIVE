@@ -32,8 +32,49 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         await SeedReportsAsync(ct);
         await SeedDashboardsAsync(ct);
         await SeedNotificationTemplatesAsync(ct);
+        await SeedSettingDefinitionsAsync(ct);
         await uow.SaveChangesAsync(ct);
         logger.LogInformation("Platform reference data seeded");
+    }
+
+    // ---------------- Setting catalogue ----------------
+
+    private static readonly Dictionary<string, (string En, string Ar, string? Module, SettingScope Highest)> SettingMeta = new()
+    {
+        ["security.policy"] = ("Security policy", "سياسة الأمان", null, SettingScope.Tenant),
+        ["leave.general"] = ("Leave", "الإجازات", Modules.Leave, SettingScope.Employee),
+        ["attendance.general"] = ("Attendance", "الحضور", Modules.Attendance, SettingScope.Employee),
+        ["payroll.general"] = ("Payroll", "الرواتب", Modules.Payroll, SettingScope.LegalEntity),
+        ["assets.general"] = ("Assets", "الأصول", Modules.Assets, SettingScope.LegalEntity),
+        ["employees.general"] = ("Employees", "الموظفون", Modules.Employees, SettingScope.LegalEntity),
+        ["localization.general"] = ("Language and formats", "اللغة والتنسيقات", null, SettingScope.Employee),
+        ["notifications.general"] = ("Notifications", "الإشعارات", null, SettingScope.Employee),
+        ["features.toggles"] = ("Feature toggles", "تفعيل الميزات", null, SettingScope.Tenant),
+        ["privacy.retention"] = ("Data retention", "الاحتفاظ بالبيانات", null, SettingScope.Tenant),
+    };
+
+    /// <summary>
+    /// One catalogue entry per typed settings class ([SettingKey]). The default value follows the code, so a new option shows up in
+    /// Administration → Settings on the next start; labels and scopes set by a platform admin are kept.
+    /// </summary>
+    private async Task SeedSettingDefinitionsAsync(CancellationToken ct)
+    {
+        var existing = await db.Set<SettingDefinition>().IgnoreQueryFilters().ToDictionaryAsync(d => d.Key, ct);
+        var types = typeof(HCM.Application.Common.Settings.SettingKeyAttribute).Assembly.GetTypes()
+            .Select(t => (Type: t, Attr: (HCM.Application.Common.Settings.SettingKeyAttribute?)Attribute.GetCustomAttribute(t, typeof(HCM.Application.Common.Settings.SettingKeyAttribute))))
+            .Where(x => x.Attr is not null && x.Type.GetConstructor(Type.EmptyTypes) is not null);
+        foreach (var (type, attr) in types)
+        {
+            var key = attr!.Key;
+            var defaults = JsonSerializer.Serialize(Activator.CreateInstance(type), type, HCM.Application.Common.Settings.SettingsResolver.Json);
+            var meta = SettingMeta.TryGetValue(key, out var m) ? m : (key, key, null, SettingScope.Employee);
+            if (existing.TryGetValue(key, out var def))
+            {
+                if (def.DefaultValueJson != defaults) def.Update(def.Label, def.JsonSchema, defaults, def.LowestScope, def.HighestScope);
+                continue;
+            }
+            db.Add(SettingDefinition.Create(key, key.Split('.')[0], L(meta.En, meta.Ar), "{}", defaults, SettingScope.Tenant, meta.Highest, meta.Module));
+        }
     }
 
     // ---------------- Plans ----------------

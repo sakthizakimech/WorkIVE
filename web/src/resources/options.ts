@@ -20,7 +20,7 @@ export const ENUMS: Record<string, string[]> = {
   ChecklistKind: ['Onboarding', 'Offboarding'],
   WorkflowStatus: ['Draft', 'Submitted', 'InProgress', 'Approved', 'Rejected', 'Returned', 'Cancelled'],
   WorkflowDecision: ['Approve', 'Reject', 'Return', 'Resubmit', 'Cancel'],
-  ApproverType: ['LineManager', 'NthLevelManager', 'FunctionalManager', 'Role', 'UserGroup', 'SpecificUser', 'DepartmentHead', 'Initiator'],
+  ApproverType: ['LineManager', 'NthLevelManager', 'FunctionalManager', 'Role', 'UserGroup', 'SpecificUser', 'DepartmentHead', 'PositionManager', 'Initiator'],
   ApprovalMode: ['AnyOne', 'All'],
   SlaBreachAction: ['Notify', 'Escalate', 'AutoApprove', 'AutoReject'],
   LeaveUnit: ['Day', 'Hour'],

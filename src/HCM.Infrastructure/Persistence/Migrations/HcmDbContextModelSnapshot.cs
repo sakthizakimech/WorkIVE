@@ -2509,6 +2509,9 @@ namespace HCM.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("NoticeDate")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("PendingJobFrom")
+                        .HasColumnType("date");
+
                     b.Property<string>("PersonalEmail")
                         .HasColumnType("nvarchar(max)");
 
