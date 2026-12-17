@@ -12,6 +12,7 @@ public static class RateLimits
 {
     public const string Sensitive = "sensitive";
     public const string Api = "api";
+    public const string ClientErrors = "client-errors";
 }
 
 /// <summary>

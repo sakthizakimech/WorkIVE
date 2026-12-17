@@ -24,13 +24,14 @@ import { http } from '@/api/http'
 import type { PagedResult, PayrollRun } from '@/api/types'
 import type { Model } from '@/resources/types'
 import { fmtDate, fmtDateTime, fmtMoney, fmtNumber, monthName } from '@/utils/format'
+import { enumLabel } from '@/resources/options'
 import { useNotify } from '@/composables/useNotify'
 import { useSession } from '@/stores/session'
 import { useNotifications } from '@/stores/notifications'
 import { P } from '@/utils/permissions'
 import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const notify = useNotify()
@@ -53,7 +54,9 @@ async function loadSlips() {
   slips.value = r?.items ?? []; slipTotal.value = r?.total ?? 0
 }
 const loadVariance = async () => (variance.value = await http.get<Model[]>(`/payroll/runs/${id}/variance`, { thresholdPercent: 10 }).catch(() => []))
-const loadAll = () => Promise.all([loadRun(), loadSlips(), loadVariance()])
+const returns = ref<{ kind: string; name: string }[]>([])
+const loadReturns = async () => (returns.value = await http.get<{ kind: string; name: string }[]>(`/payroll/runs/${id}/returns`).catch(() => []))
+const loadAll = () => Promise.all([loadRun(), loadSlips(), loadVariance(), loadReturns()])
 let off: (() => void) | undefined
 onMounted(() => { loadAll(); off = notifications.onNotification(n => { if (n.link?.includes(id)) loadAll() }) })
 onBeforeUnmount(() => off?.())
@@ -87,9 +90,11 @@ const exportItems = computed(() => [
   { label: t('payroll.registerCsv'), icon: 'pi pi-file', command: () => download('register', { format: 'csv' }) },
   { label: t('payroll.journal'), icon: 'pi pi-book', command: () => download('journal') },
   { separator: true },
-  { label: t('payroll.bankFileGeneric'), icon: 'pi pi-building-columns', command: () => download('bank-file', { format: 'Generic' }) },
-  { label: t('payroll.bankFileWps'), icon: 'pi pi-building-columns', command: () => download('bank-file', { format: 'WpsSif' }) },
-  { label: t('payroll.bankFileNeft'), icon: 'pi pi-building-columns', command: () => download('bank-file', { format: 'Neft' }) }
+  { label: t('payroll.bankFileDefault'), icon: 'pi pi-building-columns', command: () => download('bank-file') },
+  ...['Generic', 'WpsSif', 'Neft', 'Bacs', 'Nacha', 'SaudiWps', 'Giro'].map(f => ({ label: t('payroll.bankFileAs', { format: enumLabel('BankFileFormat', f) }), icon: 'pi pi-file', command: () => download('bank-file', { format: f }) })),
+  ...(returns.value.length && ['Approved', 'Locked', 'Published'].includes(run.value?.runStatus ?? '')
+    ? [{ separator: true }, ...returns.value.map(r => ({ label: t('payroll.returnFile', { name: te(`payroll.returns.${r.kind}`) ? t(`payroll.returns.${r.kind}`) : r.name }), icon: 'pi pi-send', command: () => download(`returns/${r.kind}`) }))]
+    : [])
 ])
 const kpis = computed(() => run.value ? [
   ['fields.employees', String(run.value.employeeCount)], ['payroll.gross', fmtMoney(run.value.totalGross, run.value.currency)],

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { reportError } from '@/utils/errorReporter'
 import { useSession } from '@/stores/session'
 import { P } from '@/utils/permissions'
 
@@ -41,6 +42,7 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'me/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip' } },
   { path: 'me/requests', component: v('me/MyRequestsView'), meta: { title: 'nav.myRequests', employee: true } },
   { path: 'me/assets', component: v('me/MyAssetsView'), meta: { title: 'nav.myAssets', employee: true } },
+  { path: 'me/tax', component: v('me/MyTaxView'), meta: { title: 'nav.myTax', employee: true } },
   { path: 'me/documents', component: v('me/MyDocumentsView'), meta: { title: 'nav.myDocuments' } },
   { path: 'me/privacy', component: v('me/MyPrivacyView'), meta: { title: 'nav.myPrivacy', employee: true } },
 
@@ -72,6 +74,8 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'payroll/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip', permission: [P.Payroll.View] } },
   { path: 'payroll/adjustments', component: v('payroll/AdjustmentsView'), meta: { title: 'nav.adjustments', permission: [P.Payroll.AdjustmentManage, P.Payroll.View] } },
   resource('payroll/loans', 'loans', 'nav.loans', [P.Payroll.LoanManage, P.Payroll.View]),
+  { path: 'payroll/year-end', component: v('payroll/YearEndView'), meta: { title: 'nav.yearEnd', permission: [P.Payroll.View] } },
+  { path: 'payroll/tax-profiles', component: v('payroll/TaxProfilesView'), meta: { title: 'nav.taxProfiles', permission: [P.Payroll.TaxProfileManage] } },
   { path: 'payroll/settlements', component: v('payroll/SettlementsView'), meta: { title: 'nav.settlements', permission: [P.Payroll.SettlementManage] } },
   { path: 'payroll/components', component: v('payroll/ComponentsView'), meta: { title: 'nav.payComponents', permission: [P.Payroll.ComponentManage] } },
   { path: 'payroll/structures', component: v('payroll/StructuresView'), meta: { title: 'nav.salaryStructures', permission: [P.Payroll.StructureManage] } },
@@ -130,13 +134,15 @@ export const router = createRouter({
   scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [
     {
-      path: '/',
+      // Not '/': that path belongs to the app layout below, and a second '/' parent would capture it and render empty.
+      path: '/auth',
+      redirect: '/login',
       component: () => import('@/layouts/AuthLayout.vue'),
       children: [
-        { path: 'login', component: v('auth/LoginView'), meta: { public: true, title: 'auth.signIn' } },
-        { path: 'forgot-password', component: v('auth/ForgotPasswordView'), meta: { public: true, title: 'auth.forgotPassword' } },
-        { path: 'reset-password', component: v('auth/ResetPasswordView'), meta: { public: true, title: 'auth.resetPassword' } },
-        { path: 'signup', component: v('auth/SignupView'), meta: { public: true, title: 'auth.signUp' } }
+        { path: '/login', component: v('auth/LoginView'), meta: { public: true, title: 'auth.signIn' } },
+        { path: '/forgot-password', component: v('auth/ForgotPasswordView'), meta: { public: true, title: 'auth.forgotPassword' } },
+        { path: '/reset-password', component: v('auth/ResetPasswordView'), meta: { public: true, title: 'auth.resetPassword' } },
+        { path: '/signup', component: v('auth/SignupView'), meta: { public: true, title: 'auth.signUp' } }
       ]
     },
     { path: '/', component: () => import('@/layouts/AppLayout.vue'), children: appRoutes },
@@ -144,15 +150,28 @@ export const router = createRouter({
   ]
 })
 
+// A page left open across a release can ask for code files that no longer exist; load the new version instead of
+// showing a blank screen (at most once per minute, so a real outage cannot cause a reload loop).
+router.onError((error, to) => {
+  const missingChunk = /dynamically imported module|Importing a module script failed|error loading dynamically imported|Failed to fetch/i.test(String(error?.message ?? error))
+  const last = Number(sessionStorage.getItem('hcm.chunkReload') ?? 0)
+  if (missingChunk && Date.now() - last > 60_000) {
+    sessionStorage.setItem('hcm.chunkReload', String(Date.now()))
+    window.location.assign(to.fullPath)
+  } else reportError(error, 'router')
+})
+
 router.beforeEach(async to => {
   const session = useSession()
   await session.bootstrap()
   if (to.meta.public) {
-    if (session.isAuthenticated && to.path === '/login') return '/'
+    if (session.isAuthenticated && to.path === '/login') return session.platformOnly ? '/platform/tenants' : '/'
     return true
   }
   if (!session.isAuthenticated) return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : undefined }
   if (to.meta.platform && !session.me?.isPlatformAdmin) return '/'
+  // Without an organization only the platform pages and the user's own profile (password, MFA) work.
+  if (session.platformOnly && !to.meta.platform && to.path !== '/me/profile') return '/platform/tenants'
   if (to.meta.permission?.length && !session.can(...to.meta.permission)) return { path: '/', query: { denied: '1' } }
   return true
 })

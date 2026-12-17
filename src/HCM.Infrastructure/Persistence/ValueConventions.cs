@@ -15,25 +15,26 @@ internal static class ValueConventions
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
-    public static void Apply(ModelConfigurationBuilder b)
+    public static void Apply(ModelConfigurationBuilder b, bool postgreSql)
     {
+        var jsonColumnType = postgreSql ? "text" : "nvarchar(max)";
         b.Properties<Enum>().HaveConversion<string>().HaveMaxLength(50);
         b.Properties<decimal>().HavePrecision(18, 4);
         b.Properties<decimal?>().HavePrecision(18, 4);
-        AsJson<LocalizedText>(b);
-        AsJson<Address>(b);
-        AsJson<Branding>(b);
-        AsJson<Geofence>(b);
-        AsJson<List<string>>(b);
-        AsJson<List<Guid>>(b);
-        AsJson<List<DayOfWeek>>(b);
-        AsJson<List<ResolvedStep>>(b);
-        AsJson<List<CustomFieldOption>>(b);
-        AsJson<Dictionary<int, decimal>>(b);
+        AsJson<LocalizedText>(b, jsonColumnType);
+        AsJson<Address>(b, jsonColumnType);
+        AsJson<Branding>(b, jsonColumnType);
+        AsJson<Geofence>(b, jsonColumnType);
+        AsJson<List<string>>(b, jsonColumnType);
+        AsJson<List<Guid>>(b, jsonColumnType);
+        AsJson<List<DayOfWeek>>(b, jsonColumnType);
+        AsJson<List<ResolvedStep>>(b, jsonColumnType);
+        AsJson<List<CustomFieldOption>>(b, jsonColumnType);
+        AsJson<Dictionary<int, decimal>>(b, jsonColumnType);
     }
 
-    private static void AsJson<T>(ModelConfigurationBuilder b) where T : class =>
-        b.Properties<T>().HaveConversion<JsonValueConverter<T>, JsonValueComparer<T>>().HaveColumnType("nvarchar(max)");
+    private static void AsJson<T>(ModelConfigurationBuilder b, string columnType) where T : class =>
+        b.Properties<T>().HaveConversion<JsonValueConverter<T>, JsonValueComparer<T>>().HaveColumnType(columnType);
 }
 
 internal sealed class JsonValueConverter<T>() : ValueConverter<T, string>(

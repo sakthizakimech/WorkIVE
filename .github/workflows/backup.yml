@@ -1,0 +1,41 @@
+name: Database backup
+
+# Nightly pg_dump of the production database, kept as a workflow artifact for 30 days.
+# Needs the repository secret DATABASE_PUBLIC_URL: Railway → Postgres → Variables → DATABASE_PUBLIC_URL.
+# Restore: download the artifact, then  pg_restore --clean --no-owner -d "$TARGET_URL" workive.dump
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the secret
+        id: check
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_PUBLIC_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_PUBLIC_URL is not set; skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Dump
+        if: steps.check.outputs.skip != 'true'
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_PUBLIC_URL }}
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --file=workive.dump "$DATABASE_URL"
+          /usr/lib/postgresql/17/bin/pg_restore --list workive.dump | head -5
+          ls -lh workive.dump
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          name: workive-db-${{ github.run_id }}
+          path: workive.dump
+          retention-days: 30

@@ -52,6 +52,13 @@ public sealed class Country : Entity, IAggregateRoot
         IsActive = isActive;
     }
 
+    /// <summary>Links the country to a built-in payroll rule; statutory settings are kept when they were already customised.</summary>
+    public void UsePayrollRule(string ruleCode, string defaultStatutoryJson)
+    {
+        PayrollRuleCode = ruleCode.ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(StatutoryRulesJson) || StatutoryRulesJson.Trim() == "{}") StatutoryRulesJson = defaultStatutoryJson;
+    }
+
     public bool IsWeekend(DateOnly date) => WeekendDays.Contains(date.DayOfWeek);
 }
 

@@ -1,0 +1,14 @@
+# Railway config-as-code for the WorkIVE HCM app service (API + PWA in one image).
+# The database (Railway PostgreSQL) runs as a separate Railway service; see docs/deploy-railway.md.
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+watchPatterns = ["src/**", "web/**", "Dockerfile", "Directory.*.props", "HCM.sln"]
+
+[deploy]
+healthcheckPath = "/health/live"
+# The first boot applies migrations and seeds reference data, which takes a while on a fresh database.
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
+numReplicas = 1

@@ -58,6 +58,7 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
     public async Task<ReportResult> RunAsync(string datasetCode, ReportSpec spec, ReportRunOptions options, CancellationToken ct)
     {
         var ds = DatasetCatalog.Get(datasetCode);
+        if (connection.Dialect == SqlDialect.PostgreSql) ds = PostgreSqlTranslator.ForPostgreSql(ds);
         await access.EnsurePermissionAsync(ds.Permission, ct);
         if (!await features.IsModuleEnabledAsync(ds.Module, ct)) throw new ForbiddenException($"Module '{ds.Module}' is not part of your plan.");
         if (spec.Columns.Count == 0) throw new DomainException("Select at least one column.", "no_columns");
@@ -70,6 +71,16 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
         var hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in ds.Fields.Where(f => f.MaskCategory is not null))
             if (!await access.CanViewFieldAsync(f.MaskCategory!, null, ct)) hidden.Add(f.Name);
+
+        // Grouped reports compute fields in an inner query and aggregate them outside it, because SQL Server
+        // cannot aggregate expressions that contain subqueries (e.g. current salary).
+        var inner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string Ref(DatasetField f)
+        {
+            if (!grouped) return f.Sql;
+            if (!inner.TryGetValue(f.Name, out var a)) inner[f.Name] = a = $"g{inner.Count}";
+            return $"q.[{a}]";
+        }
 
         var selects = new List<string>();
         var meta = new List<ReportColumnMeta>();
@@ -84,15 +95,18 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
                 meta.Add(new ReportColumnMeta(alias, col.Label ?? f.Label, f.Type.ToString(), col.Format, true));
                 continue;
             }
+            // Flags (bit / boolean) cannot be summed or compared directly, so aggregate them as 0/1.
+            var value = Ref(f);
+            var numeric = f.Type == FieldType.Boolean ? $"CAST({value} AS int)" : value;
             var expr = col.Aggregate switch
             {
-                Aggregate.Sum => $"SUM({f.Sql})",
-                Aggregate.Avg => $"AVG(CAST({f.Sql} AS decimal(19,4)))",
-                Aggregate.Count => $"COUNT({f.Sql})",
-                Aggregate.CountDistinct => $"COUNT(DISTINCT {f.Sql})",
-                Aggregate.Min => $"MIN({f.Sql})",
-                Aggregate.Max => $"MAX({f.Sql})",
-                _ => f.Sql
+                Aggregate.Sum => $"SUM({numeric})",
+                Aggregate.Avg => $"AVG(CAST({numeric} AS decimal(19,4)))",
+                Aggregate.Count => $"COUNT({value})",
+                Aggregate.CountDistinct => $"COUNT(DISTINCT {value})",
+                Aggregate.Min => $"MIN({numeric})",
+                Aggregate.Max => $"MAX({numeric})",
+                _ => value
             };
             if (grouped && col.Aggregate == Aggregate.None && !(spec.GroupBy ?? []).Contains(col.Field, StringComparer.OrdinalIgnoreCase))
                 throw new DomainException($"Column '{f.Label}' must be grouped or aggregated.", "invalid_grouping");
@@ -101,14 +115,31 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
             meta.Add(new ReportColumnMeta(alias, col.Label ?? (col.Aggregate == Aggregate.None ? f.Label : $"{col.Aggregate} of {f.Label}"), type.ToString(), col.Format, false));
         }
 
-        sql.Append("SELECT ").Append(string.Join(", ", selects)).Append(' ').Append(ds.FromSql);
+        var groupRefs = new List<string>();
+        if (grouped && spec.GroupBy is { Count: > 0 })
+            foreach (var g in spec.GroupBy)
+            {
+                var f = ds.Field(g) ?? throw new DomainException($"Unknown group field '{g}'.", "unknown_field");
+                if (!f.Groupable) throw new DomainException($"'{f.Label}' cannot be grouped.", "not_groupable");
+                groupRefs.Add(Ref(f));
+            }
+
+        if (grouped)
+        {
+            var innerSelects = inner.Select(kv => $"{ds.Field(kv.Key)!.Sql} AS [{kv.Value}]").ToList();
+            if (innerSelects.Count == 0) innerSelects.Add("1 AS [g_]");
+            sql.Append("SELECT ").Append(string.Join(", ", innerSelects)).Append(' ').Append(ds.FromSql);
+        }
+        else sql.Append("SELECT ").Append(string.Join(", ", selects)).Append(' ').Append(ds.FromSql);
 
         // Row-level security on employee scope.
         if (ds.EmployeeIdSql is not null && !await access.HasUnrestrictedScopeAsync(ds.Permission, ct))
         {
             var ids = await (await access.ScopedEmployeeIdsAsync(ds.Permission, ct)).ToListAsync(ct);
             p["ScopeIds"] = JsonSerializer.Serialize(ids);
-            sql.Append($" AND {ds.EmployeeIdSql} IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@ScopeIds))");
+            sql.Append(connection.Dialect == SqlDialect.PostgreSql
+                ? $" AND {ds.EmployeeIdSql} IN (SELECT CAST(value AS uuid) FROM jsonb_array_elements_text(CAST(@ScopeIds AS jsonb)))"
+                : $" AND {ds.EmployeeIdSql} IN (SELECT CAST([value] AS uniqueidentifier) FROM OPENJSON(@ScopeIds))");
         }
 
         var filters = (spec.Filters ?? []).Concat(options.ExtraFilters ?? []).ToList();
@@ -122,15 +153,11 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
             sql.Append(" AND ").Append(BuildPredicate(f, filter.Op, v1, v2, bag));
         }
 
-        if (grouped && spec.GroupBy is { Count: > 0 })
+        if (grouped)
         {
-            var groupSql = spec.GroupBy.Select(g =>
-            {
-                var f = ds.Field(g) ?? throw new DomainException($"Unknown group field '{g}'.", "unknown_field");
-                if (!f.Groupable) throw new DomainException($"'{f.Label}' cannot be grouped.", "not_groupable");
-                return f.Sql;
-            });
-            sql.Append(" GROUP BY ").Append(string.Join(", ", groupSql));
+            var body = sql.ToString();
+            sql.Clear().Append("SELECT ").Append(string.Join(", ", selects)).Append(" FROM (").Append(body).Append(") q");
+            if (groupRefs.Count > 0) sql.Append(" GROUP BY ").Append(string.Join(", ", groupRefs));
         }
 
         var orderParts = new List<string>();
@@ -152,7 +179,8 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
         p["Take"] = take + 1; // one extra row tells us whether more exist
         sql.Append(" OFFSET @Offset ROWS FETCH NEXT @Take ROWS ONLY");
 
-        var rows = (await connection.QueryAsync(sql.ToString(), p, ct)).ToList();
+        var text = connection.Dialect == SqlDialect.PostgreSql ? PostgreSqlTranslator.Translate(sql.ToString()) : sql.ToString();
+        var rows = (await connection.QueryAsync(text, p, ct)).ToList();
         var hasMore = rows.Count > take;
         if (hasMore) rows.RemoveAt(rows.Count - 1);
 
@@ -220,8 +248,8 @@ public sealed class ReportEngine(IReportingConnection connection, ITenantContext
             FilterOp.Lt => $"{f.Sql} < {Param(v1)}",
             FilterOp.Lte => $"{f.Sql} <= {Param(v1)}",
             FilterOp.Between => $"{f.Sql} BETWEEN {Param(v1)} AND {Param(v2)}",
-            FilterOp.Contains => $"{f.Sql} LIKE '%' + {Param(v1)} + '%'",
-            FilterOp.StartsWith => $"{f.Sql} LIKE {Param(v1)} + '%'",
+            FilterOp.Contains => $"{f.Sql} LIKE CONCAT('%', {Param(v1)}, '%')",
+            FilterOp.StartsWith => $"{f.Sql} LIKE CONCAT({Param(v1)}, '%')",
             FilterOp.IsNull => $"{f.Sql} IS NULL",
             FilterOp.NotNull => $"{f.Sql} IS NOT NULL",
             FilterOp.In or FilterOp.NotIn => InList(f, op, v1, bag),

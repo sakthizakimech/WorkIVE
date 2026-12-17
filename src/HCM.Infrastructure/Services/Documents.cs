@@ -15,7 +15,14 @@ namespace HCM.Infrastructure.Services;
 /// <summary>QuestPDF renderer for letters, payslips and tabular reports (LTR and RTL).</summary>
 public sealed class PdfGenerator : IPdfGenerator
 {
-    static PdfGenerator() => QuestPDF.Settings.License = LicenseType.Community;
+    static PdfGenerator()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+        // The container image installs Noto (Latin and Arabic) as system fonts; QuestPDF only reads system fonts when asked.
+        QuestPDF.Settings.UseSystemFonts = true;
+        // Where none of the preferred families exist (a developer machine), render with the bundled font rather than fail.
+        QuestPDF.Settings.ThrowOnMissingFontFamilies = false;
+    }
 
     public byte[] RenderDocument(PdfDocumentModel model) => Document.Create(doc => doc.Page(page =>
     {

@@ -232,6 +232,7 @@ internal static class BillingRules
         "IN" => 0.18m,
         "SA" => 0.15m,
         "GB" => 0.20m,
+        "SG" => 0.09m,
         _ => 0m
     };
 

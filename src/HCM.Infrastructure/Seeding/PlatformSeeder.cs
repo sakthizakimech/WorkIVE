@@ -66,6 +66,16 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
 
     // ---------------- Countries ----------------
 
+    // Default statutory parameters, editable per country in Administration → Countries. Keys are read by the country payroll rules.
+    private const string SaudiStatutory =
+        """{"annuityEmployeeRate":0.09,"annuityEmployerRate":0.09,"sanedEmployeeRate":0.0075,"sanedEmployerRate":0.0075,"hazardsEmployerRate":0.02,"wageFloor":1500,"wageCeiling":45000,"gosiNationalities":["SA"]}""";
+    private const string UkStatutory =
+        """{"personalAllowance":12570,"taxBands":[{"upTo":37700,"rate":0.20},{"upTo":125140,"rate":0.40},{"rate":0.45}],"niPrimaryThreshold":12570,"niUpperEarningsLimit":50270,"niSecondaryThreshold":5000,"niMainRate":0.08,"niUpperRate":0.02,"niEmployerRate":0.15,"pensionLowerLimit":6240,"pensionUpperLimit":50270,"pensionEmployeeRate":0.05,"pensionEmployerRate":0.03,"redundancyWeeklyPayCap":719}""";
+    private const string UsStatutory =
+        """{"standardDeduction":16100,"socialSecurityWageBase":184500,"socialSecurityRate":0.062,"medicareRate":0.0145,"additionalMedicareRate":0.009,"additionalMedicareThreshold":200000,"futaRate":0.006,"futaWageBase":7000,"stateTaxRates":{}}""";
+    private const string SingaporeStatutory =
+        """{"ordinaryWageCeiling":8000,"cpfNationalities":["SG"],"sdlRate":0.0025,"sdlMinimum":2,"sdlMaximum":11.25}""";
+
     private async Task SeedCountriesAsync(CancellationToken ct)
     {
         var existing = await db.Set<Country>().IgnoreQueryFilters().Select(c => c.Code).ToListAsync(ct);
@@ -77,16 +87,23 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
                 """{"employeePensionRate":0.11,"employerPensionRate":0.15,"pensionSalaryCap":50000,"pensionSalaryFloor":3000,"pensionNationalities":["AE"],"wpsEnabled":true}"""),
             Country.Create("IN", L("India", "الهند"), "INR", "+91", "Asia/Kolkata", "en-IN", sun, ["Aadhaar", "PAN", "Passport", "UAN"], "IN",
                 """{"pfRate":0.12,"pfWageCeiling":15000,"esiEmployeeRate":0.0075,"esiEmployerRate":0.0325,"esiWageCeiling":21000,"taxRegime":"new","professionalTaxState":"KA"}"""),
-            Country.Create("SA", L("Saudi Arabia", "المملكة العربية السعودية"), "SAR", "+966", "Asia/Riyadh", "ar-SA", friSat, ["Iqama", "NationalId", "Passport"], null),
+            Country.Create("SA", L("Saudi Arabia", "المملكة العربية السعودية"), "SAR", "+966", "Asia/Riyadh", "ar-SA", friSat, ["Iqama", "NationalId", "Passport", "GosiNumber"], "SA", SaudiStatutory),
             Country.Create("QA", L("Qatar", "قطر"), "QAR", "+974", "Asia/Qatar", "ar-QA", friSat, ["QID", "Passport"], null),
             Country.Create("KW", L("Kuwait", "الكويت"), "KWD", "+965", "Asia/Kuwait", "ar-KW", friSat, ["CivilId", "Passport"], null),
             Country.Create("BH", L("Bahrain", "البحرين"), "BHD", "+973", "Asia/Bahrain", "ar-BH", friSat, ["CPR", "Passport"], null),
             Country.Create("OM", L("Oman", "عُمان"), "OMR", "+968", "Asia/Muscat", "ar-OM", friSat, ["ResidentCard", "Passport"], null),
             Country.Create("EG", L("Egypt", "مصر"), "EGP", "+20", "Africa/Cairo", "ar-EG", friSat, ["NationalId", "Passport"], null),
-            Country.Create("GB", L("United Kingdom", "المملكة المتحدة"), "GBP", "+44", "Europe/London", "en-GB", satSun, ["NINO", "Passport"], null),
-            Country.Create("US", L("United States", "الولايات المتحدة"), "USD", "+1", "America/New_York", "en-US", satSun, ["SSN", "Passport"], null, "{}", "MM/dd/yyyy"),
+            Country.Create("GB", L("United Kingdom", "المملكة المتحدة"), "GBP", "+44", "Europe/London", "en-GB", satSun, ["NINO", "Passport", "RightToWork"], "GB", UkStatutory),
+            Country.Create("US", L("United States", "الولايات المتحدة"), "USD", "+1", "America/New_York", "en-US", satSun, ["SSN", "Passport", "I9"], "US", UsStatutory, "MM/dd/yyyy"),
+            Country.Create("SG", L("Singapore", "سنغافورة"), "SGD", "+65", "Asia/Singapore", "en-SG", satSun, ["NRIC", "FIN", "Passport", "WorkPass"], "SG", SingaporeStatutory),
         };
         foreach (var c in countries.Where(c => !existing.Contains(c.Code))) db.Add(c);
+
+        // Countries seeded before their payroll rule existed get linked to it (customised statutory settings are kept).
+        var rules = new Dictionary<string, string> { ["SA"] = SaudiStatutory, ["GB"] = UkStatutory, ["US"] = UsStatutory, ["SG"] = SingaporeStatutory };
+        var ruleCountries = rules.Keys.ToArray();
+        var stale = await db.Set<Country>().IgnoreQueryFilters().Where(c => ruleCountries.Contains(c.Code) && c.PayrollRuleCode == null).ToListAsync(ct);
+        foreach (var c in stale) c.UsePayrollRule(c.Code, rules[c.Code]);
     }
 
     // ---------------- Menu ----------------
@@ -103,6 +120,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("me.leave", "me", "My leave", "إجازاتي", "pi pi-calendar", "/me/leave", 2, Permissions.Leave.RequestCreate, Modules.Leave, MobileTab: true),
         new("me.attendance", "me", "My attendance", "حضوري", "pi pi-clock", "/me/attendance", 3, Permissions.Attendance.Punch, Modules.Attendance, MobileTab: true),
         new("me.payslips", "me", "My payslips", "قسائم راتبي", "pi pi-wallet", "/me/payslips", 4, Permissions.Ess.PayslipView, Modules.Payroll),
+        new("me.tax", "me", "My tax", "ضرائبي", "pi pi-percentage", "/me/tax", 9, Permissions.Ess.PayslipView, Modules.Payroll),
         new("me.requests", "me", "My requests", "طلباتي", "pi pi-inbox", "/me/requests", 5, Permissions.Ess.RequestCreate, Modules.Ess),
         new("me.assets", "me", "My assets", "عُهدتي", "pi pi-box", "/me/assets", 6, Permissions.Assets.RequestCreate, Modules.Assets),
         new("me.documents", "me", "My documents", "مستنداتي", "pi pi-folder", "/me/documents", 7, Permissions.Ess.DocumentView, Modules.Ess),
@@ -133,6 +151,8 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("payroll.runs", "payroll", "Payroll runs", "مسيرات الرواتب", "pi pi-play", "/payroll/runs", 1, Permissions.Payroll.View, Modules.Payroll),
         new("payroll.adjustments", "payroll", "Adjustments", "التسويات", "pi pi-plus-circle", "/payroll/adjustments", 2, Permissions.Payroll.AdjustmentManage, Modules.Payroll),
         new("payroll.loans", "payroll", "Loans & advances", "القروض والسلف", "pi pi-money-bill", "/payroll/loans", 3, Permissions.Payroll.LoanManage, Modules.Payroll),
+        new("payroll.yearEnd", "payroll", "Year-end statements", "كشوف نهاية السنة", "pi pi-calendar", "/payroll/year-end", 8, Permissions.Payroll.View, Modules.Payroll),
+        new("payroll.taxProfiles", "payroll", "Tax profiles", "الملفات الضريبية", "pi pi-percentage", "/payroll/tax-profiles", 7, Permissions.Payroll.TaxProfileManage, Modules.Payroll),
         new("payroll.settlements", "payroll", "Final settlements", "التسويات النهائية", "pi pi-sign-out", "/payroll/settlements", 4, Permissions.Payroll.SettlementManage, Modules.Payroll),
         new("payroll.components", "payroll", "Pay components", "مكونات الراتب", "pi pi-list-check", "/payroll/components", 5, Permissions.Payroll.ComponentManage, Modules.Payroll),
         new("payroll.structures", "payroll", "Salary structures", "هياكل الرواتب", "pi pi-objects-column", "/payroll/structures", 6, Permissions.Payroll.StructureManage, Modules.Payroll),

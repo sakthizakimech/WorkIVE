@@ -62,6 +62,10 @@ public static class Routes
         g.Get<GetMyHolidaysQuery>("/holidays/{year:int}");
         g.Get<GetMyPayslipsQuery>("/payslips");
         g.Get<GetMyLoansQuery>("/loans");
+        g.Get<GetMyTaxProfileQuery>("/tax-profile");
+        g.Get<GetMyYearEndStatementsQuery>("/year-end");
+        g.Get<GetMyYearEndStatementPdfQuery>("/year-end/{taxYear:int}/pdf");
+        g.Put<SaveMyTaxProfileCommand>("/tax-profile");
         g.Get<GetMyAssetsQuery>("/assets");
         g.Get<GetMyRequestsQuery>("/requests");
         g.Get<GetMyLoginHistoryQuery>("/login-history");
@@ -185,8 +189,14 @@ public static class Routes
         g.Post<CreatePayrollAdjustmentCommand>("/adjustments");
         g.Post<ImportPayrollAdjustmentsCommand>("/adjustments/import");
         g.Delete<DeletePayrollAdjustmentCommand>("/adjustments/{id:guid}");
+        g.Get<GetSalaryArrearsQuery>("/arrears/{employeeId:guid}");
+        g.Post<CreateSalaryArrearsCommand>("/arrears/{employeeId:guid}");
         g.Get<ListLoansQuery>("/loans");
         g.Post<RequestLoanCommand>("/loans");
+        g.Get<ListTaxProfilesQuery>("/tax-profiles");
+        g.Get<GetTaxProfileQuery>("/tax-profiles/{employeeId:guid}");
+        g.Put<SaveTaxProfileCommand>("/tax-profiles/{employeeId:guid}");
+        g.Post<ReviewTaxDeclarationCommand>("/tax-profiles/declarations/{profileId:guid}/review");
         g.Get<ListPayrollRunsQuery>("/runs");
         g.Post<CreatePayrollRunCommand>("/runs");
         g.Get<GetPayrollRunQuery>("/runs/{id:guid}");
@@ -202,6 +212,11 @@ public static class Routes
         g.Get<ExportBankFileQuery>("/runs/{runId:guid}/bank-file");
         g.Get<ExportPayrollRegisterQuery>("/runs/{runId:guid}/register");
         g.Get<ExportPayrollJournalQuery>("/runs/{runId:guid}/journal");
+        g.Get<ListStatutoryReturnsQuery>("/runs/{runId:guid}/returns");
+        g.Get<ExportStatutoryReturnQuery>("/runs/{runId:guid}/returns/{kind}");
+        g.Get<ListYearEndStatementsQuery>("/year-end");
+        g.Get<ExportYearEndSummaryQuery>("/year-end/summary");
+        g.Get<GetYearEndStatementPdfQuery>("/year-end/{employeeId:guid}/{taxYear:int}/pdf");
         g.Get<GetPayslipQuery>("/payslips/{payslipId:guid}");
         g.Get<GetPayslipPdfQuery>("/payslips/{payslipId:guid}/pdf");
     }
@@ -415,7 +430,25 @@ public static class Routes
         g.Get<GetTranslationOverridesQuery>("/translations/{language}");
         g.Get<DownloadPublicFileQuery>("/files/{fileId:guid}");
         // Web Push: browsers need the VAPID public key to subscribe (it is public by design).
+        // Read by index.html before the app starts, so the browser resolves tenant subdomains exactly as the server does.
+        g.MapGet("/app-config.js", (IConfiguration configuration) =>
+        {
+            var baseDomains = (configuration["App:BaseDomains"] ?? "localhost")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var json = System.Text.Json.JsonSerializer.Serialize(new { baseDomains });
+            return Results.Text($"window.__HCM_CONFIG__={json};", "text/javascript; charset=utf-8");
+        }).AllowAnonymous().ExcludeFromDescription();
+        // Browser errors, logged with the server's so they show up in the same place (Railway logs, OpenTelemetry).
+        g.MapPost("/client-errors", (ClientErrorReport report, HttpContext http, ILoggerFactory loggers) =>
+        {
+            static string? Cut(string? v, int max) => v is null ? null : v.Length <= max ? v : v[..max];
+            loggers.CreateLogger("HCM.ClientErrors").LogWarning("Browser error {ClientMessage} at {ClientUrl} ({ClientSource}) build {ClientBuild} agent {UserAgent}\n{ClientStack}",
+                Cut(report.Message, 500), Cut(report.Url, 300), Cut(report.Source, 60), Cut(report.Build, 40), Cut(http.Request.Headers.UserAgent.ToString(), 200), Cut(report.Stack, 4000));
+            return Results.NoContent();
+        }).AllowAnonymous().RequireRateLimiting(RateLimits.ClientErrors).ExcludeFromDescription();
         g.MapGet("/push-key", (IConfiguration configuration) => Results.Ok(new { publicKey = configuration["Push:VapidPublicKey"] }))
             .AllowAnonymous().WithName("GetPushPublicKey");
     }
 }
+
+public sealed record ClientErrorReport(string Message, string? Stack, string? Url, string? Source, string? Build);

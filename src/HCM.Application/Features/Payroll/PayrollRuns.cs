@@ -214,7 +214,7 @@ internal static class PayslipPdfBuilder
         var rtl = culture.StartsWith("ar", StringComparison.OrdinalIgnoreCase);
         List<(string, decimal)> Of(PayComponentType type) => slip.Lines.Where(l => l.Type == type).Select(l => (l.ComponentName, l.Amount)).ToList();
         var period = new DateTime(run.Year, run.Month, 1).ToString("MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo(rtl ? "ar-AE" : "en-US"));
-        return new PayslipPdfModel(le.Name, le.Address?.ToString(), t.Branding.LogoUrl, t.Branding.PrimaryColor, period, slip.EmployeeName, slip.EmployeeNumber,
+        return new PayslipPdfModel(le.Name, le.Address?.Format(), t.Branding.LogoUrl, t.Branding.PrimaryColor, period, slip.EmployeeName, slip.EmployeeNumber,
             dept, emp?.JobTitle, PayrollMapping.MaskAccount(encryptor.SafeDecrypt(slip.BankAccount)), slip.Currency, slip.WorkingDays, slip.PaidDays, slip.LopDays,
             Of(PayComponentType.Earning), Of(PayComponentType.Deduction), Of(PayComponentType.EmployerContribution),
             slip.GrossEarnings, slip.TotalDeductions, slip.NetPay, rtl);

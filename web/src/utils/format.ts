@@ -52,7 +52,7 @@ export function initials(name: string | null | undefined): string {
 
 export const statusSeverity = (status: string | null | undefined): 'success' | 'info' | 'warn' | 'danger' | 'secondary' | 'contrast' => {
   switch (status) {
-    case 'Approved': case 'Active': case 'Present': case 'Completed': case 'Paid': case 'Published': case 'Available': case 'Locked': return 'success'
+    case 'Approved': case 'Verified': case 'Active': case 'Present': case 'Completed': case 'Paid': case 'Published': case 'Available': case 'Locked': return 'success'
     case 'Submitted': case 'InProgress': case 'Calculated': case 'InReview': case 'Trialing': case 'Trial': case 'Assigned': case 'Queued': case 'Running': case 'Probation': case 'Open': return 'info'
     case 'Late': case 'HalfDay': case 'Returned': case 'Pending': case 'PastDue': case 'OnNotice': case 'InMaintenance': case 'Draft': case 'Onboarding': return 'warn'
     case 'Rejected': case 'Absent': case 'Cancelled': case 'Failed': case 'Terminated': case 'Suspended': case 'Lost': case 'Disposed': case 'Void': return 'danger'

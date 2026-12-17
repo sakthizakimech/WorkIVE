@@ -30,6 +30,7 @@ const countries = [
   { code: 'OM', name: 'Oman', currency: 'OMR', tz: 'Asia/Muscat', culture: 'ar' },
   { code: 'EG', name: 'Egypt', currency: 'EGP', tz: 'Africa/Cairo', culture: 'ar' },
   { code: 'GB', name: 'United Kingdom', currency: 'GBP', tz: 'Europe/London', culture: 'en' },
+  { code: 'SG', name: 'Singapore', currency: 'SGD', tz: 'Asia/Singapore', culture: 'en' },
   { code: 'SG', name: 'Singapore', currency: 'SGD', tz: 'Asia/Singapore', culture: 'en' }
 ]
 const available = ref<boolean | null>(null)

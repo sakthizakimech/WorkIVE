@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- EF Core migrations for the PostgreSQL provider. The SQL Server migrations live in HCM.Infrastructure. -->
+  <ItemGroup>
+    <ProjectReference Include="..\HCM.Infrastructure\HCM.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

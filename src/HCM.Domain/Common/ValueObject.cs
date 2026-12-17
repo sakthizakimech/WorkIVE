@@ -61,7 +61,14 @@ public sealed record DateRange
 }
 
 public sealed record Address(
-    string? Line1, string? Line2, string? City, string? State, string? PostalCode, string? CountryCode);
+    string? Line1, string? Line2, string? City, string? State, string? PostalCode, string? CountryCode)
+{
+    /// <summary>One line for documents: "Tower B, Outer Ring Road, Bengaluru KA 560103, IN".</summary>
+    public string Format() => string.Join(", ", new[]
+    {
+        Line1, Line2, string.Join(" ", new[] { City, State, PostalCode }.Where(p => !string.IsNullOrWhiteSpace(p))), CountryCode
+    }.Where(p => !string.IsNullOrWhiteSpace(p)));
+}
 
 public sealed record GeoPoint(double Latitude, double Longitude)
 {

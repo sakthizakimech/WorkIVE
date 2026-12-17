@@ -10,7 +10,7 @@ public enum FieldType { String = 0, Number = 1, Money = 2, Date = 3, DateTime = 
 public sealed record DatasetField(string Name, string Label, FieldType Type, string Sql, string? MaskCategory = null, bool Groupable = true, string? Lookup = null);
 
 /// <summary>
-/// Semantic dataset over the relational model (SQL Server dialect). <see cref="FromSql"/> must alias the tenant-scoped root and include
+/// Semantic dataset over the relational model, written in T-SQL (translated by <see cref="PostgreSqlTranslator"/> on PostgreSQL). <see cref="FromSql"/> must alias the tenant-scoped root and include
 /// <c>@TenantId</c> predicates; <see cref="EmployeeIdSql"/> enables row-level data-scope filtering.
 /// </summary>
 public sealed record DatasetDefinition(string Code, string Name, string Module, string Permission, string FromSql, string? EmployeeIdSql, IReadOnlyList<DatasetField> Fields,
@@ -34,7 +34,7 @@ public static class DatasetCatalog
 
     private static IEnumerable<DatasetField> EmployeeFields() =>
     [
-        new("employeeNumber", "Employee #", FieldType.String, "e.EmployeeNumber", Groupable: false),
+        new("employeeNumber", "Employee #", FieldType.String, "e.EmployeeNumber"),
         new("employeeName", "Employee", FieldType.String, "e.DisplayName"),
         new("department", "Department", FieldType.String, "d.Name"),
         new("legalEntity", "Legal entity", FieldType.String, "le.Name"),
@@ -123,7 +123,7 @@ public static class DatasetCatalog
                 new("credit", "Credits", FieldType.Number, "CASE WHEN ll.Amount > 0 THEN ll.Amount ELSE 0 END", Groupable: false),
                 new("debit", "Debits", FieldType.Number, "CASE WHEN ll.Amount < 0 THEN -ll.Amount ELSE 0 END", Groupable: false),
                 new("expiresOn", "Expires on", FieldType.Date, "ll.ExpiresOn"),
-                new("description", "Description", FieldType.String, "ll.Description", Groupable: false),
+                new("description", "Description", FieldType.String, "ll.Notes", Groupable: false),
             ]), "entryDate"),
 
         new("attendance", "Attendance", Modules.Attendance, Permissions.Attendance.View,
@@ -159,7 +159,7 @@ public static class DatasetCatalog
             [
                 new("year", "Year", FieldType.Number, "r.Year"),
                 new("month", "Month", FieldType.Number, "r.Month"),
-                new("period", "Period", FieldType.String, "CONCAT(r.Year, '-', RIGHT('0' + CAST(r.Month AS varchar(2)), 2))"),
+                new("period", "Period", FieldType.String, "CONCAT(r.Year, '-', RIGHT(CONCAT('0', CAST(r.Month AS varchar(2))), 2))"),
                 new("runType", "Run type", FieldType.String, "r.RunType"),
                 new("runStatus", "Run status", FieldType.String, "r.RunStatus"),
                 new("payDate", "Pay date", FieldType.Date, "r.PayDate"),
@@ -184,7 +184,7 @@ public static class DatasetCatalog
             [
                 new("year", "Year", FieldType.Number, "r.Year"),
                 new("month", "Month", FieldType.Number, "r.Month"),
-                new("period", "Period", FieldType.String, "CONCAT(r.Year, '-', RIGHT('0' + CAST(r.Month AS varchar(2)), 2))"),
+                new("period", "Period", FieldType.String, "CONCAT(r.Year, '-', RIGHT(CONCAT('0', CAST(r.Month AS varchar(2))), 2))"),
                 new("runStatus", "Run status", FieldType.String, "r.RunStatus"),
                 new("componentCode", "Component", FieldType.String, "pl.ComponentCode"),
                 new("componentName", "Component name", FieldType.String, "pl.ComponentName"),

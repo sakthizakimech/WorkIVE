@@ -28,6 +28,27 @@ public class ApiTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Sign_in_page_gets_base_domains_and_tenant_branding()
+    {
+        var client = factory.CreateClient();
+        var config = await client.GetAsync("/api/v1/public/app-config.js");
+        Assert.Equal(HttpStatusCode.OK, config.StatusCode);
+        Assert.StartsWith("window.__HCM_CONFIG__={\"baseDomains\":[", await config.Content.ReadAsStringAsync());
+
+        var demo = await Json(await client.GetAsync("/api/v1/public/tenants/demo"));
+        Assert.True(demo.TryGetProperty("branding", out _));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/public/tenants/no-such-org")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Browser_errors_are_accepted_without_signing_in()
+    {
+        var client = factory.CreateClient();
+        var res = await client.PostAsJsonAsync("/api/v1/public/client-errors", new { message = "boom", stack = "at x", url = "/leave", source = "window", build = (string?)null });
+        Assert.Equal(HttpStatusCode.NoContent, res.StatusCode);
+    }
+
+    [Fact]
     public async Task Protected_endpoints_require_a_token()
     {
         var client = factory.CreateClient();
@@ -82,6 +103,93 @@ public class ApiTests(ApiFactory factory)
         var client = await factory.SignInAsync();
         var catalog = await Json(await client.GetAsync("/api/v1/reports"));
         Assert.True(catalog.GetArrayLength() >= 60, $"expected at least 60 standard reports, got {catalog.GetArrayLength()}");
+
+        var failures = new List<string>();
+        foreach (var report in catalog.EnumerateArray())
+        {
+            var response = await client.PostAsJsonAsync($"/api/v1/reports/{report.GetProperty("id").GetGuid()}/run", new { parameters = (object?)null, extraFilters = (object?)null, page = 1, pageSize = 50 });
+            if (!response.IsSuccessStatusCode) failures.Add($"{report.GetProperty("code").GetString()}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        }
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public async Task Every_dataset_field_aggregate_and_filter_operator_runs()
+    {
+        var client = await factory.SignInAsync();
+        var datasets = await Json(await client.GetAsync("/api/v1/reports/datasets"));
+        var failures = new List<string>();
+
+        async Task Preview(string dataset, string label, object spec)
+        {
+            var response = await client.PostAsJsonAsync("/api/v1/reports/preview", new { datasetCode = dataset, spec, parameters = (object?)null, pageSize = 20 });
+            if (!response.IsSuccessStatusCode) failures.Add($"{dataset} / {label}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
+        }
+
+        foreach (var ds in datasets.EnumerateArray())
+        {
+            var code = ds.GetProperty("code").GetString()!;
+            var fields = ds.GetProperty("fields").EnumerateArray()
+                .Select(f => (Name: f.GetProperty("name").GetString()!, Type: f.GetProperty("type").GetString()!, Groupable: f.GetProperty("groupable").GetBoolean()))
+                .ToList();
+
+            // Every field expression, sorted by the first column.
+            await Preview(code, "all fields", new { columns = fields.Select(f => new { field = f.Name }), sort = new[] { new { field = fields[0].Name, descending = true } } });
+
+            // Grouping with every aggregate over a numeric field (or COUNT when there is none).
+            var group = fields.FirstOrDefault(f => f.Groupable && f.Type == "String");
+            var number = fields.FirstOrDefault(f => f.Type is "Number" or "Money");
+            if (group.Name is not null)
+            {
+                var aggregates = number.Name is null ? new[] { "Count", "CountDistinct" } : new[] { "Sum", "Avg", "Count", "CountDistinct", "Min", "Max" };
+                await Preview(code, "grouped", new
+                {
+                    columns = new object[] { new { field = group.Name } }.Concat(aggregates.Select(a => (object)new { field = number.Name ?? group.Name, aggregate = a })),
+                    groupBy = new[] { group.Name },
+                    sort = new[] { new { field = group.Name } }
+                });
+            }
+
+            // Every filter operator on a field of the matching type.
+            var text = fields.FirstOrDefault(f => f.Type == "String");
+            var date = fields.FirstOrDefault(f => f.Type is "Date" or "DateTime");
+            var filters = new List<(string Label, object Filter)>();
+            if (text.Name is not null)
+            {
+                filters.Add(("contains", new { field = text.Name, op = "Contains", value = "A" }));
+                filters.Add(("startsWith", new { field = text.Name, op = "StartsWith", value = "a" }));
+                filters.Add(("eq", new { field = text.Name, op = "Eq", value = "x" }));
+                filters.Add(("neq", new { field = text.Name, op = "Neq", value = "x" }));
+                filters.Add(("in", new { field = text.Name, op = "In", value = new[] { "a", "b" } }));
+                filters.Add(("notIn", new { field = text.Name, op = "NotIn", value = new[] { "a" } }));
+                filters.Add(("isNull", new { field = text.Name, op = "IsNull" }));
+                filters.Add(("notNull", new { field = text.Name, op = "NotNull" }));
+            }
+            if (date.Name is not null)
+            {
+                filters.Add(("inLastDays", new { field = date.Name, op = "InLastDays", value = 400 }));
+                filters.Add(("inNextDays", new { field = date.Name, op = "InNextDays", value = 30 }));
+                filters.Add(("thisMonth", new { field = date.Name, op = "ThisMonth" }));
+                filters.Add(("thisYear", new { field = date.Name, op = "ThisYear" }));
+                filters.Add(("between", new { field = date.Name, op = "Between", value = "2020-01-01", value2 = "2030-12-31" }));
+                filters.Add(("gte", new { field = date.Name, op = "Gte", value = "2020-01-01" }));
+            }
+            if (number.Name is not null)
+                filters.Add(("gt", new { field = number.Name, op = "Gt", value = 0 }));
+            foreach (var (label, filter) in filters)
+                await Preview(code, label, new { columns = new[] { new { field = fields[0].Name } }, filters = new[] { filter } });
+        }
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public async Task Employee_search_is_case_insensitive()
+    {
+        var client = await factory.SignInAsync();
+        var upper = await Json(await client.GetAsync("/api/v1/employees?search=LAYLA"));
+        var lower = await Json(await client.GetAsync("/api/v1/employees?search=layla"));
+        Assert.True(upper.GetProperty("total").GetInt32() >= 1);
+        Assert.Equal(upper.GetProperty("total").GetInt32(), lower.GetProperty("total").GetInt32());
     }
 
     [Fact]

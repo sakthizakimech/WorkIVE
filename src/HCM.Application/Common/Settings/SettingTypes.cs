@@ -58,7 +58,7 @@ public sealed class PayrollSettings
     public bool IncludeLatePenalties { get; set; } = true;
     public decimal OvertimeHourlyDivisor { get; set; } = 240m; // monthly basic / divisor = hourly rate
     public string OvertimeBaseComponent { get; set; } = "BASIC";
-    public string BankFileFormat { get; set; } = "generic"; // generic | wps-sif | neft
+    public string BankFileFormat { get; set; } = "auto"; // auto (the country's usual format) | generic | wps-sif | neft | bacs | nacha | saudi-wps | giro
     public int FinancialYearStartMonth { get; set; } = 1;
 }
 

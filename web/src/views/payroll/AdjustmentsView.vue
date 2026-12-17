@@ -9,6 +9,7 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import PageHeader from '@/components/PageHeader.vue'
 import DynamicForm from '@/components/DynamicForm.vue'
+import EmployeePicker from '@/components/EmployeePicker.vue'
 import { http } from '@/api/http'
 import type { FieldDef, Model } from '@/resources/types'
 import { fmtDate, fmtMoney, monthName } from '@/utils/format'
@@ -46,6 +47,19 @@ async function importFile(e: Event) {
   importResult.value = (await notify.attempt(() => http.upload<{ imported: number; errors: string[] }>('/payroll/adjustments/import', file, { year: String(year.value), month: String(month.value) }))) ?? null
   load()
 }
+interface ArrearsLine { year: number; month: number; componentCode: string; componentName: string; paid: number; due: number; difference: number }
+interface ArrearsPreview { employeeId: string; employeeName: string; currency: string; lines: ArrearsLine[]; total: number }
+const arrearsOpen = ref(false)
+const arrearsEmployee = ref<string | null>(null)
+const arrears = ref<ArrearsPreview | null>(null)
+async function previewArrears(id: string | null) {
+  arrears.value = null
+  if (id) arrears.value = (await notify.attempt(() => http.get<ArrearsPreview>(`/payroll/arrears/${id}`))) ?? null
+}
+async function raiseArrears() {
+  const n = await notify.attempt(() => http.post<number>(`/payroll/arrears/${arrearsEmployee.value}`, { year: year.value, month: month.value }))
+  if (n !== undefined) { notify.success('payroll.arrearsRaised', { count: n }); arrearsOpen.value = false; arrears.value = null; arrearsEmployee.value = null; load() }
+}
 const template = () => exportCsv('adjustments-template', ['EmployeeNumber', 'ComponentCode', 'Amount', 'Reason'].map(key => ({ key, label: key })), [{ EmployeeNumber: 'UAE-0001', ComponentCode: 'BONUS', Amount: 1500, Reason: 'Spot award' }])
 </script>
 
@@ -56,6 +70,7 @@ const template = () => exportCsv('adjustments-template', ['EmployeeNumber', 'Com
       <Select v-model="year" :options="years" class="w-28" @update:model-value="load" />
       <Button icon="pi pi-file" text v-tooltip="$t('employees.downloadTemplate')" @click="template" />
       <label class="p-button p-component p-button-outlined cursor-pointer"><i class="pi pi-upload me-2" />{{ $t('common.import') }}<input type="file" accept=".csv,.xlsx" class="hidden" @change="importFile" /></label>
+      <Button :label="$t('payroll.arrears')" icon="pi pi-history" outlined @click="arrearsOpen = true" />
       <Button :label="$t('common.new')" icon="pi pi-plus" @click="dialog = { isRetro: false }" />
     </PageHeader>
     <Message v-if="importResult" :severity="importResult.errors.length ? 'warn' : 'success'" class="mb-4" @close="importResult = null">
@@ -77,6 +92,25 @@ const template = () => exportCsv('adjustments-template', ['EmployeeNumber', 'Com
     <Dialog :visible="!!dialog" modal :header="$t('payroll.newAdjustment')" :style="{ width: '34rem' }" :breakpoints="{ '640px': '96vw' }" @update:visible="v => !v && (dialog = null)">
       <DynamicForm v-if="dialog" :fields="fields" :model="dialog" />
       <template #footer><Button :label="$t('common.cancel')" text severity="secondary" @click="dialog = null" /><Button :label="$t('common.save')" :disabled="!dialog?.employeeId || !dialog?.componentCode || !dialog?.amount || !dialog?.reason" @click="save" /></template>
+    </Dialog>
+    <Dialog v-model:visible="arrearsOpen" modal :header="$t('payroll.arrears')" :style="{ width: '44rem' }" :breakpoints="{ '640px': '96vw' }">
+      <p class="mb-3 text-sm text-surface-500">{{ $t('payroll.arrearsHelp') }}</p>
+      <EmployeePicker v-model="arrearsEmployee" class="mb-3 w-full" @update:model-value="previewArrears" />
+      <template v-if="arrears">
+        <DataTable :value="arrears.lines" size="small">
+          <template #empty>{{ $t('payroll.noArrears') }}</template>
+          <Column :header="$t('fields.period')"><template #body="{ data }">{{ monthName(data.month, data.year) }}</template></Column>
+          <Column field="componentName" :header="$t('fields.componentCode')" />
+          <Column :header="$t('payroll.paid')"><template #body="{ data }">{{ fmtMoney(data.paid, arrears!.currency) }}</template></Column>
+          <Column :header="$t('payroll.due')"><template #body="{ data }">{{ fmtMoney(data.due, arrears!.currency) }}</template></Column>
+          <Column :header="$t('payroll.difference')"><template #body="{ data }"><span class="font-semibold" :class="data.difference < 0 ? 'text-red-600' : ''">{{ fmtMoney(data.difference, arrears!.currency) }}</span></template></Column>
+        </DataTable>
+        <p v-if="arrears.lines.length" class="mt-3 text-end font-semibold">{{ $t('common.total') }}: {{ fmtMoney(arrears.total, arrears.currency) }}</p>
+      </template>
+      <template #footer>
+        <Button :label="$t('common.cancel')" text severity="secondary" @click="arrearsOpen = false" />
+        <Button :label="$t('payroll.payArrearsIn', { period: monthName(month, year) })" :disabled="!arrears?.lines.length" @click="raiseArrears" />
+      </template>
     </Dialog>
   </div>
 </template>

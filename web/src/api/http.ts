@@ -41,11 +41,23 @@ export const auth = {
   }
 }
 
-/** acme.workive.example → "acme" (only when the app is served from a tenant subdomain). */
-function resolveTenantFromHost(): string | null {
-  const parts = location.hostname.split('.')
-  if (parts.length < 3 || /^\d+$/.test(parts[0]) || ['www', 'app', 'api'].includes(parts[0])) return null
-  return parts[0]
+declare global {
+  interface Window { __HCM_CONFIG__?: { baseDomains?: string[] } }
+}
+
+/**
+ * acme.workive.example → "acme", only when the host is a sub-domain of one of the server's base domains (App:BaseDomains,
+ * published by /api/v1/public/app-config.js). Any other host, such as a hosting provider's own domain, carries no tenant.
+ */
+export function resolveTenantFromHost(host = location.hostname, baseDomains = window.__HCM_CONFIG__?.baseDomains): string | null {
+  const h = host.toLowerCase()
+  for (const base of baseDomains ?? []) {
+    const b = base.toLowerCase()
+    if (!h.endsWith('.' + b)) continue
+    const label = h.slice(0, -(b.length + 1))
+    return label.includes('.') || ['www', 'app', 'api'].includes(label) ? null : label
+  }
+  return null
 }
 
 export async function refreshSession(): Promise<boolean> {
@@ -102,7 +114,8 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   }
   if (!res.ok) throw await toError(res)
   if (opts.raw) return res as unknown as T
-  if (res.status === 204) return undefined as T
+  // null, not undefined: callers use `attempt(...) !== undefined` to tell success from failure.
+  if (res.status === 204) return null as T
   const type = res.headers.get('content-type') ?? ''
   if (type.includes('json')) return (await res.json()) as T
   return (await res.text()) as unknown as T

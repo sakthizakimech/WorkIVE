@@ -524,6 +524,9 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    TaxDeclarationStatus: { Draft: 'Draft', Submitted: 'Submitted', Verified: 'Verified', Rejected: 'Rejected' },
+    IndiaTaxRegime: { New: 'New regime', Old: 'Old regime' },
+    UsFilingStatus: { Single: 'Single or married filing separately', MarriedJointly: 'Married filing jointly', HeadOfHousehold: 'Head of household' },
     AccrualFrequency: {
       AnnualUpfront: 'Annual (upfront)',
       Monthly: 'Monthly',
@@ -590,6 +593,10 @@ export default {
       WeeklyOff: 'Weekly off'
     },
     BankFileFormat: {
+      Bacs: 'BACS (UK)',
+      Giro: 'GIRO (Singapore)',
+      Nacha: 'NACHA ACH (US)',
+      SaudiWps: 'WPS Mudad (Saudi Arabia)',
       Generic: 'Generic CSV',
       Neft: 'NEFT',
       WpsSif: 'WPS (SIF)'
@@ -1692,7 +1699,61 @@ export default {
     types: 'Leave types',
     upcomingHolidays: 'Upcoming holidays'
   },
+  yearEnd: {
+    subtitle: 'Form 16, P60, W-2, IR8A and salary certificates from locked payroll',
+    taxYear: 'Tax year', summary: 'Summary (Excel)', empty: 'No locked payroll for this entity in the tax year', periods: 'Pay periods', tax: 'Income tax',
+    mine: 'Year-end tax statements', periodsCount: '{n} pay periods', inProgress: 'tax year in progress'
+  },
+  tax: {
+    subtitle: 'Your tax details for the year. Payroll uses them to work out the tax taken from your pay.',
+    notApplicable: 'Your country needs no tax details from you. Tax is worked out from your pay.',
+    taxYear: 'Tax year',
+    regime: 'Tax regime',
+    regimeHint: 'The new regime has lower rates and almost no deductions. The old regime allows the deductions below.',
+    declarations: 'Investment declaration',
+    declarationHint: 'Planned amounts for the whole tax year. Payroll may ask for proof before the year ends.',
+    s80C: 'Section 80C (PPF, ELSS, life insurance, tuition fees; up to 1,50,000)',
+    s80CCD1B: 'Section 80CCD(1B), additional NPS (up to 50,000)',
+    s80D: 'Section 80D, health insurance (up to 1,00,000)',
+    s80E: 'Section 80E, education loan interest',
+    s80G: 'Section 80G, qualifying donations',
+    s24B: 'Home loan interest, self-occupied (up to 2,00,000)',
+    rent: 'Rent paid in the year (for the HRA exemption)',
+    metro: 'The rented home is in a metro city (Delhi, Mumbai, Kolkata, Chennai)',
+    total: 'Total declared',
+    saveDraft: 'Save draft',
+    submit: 'Submit for verification',
+    submittedOn: 'Submitted {date}',
+    verifiedNote: 'Payroll verified this declaration. Changing it sends it back for verification.',
+    rejectedNote: 'Payroll returned this declaration: {note}',
+    ukTaxCode: 'Tax code',
+    ukTaxCodeHint: 'From HMRC (P45, P6 or P9 notice), for example 1257L, BR, D0 or 1257L M1.',
+    studentLoans: 'Student and postgraduate loans',
+    studentLoansHint: 'Plans named on the HMRC start notice (SL1) or by the employee on their starter checklist.',
+    setByPayroll: 'Payroll keeps these up to date from HMRC notices. Ask payroll if they look wrong.',
+    defaultCode: '1257L (standard, used until payroll sets yours)',
+    w4: 'Form W-4',
+    w4Hint: 'Your federal withholding elections. Change them whenever your situation changes.',
+    filingStatus: 'Filing status (step 1c)',
+    dependentsCredit: 'Credit for dependents per year (step 3)',
+    otherIncome: 'Other income per year (step 4a)',
+    deductions: 'Deductions per year beyond the standard deduction (step 4b)',
+    extraWithholding: 'Extra withholding each pay period (step 4c)',
+    verify: 'Verify',
+    reject: 'Return',
+    rejectReason: 'Why is it returned?',
+    declaredTotal: 'Declared',
+    country: 'Country',
+    saved: 'Tax details saved',
+    submitted: 'Declaration submitted to payroll',
+    reviewed: 'Declaration reviewed',
+    edit: 'Tax profile: {name}',
+    countries: { GB: 'United Kingdom', IN: 'India', US: 'United States' }
+  },
   nav: {
+    myTax: 'My tax',
+    yearEnd: 'Year-end statements',
+    taxProfiles: 'Tax profiles',
     adjustments: 'Adjustments',
     announcements: 'Announcements',
     apiKeys: 'API keys',
@@ -1794,6 +1855,19 @@ export default {
     teams: 'Teams'
   },
   payroll: {
+    bankFileDefault: 'Bank file (country format)',
+    arrears: 'Salary arrears',
+    arrearsHelp: 'Compares months already paid with the current salary history (for example after a backdated raise) and pays the difference as retro adjustments.',
+    noArrears: 'No arrears: paid months match the salary history.',
+    paid: 'Paid', due: 'Due',
+    payArrearsIn: 'Pay in {period}',
+    arrearsRaised: '{count} arrears adjustments added',
+    bankFileAs: 'Bank file: {format}',
+    returnFile: 'Return: {name}',
+    returns: {
+      'epf-ecr': 'EPF ECR', esi: 'ESI contribution', pt: 'Professional tax', tds: 'TDS (salary)', gosi: 'GOSI contributions',
+      cpf: 'CPF contributions', fps: 'FPS data (RTI)', 'payroll-tax': 'Payroll tax summary', gpssa: 'GPSSA contributions'
+    },
     addComponent: 'Add component',
     adjustmentsSubtitle: 'One-time earnings and deductions for a pay period',
     applyStructure: 'Apply structure',

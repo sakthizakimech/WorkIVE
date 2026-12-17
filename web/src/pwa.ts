@@ -4,7 +4,16 @@ import { offlinePunches } from '@/utils/offlinePunches'
 /** Registers the service worker (offline shell, push notifications) and replays offline punches on reconnect. */
 export function registerServiceWorker() {
   if (import.meta.env.DEV || !('serviceWorker' in navigator)) return
+  // On a first visit there is no old version to replace, so taking control must not reload the page.
+  const hadController = !!navigator.serviceWorker.controller
   registerSW({ immediate: true })
+  // When a new version takes control of this page, load it, so an old cached copy never keeps running.
+  let reloaded = false
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded || !hadController) return
+    reloaded = true
+    window.location.reload()
+  })
   window.addEventListener('online', () => { offlinePunches.sync().catch(() => undefined) })
 }
 

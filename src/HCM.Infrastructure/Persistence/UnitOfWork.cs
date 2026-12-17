@@ -103,6 +103,10 @@ public sealed class UnitOfWork(HcmDbContext db, IPublisher publisher, ICurrentUs
                             child.State = EntityState.Unchanged;
                     break;
             }
+            // PostgreSQL has no rowversion column: issue a new optimistic-concurrency token for every written row
+            // (the original value still guards the UPDATE's WHERE clause).
+            if (db.IsPostgreSql && entry.State is EntityState.Added or EntityState.Modified)
+                entry.Entity.RowVersion = Guid.NewGuid().ToByteArray();
         }
     }
 

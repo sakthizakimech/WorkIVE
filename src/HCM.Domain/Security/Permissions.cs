@@ -78,6 +78,7 @@ public static class Permissions
         public const string LoanManage = "Payroll.Loan.Manage";
         public const string Export = "Payroll.Run.Export";
         public const string SettlementManage = "Payroll.Settlement.Manage";
+        public const string TaxProfileManage = "Payroll.TaxProfile.Manage";
     }
     public static class Assets
     {

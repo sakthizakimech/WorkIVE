@@ -66,6 +66,9 @@ public sealed class UserGroup : TenantEntity, IAggregateRoot
         foreach (var code in list) _permissions.Add(new GroupPermission(TenantId, code));
     }
 
+    /// <summary>Adds permissions, keeping the ones the group already has.</summary>
+    public void GrantPermissions(IEnumerable<string> codes) => SetPermissions(_permissions.Select(p => p.PermissionCode).Concat(codes));
+
     public void AddMember(Guid userId, DataScope? scope = null, string? scopeValue = null)
     {
         var existing = _members.FirstOrDefault(m => m.UserId == userId);

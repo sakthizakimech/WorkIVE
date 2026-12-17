@@ -54,5 +54,5 @@ export default defineConfig({
     }
   },
   build: { outDir: 'dist', sourcemap: false, chunkSizeWarningLimit: 1500 },
-  test: { environment: 'jsdom', globals: true }
+  test: { environment: 'jsdom', globals: true, include: ['src/**/*.spec.ts'] }
 })
