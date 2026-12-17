@@ -25,7 +25,7 @@ public enum BankFileFormat { Generic = 0, WpsSif = 1, Neft = 2, Bacs = 3, Nacha 
 /// Without an explicit format, the legal entity's setting applies, then the country's usual format.
 /// </summary>
 [RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
-public sealed record ExportBankFileQuery(Guid RunId, BankFileFormat? Format) : IQuery<FileDto>;
+public sealed record ExportBankFileQuery(Guid RunId, BankFileFormat? Format) : IQuery<FileDto>, IPayrollRunRequest;
 
 internal sealed class ExportBankFileHandler(IReadStore db, IFieldEncryptor encryptor, ISettingsResolver settings, IClock clock) : IRequestHandler<ExportBankFileQuery, FileDto>
 {
@@ -246,7 +246,7 @@ internal sealed class ExportBankFileHandler(IReadStore db, IFieldEncryptor encry
 
 /// <summary>Payroll register: one row per employee, one column per component.</summary>
 [RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
-public sealed record ExportPayrollRegisterQuery(Guid RunId, string Format = "xlsx") : IQuery<FileDto>;
+public sealed record ExportPayrollRegisterQuery(Guid RunId, string Format = "xlsx") : IQuery<FileDto>, IPayrollRunRequest;
 
 internal sealed class ExportPayrollRegisterHandler(IReadStore db, ISpreadsheetService sheets, Common.Security.IAccessService access) : IRequestHandler<ExportPayrollRegisterQuery, FileDto>
 {
@@ -279,7 +279,7 @@ internal sealed class ExportPayrollRegisterHandler(IReadStore db, ISpreadsheetSe
 /// <summary>GL journal: debits per expense account/cost center, credits to net-pay payable and deduction liabilities.</summary>
 [RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
 public sealed record ExportPayrollJournalQuery(Guid RunId, string SalaryPayableAccount = "2100", string DefaultExpenseAccount = "6000", string DefaultLiabilityAccount = "2200")
-    : IQuery<FileDto>;
+    : IQuery<FileDto>, IPayrollRunRequest;
 
 internal sealed class ExportPayrollJournalHandler(IReadStore db, ISpreadsheetService sheets) : IRequestHandler<ExportPayrollJournalQuery, FileDto>
 {

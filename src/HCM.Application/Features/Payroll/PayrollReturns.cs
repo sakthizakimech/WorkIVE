@@ -37,7 +37,7 @@ public static class StatutoryReturns
 }
 
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record ListStatutoryReturnsQuery(Guid RunId) : IQuery<IReadOnlyList<StatutoryReturnInfo>>;
+public sealed record ListStatutoryReturnsQuery(Guid RunId) : IQuery<IReadOnlyList<StatutoryReturnInfo>>, IPayrollRunRequest;
 
 internal sealed class ListStatutoryReturnsHandler(IReadStore db) : IRequestHandler<ListStatutoryReturnsQuery, IReadOnlyList<StatutoryReturnInfo>>
 {
@@ -50,7 +50,7 @@ internal sealed class ListStatutoryReturnsHandler(IReadStore db) : IRequestHandl
 }
 
 [RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
-public sealed record ExportStatutoryReturnQuery(Guid RunId, string Kind) : IQuery<FileDto>;
+public sealed record ExportStatutoryReturnQuery(Guid RunId, string Kind) : IQuery<FileDto>, IPayrollRunRequest;
 
 internal sealed class ExportStatutoryReturnHandler(IReadStore db, IFieldEncryptor encryptor, ISpreadsheetService sheets, IPayrollCountryRuleRegistry rules) : IRequestHandler<ExportStatutoryReturnQuery, FileDto>
 {

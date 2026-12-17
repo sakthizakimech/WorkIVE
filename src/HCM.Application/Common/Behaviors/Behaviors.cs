@@ -5,6 +5,7 @@ using HCM.Application.Common.Abstractions;
 using HCM.Application.Common.Security;
 using HCM.Domain.Common;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace HCM.Application.Common.Behaviors;
@@ -71,6 +72,36 @@ public sealed class AuthorizationBehavior<TRequest, TResponse>(ICurrentUser user
             foreach (var p in attr.Permissions)
                 if (await access.HasPermissionAsync(p, ct)) { ok = true; break; }
             if (!ok) throw new ForbiddenException($"Missing permission: {string.Join(" or ", attr.Permissions)}.");
+        }
+        return await next(ct);
+    }
+}
+
+/// <summary>Company-level access: the user's permission must reach the legal entity a request is about (see <see cref="ILegalEntityRequest"/>).</summary>
+public sealed class EntityScopeBehavior<TRequest, TResponse>(ITenantContext tenant, IAccessService access, IReadStore db) : IPipelineBehavior<TRequest, TResponse>
+    where TRequest : notnull
+{
+    private static readonly string[] Permissions = typeof(TRequest).GetCustomAttributes<RequirePermissionAttribute>().SelectMany(a => a.Permissions).Distinct().ToArray();
+    private static readonly bool TenantWide = typeof(TRequest).GetCustomAttribute<TenantWideAttribute>() is not null;
+    private static readonly bool Scoped = TenantWide || typeof(ILegalEntityRequest).IsAssignableFrom(typeof(TRequest))
+        || typeof(IPayrollRunRequest).IsAssignableFrom(typeof(TRequest)) || typeof(IDepartmentRequest).IsAssignableFrom(typeof(TRequest));
+
+    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken ct)
+    {
+        if (!Scoped || Permissions.Length == 0 || tenant.TenantId is null) return await next(ct);
+        if (TenantWide) await access.EnsureLegalEntityAsync(null, Permissions, ct);
+        if (request is ILegalEntityRequest le) await access.EnsureLegalEntityAsync(le.TargetLegalEntityId, Permissions, ct);
+        if (request is IPayrollRunRequest run)
+        {
+            var entity = await db.Query<Domain.Payroll.PayrollRun>().Where(r => r.Id == run.RunId).Select(r => (Guid?)r.LegalEntityId).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("PayrollRun", run.RunId);
+            await access.EnsureLegalEntityAsync(entity, Permissions, ct);
+        }
+        if (request is IDepartmentRequest dept)
+        {
+            var entity = await db.Query<Domain.Organization.Department>().Where(d => d.Id == dept.TargetDepartmentId).Select(d => (Guid?)d.LegalEntityId).FirstOrDefaultAsync(ct)
+                ?? throw new NotFoundException("Department", dept.TargetDepartmentId);
+            await access.EnsureLegalEntityAsync(entity, Permissions, ct);
         }
         return await next(ct);
     }

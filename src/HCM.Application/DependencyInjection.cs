@@ -39,6 +39,7 @@ public static class DependencyInjection
             cfg.AddOpenBehavior(typeof(LoggingBehavior<,>));
             cfg.AddOpenBehavior(typeof(TenantBehavior<,>));
             cfg.AddOpenBehavior(typeof(AuthorizationBehavior<,>));
+            cfg.AddOpenBehavior(typeof(EntityScopeBehavior<,>));
             cfg.AddOpenBehavior(typeof(FeatureGateBehavior<,>));
             cfg.AddOpenBehavior(typeof(ValidationBehavior<,>));
             cfg.AddOpenBehavior(typeof(TransactionBehavior<,>));
@@ -56,6 +57,7 @@ public static class DependencyInjection
 
         // Security, entitlements and configuration
         services.AddScoped<IAccessService, AccessService>();
+        services.AddScoped<IScopeResolver, ScopeResolver>();
         services.AddScoped<IFeatureGate, FeatureGate>();
         services.AddScoped<ISettingsResolver, SettingsResolver>();
         services.AddScoped(typeof(ISettingsProvider<>), typeof(SettingsProvider<>));

@@ -35,3 +35,28 @@ public sealed class AllowAnonymousRequestAttribute : Attribute;
 /// <summary>Platform super-admin only.</summary>
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class RequirePlatformAdminAttribute : Attribute;
+
+/// <summary>Configuration that applies to the whole company: only users whose permission reaches every legal entity may change it.</summary>
+[AttributeUsage(AttributeTargets.Class)]
+public sealed class TenantWideAttribute : Attribute;
+
+/// <summary>
+/// A request about one legal entity (payroll run, company setup); the user's permission must reach that entity.
+/// A null target means a company-wide item, which needs access to every legal entity.
+/// </summary>
+public interface ILegalEntityRequest
+{
+    Guid? TargetLegalEntityId { get; }
+}
+
+/// <summary>A request about one payroll run; the user's permission must reach the run's legal entity.</summary>
+public interface IPayrollRunRequest
+{
+    Guid RunId { get; }
+}
+
+/// <summary>A request about a department (teams, positions); the user's permission must reach the department's legal entity.</summary>
+public interface IDepartmentRequest
+{
+    Guid TargetDepartmentId { get; }
+}

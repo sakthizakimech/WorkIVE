@@ -9587,9 +9587,17 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("status");
 
+                    b.Property<Guid?>("SubjectEmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subjectemployeeid");
+
                     b.Property<Guid>("SubjectId")
                         .HasColumnType("uuid")
                         .HasColumnName("subjectid");
+
+                    b.Property<Guid?>("SubjectLegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subjectlegalentityid");
 
                     b.Property<string>("SubjectSummary")
                         .HasColumnType("citext")

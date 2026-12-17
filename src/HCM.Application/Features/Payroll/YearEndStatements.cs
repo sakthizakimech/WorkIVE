@@ -243,7 +243,10 @@ internal static class YearEndFiles
 }
 
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record ListYearEndStatementsQuery(Guid LegalEntityId, int TaxYear) : IQuery<YearEndListDto>;
+public sealed record ListYearEndStatementsQuery(Guid LegalEntityId, int TaxYear) : IQuery<YearEndListDto>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 
 internal sealed class ListYearEndStatementsHandler(IReadStore db, YearEndBuilder builder, IAccessService access) : IRequestHandler<ListYearEndStatementsQuery, YearEndListDto>
 {
@@ -260,7 +263,10 @@ internal sealed class ListYearEndStatementsHandler(IReadStore db, YearEndBuilder
 }
 
 [RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
-public sealed record ExportYearEndSummaryQuery(Guid LegalEntityId, int TaxYear) : IQuery<FileDto>;
+public sealed record ExportYearEndSummaryQuery(Guid LegalEntityId, int TaxYear) : IQuery<FileDto>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 
 internal sealed class ExportYearEndSummaryHandler(YearEndBuilder builder, IAccessService access, ISpreadsheetService sheets) : IRequestHandler<ExportYearEndSummaryQuery, FileDto>
 {

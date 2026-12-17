@@ -2,6 +2,7 @@ using FluentValidation;
 using HCM.Application.Common.Abstractions;
 using HCM.Application.Common.Behaviors;
 using HCM.Application.Common.Models;
+using HCM.Application.Common.Security;
 using HCM.Domain.Common;
 using HCM.Domain.Employees;
 using HCM.Domain.Organization;
@@ -38,7 +39,10 @@ internal sealed class ListLegalEntitiesHandler(IReadStore db) : IRequestHandler<
 
 [RequirePermission(Permissions.Organization.Manage)]
 public sealed record SaveLegalEntityCommand(Guid? Id, string Code, string Name, string CountryCode, string BaseCurrency, string TimeZone, string? RegistrationNumber,
-    string? TaxNumber, Address? Address, string? EmployerBankId, string? PayerBankRoutingCode, string? PayerIban, bool IsActive = true, Guid? ParentId = null) : ICommand<Guid>;
+    string? TaxNumber, Address? Address, string? EmployerBankId, string? PayerBankRoutingCode, string? PayerIban, bool IsActive = true, Guid? ParentId = null) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => Id;
+}
 
 public sealed class SaveLegalEntityValidator : AbstractValidator<SaveLegalEntityCommand>
 {
@@ -95,7 +99,10 @@ internal sealed class ListBranchesHandler(IReadStore db) : IRequestHandler<ListB
 }
 
 [RequirePermission(Permissions.Organization.Manage)]
-public sealed record SaveBranchCommand(Guid? Id, Guid LegalEntityId, string Code, string Name, string TimeZone, Address? Address, Geofence? Geofence, Guid? HolidayCalendarId, bool IsActive = true) : ICommand<Guid>;
+public sealed record SaveBranchCommand(Guid? Id, Guid LegalEntityId, string Code, string Name, string TimeZone, Address? Address, Geofence? Geofence, Guid? HolidayCalendarId, bool IsActive = true) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 public sealed class SaveBranchValidator : AbstractValidator<SaveBranchCommand>
 {
     public SaveBranchValidator()
@@ -139,7 +146,10 @@ internal sealed class ListDepartmentsHandler(IReadStore db) : IRequestHandler<Li
 }
 
 [RequirePermission(Permissions.Organization.Manage)]
-public sealed record SaveDepartmentCommand(Guid? Id, Guid LegalEntityId, string Code, string Name, Guid? ParentId, Guid? BranchId, Guid? CostCenterId, Guid? HeadEmployeeId, bool IsActive = true) : ICommand<Guid>;
+public sealed record SaveDepartmentCommand(Guid? Id, Guid LegalEntityId, string Code, string Name, Guid? ParentId, Guid? BranchId, Guid? CostCenterId, Guid? HeadEmployeeId, bool IsActive = true) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 public sealed class SaveDepartmentValidator : AbstractValidator<SaveDepartmentCommand>
 {
     public SaveDepartmentValidator() { RuleFor(x => x.Code).NotEmpty().MaximumLength(30); RuleFor(x => x.Name).NotEmpty().MaximumLength(200); RuleFor(x => x.LegalEntityId).NotEmpty(); }
@@ -186,7 +196,10 @@ internal sealed class ListTeamsHandler(IReadStore db) : IRequestHandler<ListTeam
 }
 
 [RequirePermission(Permissions.Organization.Manage)]
-public sealed record SaveTeamCommand(Guid? Id, Guid DepartmentId, string Name, Guid? LeadEmployeeId, bool IsActive = true) : ICommand<Guid>;
+public sealed record SaveTeamCommand(Guid? Id, Guid DepartmentId, string Name, Guid? LeadEmployeeId, bool IsActive = true) : ICommand<Guid>, IDepartmentRequest
+{
+    Guid IDepartmentRequest.TargetDepartmentId => DepartmentId;
+}
 internal sealed class SaveTeamHandler(IRepository<Team> repo, ITenantContext tenant) : IRequestHandler<SaveTeamCommand, Guid>
 {
     public async Task<Guid> Handle(SaveTeamCommand c, CancellationToken ct)
@@ -207,7 +220,10 @@ internal sealed class ListCostCentersHandler(IReadStore db) : IRequestHandler<Li
 }
 
 [RequirePermission(Permissions.Organization.Manage)]
-public sealed record SaveCostCenterCommand(Guid? Id, string Code, string Name, Guid? LegalEntityId, string? GlAccount, bool IsActive = true) : ICommand<Guid>;
+public sealed record SaveCostCenterCommand(Guid? Id, string Code, string Name, Guid? LegalEntityId, string? GlAccount, bool IsActive = true) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 internal sealed class SaveCostCenterHandler(IRepository<CostCenter> repo, ITenantContext tenant) : IRequestHandler<SaveCostCenterCommand, Guid>
 {
     public async Task<Guid> Handle(SaveCostCenterCommand c, CancellationToken ct)
@@ -231,7 +247,7 @@ internal sealed class ListGradesHandler(IReadStore db) : IRequestHandler<ListGra
         await db.Query<Grade>().OrderBy(x => x.Level).Select(x => new GradeDto(x.Id, x.Code, x.Name, x.Level, x.MinSalary, x.MaxSalary, x.Currency, x.IsActive)).ToListAsync(ct);
 }
 
-[RequirePermission(Permissions.Organization.Manage)]
+[RequirePermission(Permissions.Organization.Manage), TenantWide]
 public sealed record SaveGradeCommand(Guid? Id, string Code, string Name, int Level, decimal? MinSalary, decimal? MaxSalary, string? Currency, bool IsActive = true) : ICommand<Guid>;
 internal sealed class SaveGradeHandler(IRepository<Grade> repo, ITenantContext tenant) : IRequestHandler<SaveGradeCommand, Guid>
 {
@@ -259,7 +275,10 @@ internal sealed class ListPositionsHandler(IReadStore db) : IRequestHandler<List
 }
 
 [RequirePermission(Permissions.Organization.Manage)]
-public sealed record SavePositionCommand(Guid? Id, string Code, LocalizedText Title, Guid DepartmentId, Guid? GradeId, Guid? ReportsToPositionId, int Headcount, bool IsActive = true) : ICommand<Guid>;
+public sealed record SavePositionCommand(Guid? Id, string Code, LocalizedText Title, Guid DepartmentId, Guid? GradeId, Guid? ReportsToPositionId, int Headcount, bool IsActive = true) : ICommand<Guid>, IDepartmentRequest
+{
+    Guid IDepartmentRequest.TargetDepartmentId => DepartmentId;
+}
 internal sealed class SavePositionHandler(IRepository<Position> repo, ITenantContext tenant) : IRequestHandler<SavePositionCommand, Guid>
 {
     public async Task<Guid> Handle(SavePositionCommand c, CancellationToken ct)
@@ -281,10 +300,22 @@ public enum OrgUnitType { LegalEntity, Branch, Department, Team, CostCenter, Gra
 [RequirePermission(Permissions.Organization.Manage)]
 public sealed record DeleteOrgUnitCommand(OrgUnitType Type, Guid Id) : ICommand;
 internal sealed class DeleteOrgUnitHandler(IRepository<LegalEntity> le, IRepository<Branch> br, IRepository<Department> dep, IRepository<Team> team,
-    IRepository<CostCenter> cc, IRepository<Grade> grade, IRepository<Position> pos, IReadStore db) : IRequestHandler<DeleteOrgUnitCommand>
+    IRepository<CostCenter> cc, IRepository<Grade> grade, IRepository<Position> pos, IReadStore db, IAccessService access) : IRequestHandler<DeleteOrgUnitCommand>
 {
     public async Task Handle(DeleteOrgUnitCommand c, CancellationToken ct)
     {
+        // The unit's legal entity must be within the user's reach; grades (and cost centres without an entity) are company-wide.
+        Guid? entity = c.Type switch
+        {
+            OrgUnitType.LegalEntity => c.Id,
+            OrgUnitType.Branch => await db.Query<Branch>().Where(x => x.Id == c.Id).Select(x => (Guid?)x.LegalEntityId).FirstOrDefaultAsync(ct),
+            OrgUnitType.Department => await db.Query<Department>().Where(x => x.Id == c.Id).Select(x => (Guid?)x.LegalEntityId).FirstOrDefaultAsync(ct),
+            OrgUnitType.Team => await (from t in db.Query<Team>() join d in db.Query<Department>() on t.DepartmentId equals d.Id where t.Id == c.Id select (Guid?)d.LegalEntityId).FirstOrDefaultAsync(ct),
+            OrgUnitType.Position => await (from p in db.Query<Position>() join d in db.Query<Department>() on p.DepartmentId equals d.Id where p.Id == c.Id select (Guid?)d.LegalEntityId).FirstOrDefaultAsync(ct),
+            OrgUnitType.CostCenter => await db.Query<CostCenter>().Where(x => x.Id == c.Id).Select(x => x.LegalEntityId).FirstOrDefaultAsync(ct),
+            _ => null
+        };
+        await access.EnsureLegalEntityAsync(entity, [Permissions.Organization.Manage], ct);
         var inUse = c.Type switch
         {
             OrgUnitType.LegalEntity => await db.Query<Employee>().AnyAsync(e => e.LegalEntityId == c.Id, ct),

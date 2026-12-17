@@ -73,7 +73,7 @@ internal sealed class ListDimensionValuesHandler(ISender sender) : IRequestHandl
             .SelectMany(d => d.Values.Select(v => new DimensionValueRowDto(v.Id, d.Id, d.Code, d.Name, v.Code, v.Name, v.ParentId, v.ExternalCode, v.IsActive, v.EmployeeCount))).ToList();
 }
 
-[RequirePermission(Permissions.Organization.Manage)]
+[RequirePermission(Permissions.Organization.Manage), TenantWide]
 public sealed record SaveDimensionCommand(Guid? Id, string Code, LocalizedText Name, string? Description, bool IsRequired, bool InJournal, int Order, bool IsActive = true) : ICommand<Guid>;
 
 public sealed class SaveDimensionValidator : AbstractValidator<SaveDimensionCommand>
@@ -102,7 +102,7 @@ internal sealed class SaveDimensionHandler(IRepository<Dimension> repo, ITenantC
     }
 }
 
-[RequirePermission(Permissions.Organization.Manage)]
+[RequirePermission(Permissions.Organization.Manage), TenantWide]
 public sealed record SaveDimensionValueCommand(Guid? Id, Guid DimensionId, string Code, LocalizedText Name, Guid? ParentId, string? ExternalCode, bool IsActive = true) : ICommand<Guid>;
 
 public sealed class SaveDimensionValueValidator : AbstractValidator<SaveDimensionValueCommand>
@@ -138,7 +138,7 @@ internal sealed class SaveDimensionValueHandler(IRepository<DimensionValue> repo
 
 public enum DimensionItemType { Dimension, Value, Region }
 
-[RequirePermission(Permissions.Organization.Manage)]
+[RequirePermission(Permissions.Organization.Manage), TenantWide]
 public sealed record DeleteDimensionItemCommand(DimensionItemType Type, Guid Id) : ICommand;
 
 internal sealed class DeleteDimensionItemHandler(IRepository<Dimension> dims, IRepository<DimensionValue> values, IRepository<Region> regions, IReadStore db)
@@ -174,7 +174,7 @@ internal sealed class ListRegionsHandler(IReadStore db) : IRequestHandler<ListRe
         (await db.Query<Region>().OrderBy(r => r.Code).ToListAsync(ct)).Select(r => new RegionDto(r.Id, r.Code, r.Name, r.ParentId, r.CountryCodes, r.IsActive)).ToList();
 }
 
-[RequirePermission(Permissions.Organization.Manage)]
+[RequirePermission(Permissions.Organization.Manage), TenantWide]
 public sealed record SaveRegionCommand(Guid? Id, string Code, LocalizedText Name, Guid? ParentId, List<string> CountryCodes, bool IsActive = true) : ICommand<Guid>;
 
 public sealed class SaveRegionValidator : AbstractValidator<SaveRegionCommand>

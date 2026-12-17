@@ -38,7 +38,7 @@ internal sealed class ListPayComponentsHandler(IReadStore db) : IRequestHandler<
         c.IsSystem, c.IsActive);
 }
 
-[RequirePermission(Permissions.Payroll.ComponentManage), RequireModule(Modules.Payroll)]
+[RequirePermission(Permissions.Payroll.ComponentManage), RequireModule(Modules.Payroll), TenantWide]
 public sealed record SavePayComponentCommand(Guid? Id, string Code, LocalizedText Name, PayComponentType Type, CalculationMethod Method, string? Formula, string? BaseComponentCode,
     decimal? Percentage, bool IsTaxable, bool IsRecurring, bool IsProrated, bool CountsForGratuity, bool CountsForSocialSecurity, bool ShowOnPayslip, int PayslipOrder,
     int CalculationOrder, RoundingRule Rounding, int RoundingDecimals, string? GlAccount, string? CountryCode, bool IsActive) : ICommand<Guid>;
@@ -82,7 +82,7 @@ internal sealed class SavePayComponentHandler(IRepository<PayComponent> repo, IR
     }
 }
 
-[RequirePermission(Permissions.Payroll.ComponentManage), RequireModule(Modules.Payroll)]
+[RequirePermission(Permissions.Payroll.ComponentManage), RequireModule(Modules.Payroll), TenantWide]
 public sealed record DeletePayComponentCommand(Guid Id) : ICommand;
 
 internal sealed class DeletePayComponentHandler(IRepository<PayComponent> repo, IReadStore db) : IRequestHandler<DeletePayComponentCommand>
@@ -139,7 +139,10 @@ internal sealed class ListSalaryStructuresHandler(IReadStore db) : IRequestHandl
 
 [RequirePermission(Permissions.Payroll.StructureManage), RequireModule(Modules.Payroll)]
 public sealed record SaveSalaryStructureCommand(Guid? Id, string Code, string Name, Guid? LegalEntityId, Guid? GradeId, string Currency, bool IsActive,
-    IReadOnlyList<SalaryStructureLineDto> Lines) : ICommand<Guid>;
+    IReadOnlyList<SalaryStructureLineDto> Lines) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 
 public sealed class SaveSalaryStructureValidator : AbstractValidator<SaveSalaryStructureCommand>
 {

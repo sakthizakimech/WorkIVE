@@ -7737,7 +7737,13 @@ namespace HCM.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<Guid?>("SubjectEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("SubjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SubjectLegalEntityId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("SubjectSummary")

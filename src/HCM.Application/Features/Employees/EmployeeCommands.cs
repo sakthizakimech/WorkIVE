@@ -60,7 +60,7 @@ public sealed class HireEmployeeValidator : AbstractValidator<HireEmployeeComman
 
 internal sealed class HireEmployeeHandler(
     IRepository<Employee> employees, IReadStore db, ITenantContext tenant, IFeatureGate gate, INumberSequenceService sequences,
-    ICustomFieldValidator customFields, ISettingsProvider<EmployeeSettings> settings, IIdentityService identity) : IRequestHandler<HireEmployeeCommand, HireEmployeeResult>
+    ICustomFieldValidator customFields, ISettingsProvider<EmployeeSettings> settings, IIdentityService identity, IAccessService access) : IRequestHandler<HireEmployeeCommand, HireEmployeeResult>
 {
     public async Task<HireEmployeeResult> Handle(HireEmployeeCommand c, CancellationToken ct)
     {
@@ -99,7 +99,11 @@ internal sealed class HireEmployeeHandler(
         foreach (var task in cfg.DefaultOnboardingTasks)
             employee.AddChecklistItem(ChecklistKind.Onboarding, task, "HR", c.HireDate.AddDays(7 + order++), false);
 
+        // HR scoped to some entities, countries or departments may only hire into them.
+        await EmployeeScope.EnsureWithinAsync(access, employee, Permissions.Employees.Create, ct);
         await employees.AddAsync(employee, ct);
+        // The manager may now have their first report (implicit line-manager access) and reporting trees change.
+        if (c.ManagerId is not null || c.FunctionalManagerId is not null) await access.InvalidateAsync(tenantId, null, ct);
 
         CreatedUser? user = null;
         if (c.CreateUserAccount && cfg.AutoCreateUserOnHire)
@@ -320,7 +324,20 @@ internal sealed class ChangeJobHandler(IRepository<Employee> repo, IRepository<E
             return new UpdateResult(false, request.Id);
         }
         await JobChangeApplier.ApplyAsync(e, c, db, ct);
+        await EmployeeScope.EnsureWithinAsync(access, e, permission, ct);
+        await access.InvalidateAsync(tenant.RequireTenantId(), null, ct);
         return new UpdateResult(true, null);
+    }
+}
+
+internal static class EmployeeScope
+{
+    /// <summary>Throws unless the employee, as changed in memory, is within the user's scope for the permission (hire into, transfer to).</summary>
+    public static async Task EnsureWithinAsync(IAccessService access, Employee employee, string permission, CancellationToken ct)
+    {
+        var filter = await access.EmployeeFilterAsync(permission, ct);
+        if (!filter.Compile()(employee))
+            throw new ForbiddenException("The legal entity, department or other unit chosen is outside your access.");
     }
 }
 

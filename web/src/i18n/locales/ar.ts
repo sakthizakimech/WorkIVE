@@ -1,6 +1,8 @@
 /* Built-in Arabic UI strings. Tenants can re-word any of them in Admin → Templates → Translations. */
 export default {
   admin: {
+    scopeOwnUnit: 'فارغ = وحدة العضو نفسه',
+    scopeHelp: 'تشمل الإدارة والكيان القانوني والمنطقة والبُعد كل ما تحت الوحدات المختارة. يشمل الفريق المرؤوسين المباشرين وغير المباشرين، والفريق بجميع المستويات كامل الشجرة. المستخدمون بدون سجل موظف يحتاجون إلى الكل أو قيم صريحة.',
     addLevel: 'إضافة مستوى',
     addValue: 'إضافة قيمة',
     admin: 'مسؤول',
@@ -555,6 +557,7 @@ export default {
     },
     ApproverType: {
       DepartmentHead: 'رئيس القسم',
+      FunctionalManager: 'المدير الوظيفي (غير المباشر)',
       Initiator: 'مقدم الطلب',
       LineManager: 'المدير المباشر',
       NthLevelManager: 'المدير في المستوى N',
@@ -639,9 +642,12 @@ export default {
       All: 'الجميع',
       Country: 'الدولة',
       Department: 'القسم',
+      Dimension: 'البُعد',
       LegalEntity: 'الكيان القانوني',
       Own: 'السجلات الخاصة',
-      Team: 'الفريق'
+      Region: 'المنطقة',
+      Team: 'الفريق',
+      TeamAllLevels: 'الفريق بجميع المستويات'
     },
     DataSubjectDecision: {
       Complete: 'إكمال',

@@ -3,7 +3,11 @@ using HCM.Domain.Common;
 namespace HCM.Domain.Security;
 
 /// <summary>Row-level visibility granted with a group membership.</summary>
-public enum DataScope { Own = 0, Team = 1, Department = 2, LegalEntity = 3, Country = 4, All = 5 }
+/// <summary>
+/// Which employees a group membership reaches. Department, LegalEntity, Region and Dimension include everything below the chosen units;
+/// Team is direct and dotted-line reports, TeamAllLevels the whole reporting tree below the member.
+/// </summary>
+public enum DataScope { Own = 0, Team = 1, Department = 2, LegalEntity = 3, Country = 4, All = 5, TeamAllLevels = 6, Region = 7, Dimension = 8 }
 
 public sealed class GroupPermission : TenantEntity
 {
@@ -18,14 +22,24 @@ public sealed class UserGroupMember : TenantEntity
     private UserGroupMember() { }
     internal UserGroupMember(Guid tenantId, Guid userId, DataScope scope, string? scopeValue)
     {
-        TenantId = tenantId; UserId = userId; DataScope = scope; ScopeValue = scopeValue;
+        TenantId = tenantId; UserId = userId; DataScope = scope; ScopeValue = Normalize(scopeValue);
     }
     public Guid UserGroupId { get; private set; }
     public Guid UserId { get; private set; }
     public DataScope DataScope { get; private set; }
-    /// <summary>Optional explicit scope target (department id, legal entity id, country code). Null = the user's own unit.</summary>
+    /// <summary>
+    /// Optional scope targets, comma-separated (department, legal entity, region or dimension-value ids; country codes).
+    /// Empty = the member's own unit.
+    /// </summary>
     public string? ScopeValue { get; private set; }
-    internal void ChangeScope(DataScope scope, string? value) { DataScope = scope; ScopeValue = value; }
+    internal void ChangeScope(DataScope scope, string? value) { DataScope = scope; ScopeValue = Normalize(value); }
+
+    public IReadOnlyList<string> ScopeValues => Split(ScopeValue);
+
+    public static IReadOnlyList<string> Split(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? [] : value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    internal static string? Normalize(string? value) => Split(value) is { Count: > 0 } list ? string.Join(",", list) : null;
 }
 
 /// <summary>Permissions are granted to groups; users join groups (many-to-many) with a data scope per membership.</summary>

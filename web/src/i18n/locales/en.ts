@@ -1,6 +1,8 @@
 /* Built-in English UI strings. Tenants can re-word any of them in Admin → Templates → Translations. */
 export default {
   admin: {
+    scopeOwnUnit: "Empty = the member's own unit",
+    scopeHelp: 'Department, legal entity, region and dimension include everything below the chosen units. Team covers direct and dotted-line reports; Team, all levels the whole tree below. Users without an employee record need All or explicit values.',
     addLevel: 'Add level',
     addValue: 'Add value',
     admin: 'Administrator',
@@ -555,6 +557,7 @@ export default {
     },
     ApproverType: {
       DepartmentHead: 'Department head',
+      FunctionalManager: 'Functional (dotted-line) manager',
       Initiator: 'Requester',
       LineManager: 'Line manager',
       NthLevelManager: 'Manager N levels up',
@@ -639,9 +642,12 @@ export default {
       All: 'All',
       Country: 'Country',
       Department: 'Department',
+      Dimension: 'Dimension',
       LegalEntity: 'Legal entity',
       Own: 'Own records',
-      Team: 'Team'
+      Region: 'Region',
+      Team: 'Team',
+      TeamAllLevels: 'Team, all levels'
     },
     DataSubjectDecision: {
       Complete: 'Complete',
