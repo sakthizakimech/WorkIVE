@@ -33,9 +33,10 @@ public class StatutoryRuleTests(ApiFactory factory)
             var raw = await Json(await admin.GetAsync($"/api/v1/payroll/statutory-rules/resolve?countryCode=AE&date={date}{(le is null ? "" : $"&legalEntityId={le}")}"));
             return JsonDocument.Parse(raw.GetString()!).RootElement;
         }
-        Assert.Equal(0.11m, (await At("2029-12-31")).GetProperty("employeePensionRate").GetDecimal());
+        // The shipped defaults leave the rate to the rule (by registration date); the dated set pins it from 2030.
+        Assert.False((await At("2029-12-31")).TryGetProperty("employeePensionRate", out _));
         Assert.Equal(0.12m, (await At("2030-03-01", ae)).GetProperty("employeePensionRate").GetDecimal());
-        Assert.Equal(50000m, (await At("2030-03-01", ae)).GetProperty("pensionSalaryCap").GetDecimal());
+        Assert.False((await At("2030-03-01", ae)).TryGetProperty("pensionSalaryCap", out _));
         var july = await At("2030-07-01", ae);
         Assert.Equal(60000m, july.GetProperty("pensionSalaryCap").GetDecimal());
         Assert.Equal(0.12m, july.GetProperty("employeePensionRate").GetDecimal());

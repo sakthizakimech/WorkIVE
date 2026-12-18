@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using HCM.Application.Common.Abstractions;
 using HCM.Application.Features.Reporting;
@@ -108,8 +109,17 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
     // ---------------- Countries ----------------
 
     // Default statutory parameters, editable per country in Administration → Countries. Keys are read by the country payroll rules.
+    // Annuity rates (SA) and pension rates and salary limits (AE) are left out: the rules pick them by the employee's registration date.
     private const string SaudiStatutory =
-        """{"annuityEmployeeRate":0.09,"annuityEmployerRate":0.09,"sanedEmployeeRate":0.0075,"sanedEmployerRate":0.0075,"hazardsEmployerRate":0.02,"wageFloor":1500,"wageCeiling":45000,"gosiNationalities":["SA"]}""";
+        """{"sanedEmployeeRate":0.0075,"sanedEmployerRate":0.0075,"hazardsEmployerRate":0.02,"wageFloor":1500,"wageCeiling":45000,"gosiNationalities":["SA"]}""";
+    private const string UaeStatutory = """{"pensionNationalities":["AE"],"sector":"private","wpsEnabled":true}""";
+
+    // Earlier shipped defaults that pinned those rates; a country still holding one of them unedited is moved to the current defaults.
+    private static readonly Dictionary<string, (string Old, string New)> RetiredStatutoryDefaults = new()
+    {
+        ["SA"] = ("""{"annuityEmployeeRate":0.09,"annuityEmployerRate":0.09,"sanedEmployeeRate":0.0075,"sanedEmployerRate":0.0075,"hazardsEmployerRate":0.02,"wageFloor":1500,"wageCeiling":45000,"gosiNationalities":["SA"]}""", SaudiStatutory),
+        ["AE"] = ("""{"employeePensionRate":0.11,"employerPensionRate":0.15,"pensionSalaryCap":50000,"pensionSalaryFloor":3000,"pensionNationalities":["AE"],"wpsEnabled":true}""", UaeStatutory)
+    };
     private const string UkStatutory =
         """{"personalAllowance":12570,"taxBands":[{"upTo":37700,"rate":0.20},{"upTo":125140,"rate":0.40},{"rate":0.45}],"niPrimaryThreshold":12570,"niUpperEarningsLimit":50270,"niSecondaryThreshold":5000,"niMainRate":0.08,"niUpperRate":0.02,"niEmployerRate":0.15,"pensionLowerLimit":6240,"pensionUpperLimit":50270,"pensionEmployeeRate":0.05,"pensionEmployerRate":0.03,"redundancyWeeklyPayCap":719}""";
     private const string UsStatutory =
@@ -124,8 +134,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         var countries = new[]
         {
             Country.Create("AE", L("United Arab Emirates", "الإمارات العربية المتحدة"), "AED", "+971", "Asia/Dubai", "ar-AE", satSun,
-                ["EmiratesId", "Passport", "Visa", "LabourCard"], "AE",
-                """{"employeePensionRate":0.11,"employerPensionRate":0.15,"pensionSalaryCap":50000,"pensionSalaryFloor":3000,"pensionNationalities":["AE"],"wpsEnabled":true}"""),
+                ["EmiratesId", "Passport", "Visa", "LabourCard"], "AE", UaeStatutory),
             Country.Create("IN", L("India", "الهند"), "INR", "+91", "Asia/Kolkata", "en-IN", sun, ["Aadhaar", "PAN", "Passport", "UAN"], "IN",
                 """{"pfRate":0.12,"pfWageCeiling":15000,"esiEmployeeRate":0.0075,"esiEmployerRate":0.0325,"esiWageCeiling":21000,"taxRegime":"new","professionalTaxState":"KA"}"""),
             Country.Create("SA", L("Saudi Arabia", "المملكة العربية السعودية"), "SAR", "+966", "Asia/Riyadh", "ar-SA", friSat, ["Iqama", "NationalId", "Passport", "GosiNumber"], "SA", SaudiStatutory),
@@ -145,6 +154,12 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         var ruleCountries = rules.Keys.ToArray();
         var stale = await db.Set<Country>().IgnoreQueryFilters().Where(c => ruleCountries.Contains(c.Code) && c.PayrollRuleCode == null).ToListAsync(ct);
         foreach (var c in stale) c.UsePayrollRule(c.Code, rules[c.Code]);
+
+        var retiredCodes = RetiredStatutoryDefaults.Keys.ToArray();
+        foreach (var c in await db.Set<Country>().IgnoreQueryFilters().Where(c => retiredCodes.Contains(c.Code)).ToListAsync(ct))
+            if (JsonNode.DeepEquals(Parse(c.StatutoryRulesJson), Parse(RetiredStatutoryDefaults[c.Code].Old))) c.ReplaceStatutoryRules(RetiredStatutoryDefaults[c.Code].New);
+
+        static JsonNode? Parse(string json) { try { return JsonNode.Parse(json); } catch (System.Text.Json.JsonException) { return null; } }
     }
 
     // ---------------- Menu ----------------
@@ -173,6 +188,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("people.changes", "people", "Change requests", "طلبات التعديل", "pi pi-pencil", "/employees/changes", 2, Permissions.Employees.ChangeApprove, Modules.Employees),
         new("people.org", "people", "Organization", "الهيكل التنظيمي", "pi pi-sitemap", "/organization", 3, Permissions.Organization.View, Modules.Employees),
         new("people.import", "people", "Import", "استيراد", "pi pi-upload", "/employees/import", 4, Permissions.Employees.Import, Modules.Employees),
+        new("people.fte", "people", "FTE by company", "المكافئ بدوام كامل حسب الشركة", "pi pi-chart-bar", "/employees/fte-by-company", 5, Permissions.Employees.View, Modules.Employees),
 
         new("leave", null, "Leave", "الإجازات", "pi pi-calendar", null, 40, Permissions.Leave.RequestView, Modules.Leave, Group: true, Accent: "#10B981"),
         new("leave.requests", "leave", "Leave requests", "طلبات الإجازة", "pi pi-list", "/leave/requests", 1, Permissions.Leave.RequestView, Modules.Leave),
@@ -198,6 +214,11 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("payroll.settlements", "payroll", "Final settlements", "التسويات النهائية", "pi pi-sign-out", "/payroll/settlements", 4, Permissions.Payroll.SettlementManage, Modules.Payroll),
         new("payroll.components", "payroll", "Pay components", "مكونات الراتب", "pi pi-list-check", "/payroll/components", 5, Permissions.Payroll.ComponentManage, Modules.Payroll),
         new("payroll.structures", "payroll", "Salary structures", "هياكل الرواتب", "pi pi-objects-column", "/payroll/structures", 6, Permissions.Payroll.StructureManage, Modules.Payroll),
+        new("payroll.gratuityRules", "payroll", "Gratuity rules", "قواعد مكافأة نهاية الخدمة", "pi pi-calculator", "/payroll/gratuity-rules", 10, Permissions.Payroll.ComponentManage, Modules.Payroll),
+        new("payroll.gratuityOpenings", "payroll", "Gratuity openings", "أرصدة المكافأة الافتتاحية", "pi pi-history", "/payroll/gratuity-openings", 11, Permissions.Payroll.SettlementManage, Modules.Payroll),
+        new("payroll.provisions", "payroll", "Provisions", "المخصصات", "pi pi-chart-line", "/payroll/provisions", 12, Permissions.Payroll.View, Modules.Payroll),
+        new("payroll.recharges", "payroll", "Inter-company recharges", "إعادة التحميل بين الشركات", "pi pi-arrow-right-arrow-left", "/payroll/recharges", 13, Permissions.Payroll.View, Modules.Payroll),
+        new("payroll.statutoryRules", "payroll", "Statutory rules", "القواعد النظامية", "pi pi-verified", "/payroll/statutory-rules", 14, Permissions.Payroll.ComponentManage, Modules.Payroll),
 
         new("assets", null, "Assets", "الأصول", "pi pi-box", null, 70, Permissions.Assets.View, Modules.Assets, Group: true, Accent: "#8B5CF6"),
         new("assets.register", "assets", "Asset register", "سجل الأصول", "pi pi-database", "/assets", 1, Permissions.Assets.View, Modules.Assets),
