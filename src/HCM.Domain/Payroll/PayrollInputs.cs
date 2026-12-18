@@ -17,6 +17,10 @@ public sealed class PayrollAdjustment : TenantEntity, IAggregateRoot
     public DateOnly? RetroTo { get; private set; }
     public string Reason { get; private set; } = default!;
     public Guid? ProcessedInRunId { get; private set; }
+    /// <summary>Only this company's run picks the adjustment up (e.g. a settlement by the old company in a transfer month); null for any.</summary>
+    public Guid? LegalEntityId { get; private set; }
+
+    public PayrollAdjustment ForCompany(Guid legalEntityId) { LegalEntityId = legalEntityId; return this; }
 
     public static PayrollAdjustment Create(Guid tenantId, Guid employeeId, int year, int month, string componentCode, decimal amount, string reason,
         bool isRetro = false, DateOnly? retroFrom = null, DateOnly? retroTo = null)

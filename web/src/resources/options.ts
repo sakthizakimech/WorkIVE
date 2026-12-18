@@ -60,13 +60,15 @@ export const ENUMS: Record<string, string[]> = {
   BillingCycle: ['Monthly', 'Annual'],
   UserAdminAction: ['Activate', 'Deactivate', 'ResetPassword', 'RevokeSessions', 'Unlock', 'ResetMfa', 'GrantAdmin', 'RevokeAdmin'],
   WorkflowSubjectType: ['LeaveRequest', 'AttendanceRegularization', 'PayrollRun', 'EmployeeChange', 'AssetRequest', 'AssetAssignment', 'Onboarding', 'Offboarding', 'LetterRequest', 'ServiceRequest', 'OvertimeRequest', 'LeaveEncashment', 'Loan'],
-  JobChangeReason: ['Hire', 'Transfer', 'Promotion', 'Demotion', 'Reorganization', 'Correction'],
+  JobChangeReason: ['Hire', 'Transfer', 'Promotion', 'Demotion', 'Reorganization', 'Correction', 'Rehire', 'CompanyTransfer'],
   ExportJobStatus: ['Queued', 'Running', 'Completed', 'Failed'],
   SubscriptionStatus: ['Trialing', 'Active', 'PastDue', 'Cancelled', 'Expired'],
   InvoiceStatus: ['Draft', 'Open', 'Paid', 'Void', 'Uncollectible'],
   DimensionItemType: ['Dimension', 'Value', 'Region'],
   GlAccountKind: ['Expense', 'Deduction', 'EmployerLiability', 'NetPayable'],
   GratuityDayBasis: ['Calendar365', 'Month30'],
+  TransferServiceMode: ['ContinuousService', 'SettleAndRestart'],
+  TransferLeaveHandling: ['Carry', 'Encash', 'Forfeit'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }
 

@@ -451,6 +451,10 @@ export default {
     subtitle: 'العقود والهويات والملفات المرتبطة بسجلك'
   },
   employees: {
+    companyTransfer: 'النقل إلى شركة أخرى',
+    companyTransferDone: 'تم تسجيل النقل بين الشركات.',
+    rehire: 'إعادة التعيين',
+    rehired: 'تمت إعادة تعيين الموظف.',
     addBankAccount: 'إضافة حساب بنكي',
     addChecklistItem: 'إضافة بند',
     addContract: 'إضافة عقد',
@@ -531,6 +535,8 @@ export default {
     withdrawSeparation: 'سحب إنهاء الخدمة'
   },
   enums: {
+    TransferServiceMode: { ContinuousService: 'خدمة متصلة', SettleAndRestart: 'تسوية وبدء جديد' },
+    TransferLeaveHandling: { Carry: 'ترحيل', Encash: 'صرف نقدي', Forfeit: 'إسقاط' },
     GratuityDayBasis: { Calendar365: 'الأجر الشهري × 12 ÷ 365', Month30: 'الأجر الشهري ÷ 30' },
     GlAccountKind: {
       Deduction: 'التزام الاستقطاعات',
@@ -758,7 +764,9 @@ export default {
       Hire: 'تعيين',
       Promotion: 'ترقية',
       Reorganization: 'إعادة هيكلة',
-      Transfer: 'نقل'
+      Transfer: 'نقل',
+      Rehire: 'إعادة تعيين',
+      CompanyTransfer: 'نقل بين الشركات'
     },
     LeaveLedgerEntryType: {
       Accrual: 'استحقاق',
@@ -1220,6 +1228,12 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    newLegalEntityId: 'الشركة الجديدة',
+    effectiveDate: 'تاريخ السريان',
+    mode: 'الخدمة',
+    leaveHandling: 'الإجازات غير المستخدمة',
+    newEmployeeNumber: 'الرقم الوظيفي الجديد',
+    continuousService: 'خدمة متصلة',
     months: 'الأشهر',
     gratuitySlabs: 'الشرائح',
     resignationFactors: 'نسب الاستقالة',
@@ -1668,6 +1682,11 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    transferDate: 'أول يوم في الشركة الجديدة',
+    transferMode: 'التسوية: تدفع الشركة القديمة المكافأة الآن وتبدأ الخدمة من جديد. المتصلة: تستمر الخدمة',
+    keepNumber: 'اتركه فارغاً للإبقاء على الرقم الحالي',
+    newContract: 'اتركه فارغاً للإبقاء على العقد الحالي',
+    continuousService: 'احتساب الخدمة السابقة للمكافأة (مع خصم ما دُفع)',
     adjustmentMonths: 'التكرار في هذا العدد من الأشهر المتتالية، مثل الاسترداد على ستة أشهر',
     gratuityBase: 'فارغ: المكونات المحددة كمحتسبة للمكافأة',
     gratuityCap: 'اتركه فارغاً بلا حد أقصى',

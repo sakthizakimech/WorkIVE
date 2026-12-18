@@ -3132,9 +3132,17 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("positionid");
 
+                    b.Property<DateOnly?>("PreviousHireDate")
+                        .HasColumnType("date")
+                        .HasColumnName("previoushiredate");
+
                     b.Property<DateOnly?>("ProbationEndDate")
                         .HasColumnType("date")
                         .HasColumnName("probationenddate");
+
+                    b.Property<int>("RehireCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("rehirecount");
 
                     b.Property<string>("Religion")
                         .HasColumnType("citext")
@@ -3574,6 +3582,124 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("employmentcontracts");
+                });
+
+            modelBuilder.Entity("HCM.Domain.Employees.InterCompanyTransfer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("createdby");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("deletedat");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("deletedby");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date")
+                        .HasColumnName("effectivedate");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employeeid");
+
+                    b.Property<decimal>("EncashedLeaveAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("encashedleaveamount");
+
+                    b.Property<decimal>("EncashedLeaveDays")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("encashedleavedays");
+
+                    b.Property<decimal>("ForfeitedLeaveDays")
+                        .HasPrecision(18, 4)
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("forfeitedleavedays");
+
+                    b.Property<Guid>("FromLegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fromlegalentityid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isdeleted");
+
+                    b.Property<string>("LeaveHandling")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("leavehandling");
+
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("mode");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("modifiedat");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("modifiedby");
+
+                    b.Property<string>("NewEmployeeNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("citext")
+                        .HasColumnName("newemployeenumber");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("citext")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("PreviousEmployeeNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("citext")
+                        .HasColumnName("previousemployeenumber");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("rowversion");
+
+                    b.Property<decimal>("SettledGratuity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("settledgratuity");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenantid");
+
+                    b.Property<Guid>("ToLegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tolegalentityid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "EmployeeId", "EffectiveDate");
+
+                    b.ToTable("intercompanytransfers");
                 });
 
             modelBuilder.Entity("HCM.Domain.Employees.JobAssignment", b =>
@@ -7291,6 +7417,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Property<bool>("IsRetro")
                         .HasColumnType("boolean")
                         .HasColumnName("isretro");
+
+                    b.Property<Guid?>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legalentityid");
 
                     b.Property<DateTime?>("ModifiedAt")
                         .HasColumnType("timestamp without time zone")

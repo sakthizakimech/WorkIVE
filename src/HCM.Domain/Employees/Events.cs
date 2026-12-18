@@ -12,4 +12,5 @@ public sealed record EmployeeSalaryChanged(Guid TenantId, Guid EmployeeId, decim
 public sealed record EmployeeProbationConfirmed(Guid TenantId, Guid EmployeeId, DateOnly ConfirmedOn) : DomainEvent, IIntegrationEvent;
 public sealed record EmployeeSeparationInitiated(Guid TenantId, Guid EmployeeId, TerminationType Type, DateOnly LastWorkingDate) : DomainEvent, IIntegrationEvent;
 public sealed record EmployeeTerminated(Guid TenantId, Guid EmployeeId, TerminationType Type, DateOnly LastWorkingDate) : DomainEvent, IIntegrationEvent;
+public sealed record EmployeeRehired(Guid TenantId, Guid EmployeeId, DateOnly HireDate) : DomainEvent, IIntegrationEvent;
 public sealed record EmployeeOnboardingCompleted(Guid TenantId, Guid EmployeeId) : DomainEvent;

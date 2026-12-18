@@ -451,6 +451,10 @@ export default {
     subtitle: 'Contracts, IDs and files linked to your record'
   },
   employees: {
+    companyTransfer: 'Move to another company',
+    companyTransferDone: 'Company transfer recorded.',
+    rehire: 'Rehire',
+    rehired: 'Employee rehired.',
     addBankAccount: 'Add bank account',
     addChecklistItem: 'Add checklist item',
     addContract: 'Add contract',
@@ -531,6 +535,8 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    TransferServiceMode: { ContinuousService: 'Continuous service', SettleAndRestart: 'Settle and restart' },
+    TransferLeaveHandling: { Carry: 'Carry over', Encash: 'Encash', Forfeit: 'Forfeit' },
     GratuityDayBasis: { Calendar365: 'Monthly pay × 12 ÷ 365', Month30: 'Monthly pay ÷ 30' },
     GlAccountKind: {
       Deduction: 'Deduction liability',
@@ -758,7 +764,9 @@ export default {
       Hire: 'Hire',
       Promotion: 'Promotion',
       Reorganization: 'Reorganization',
-      Transfer: 'Transfer'
+      Transfer: 'Transfer',
+      Rehire: 'Rehire',
+      CompanyTransfer: 'Company transfer'
     },
     LeaveLedgerEntryType: {
       Accrual: 'Accrual',
@@ -1220,6 +1228,12 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    newLegalEntityId: 'New company',
+    effectiveDate: 'Effective date',
+    mode: 'Service',
+    leaveHandling: 'Unused leave',
+    newEmployeeNumber: 'New employee number',
+    continuousService: 'Continuous service',
     months: 'Months',
     gratuitySlabs: 'Slabs',
     resignationFactors: 'Resignation shares',
@@ -1668,6 +1682,11 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    transferDate: 'First day with the new company',
+    transferMode: 'Settle: the old company pays gratuity now and service restarts. Continuous: service carries on',
+    keepNumber: 'Leave empty to keep the current number',
+    newContract: 'Leave empty to keep the current contract',
+    continuousService: 'Count the earlier employment for gratuity (amounts already paid are deducted)',
     adjustmentMonths: 'Repeat in this many consecutive months, e.g. a recovery over six months',
     gratuityBase: 'Empty: components flagged as counting for gratuity',
     gratuityCap: 'Leave empty for no cap',

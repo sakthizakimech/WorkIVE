@@ -103,6 +103,9 @@ public static class Routes
         g.Post<ManageBankAccountCommand>("/{employeeId:guid}/bank-accounts/{accountId:guid}");
         g.Post<ProbationDecisionCommand>("/{employeeId:guid}/probation");
         g.Post<InitiateSeparationCommand>("/{employeeId:guid}/separation");
+        g.Post<TransferToCompanyCommand>("/{employeeId:guid}/company-transfer");
+        g.Get<ListCompanyTransfersQuery>("/{employeeId:guid}/company-transfers");
+        g.Post<RehireEmployeeCommand>("/{employeeId:guid}/rehire");
         g.Delete<WithdrawSeparationCommand>("/{employeeId:guid}/separation");
         g.Post<CompleteSeparationCommand>("/{employeeId:guid}/separation/complete");
         g.Get<EstimateEndOfServiceQuery>("/{employeeId:guid}/end-of-service");

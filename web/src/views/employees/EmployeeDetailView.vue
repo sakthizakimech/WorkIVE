@@ -137,6 +137,51 @@ const addChecklist = () => simple(t('employees.checklistItem'), '/checklist', [
   { key: 'kind', type: 'select', options: 'enum:ChecklistKind', required: true }, { key: 'title', required: true }, { key: 'ownerRole' }, { key: 'dueDate', type: 'date' }, { key: 'isBlocking', type: 'bool' }
 ], { kind: e.value?.status === 'OnNotice' ? 'Offboarding' : 'Onboarding', isBlocking: false })
 const probation = (action: 'Confirm' | 'Extend') => simple(action === 'Confirm' ? t('employees.confirmProbation') : t('employees.extendProbation'), '/probation', [{ key: 'date', type: 'date', required: true, label: action === 'Confirm' ? 'fields.confirmationDate' : 'fields.probationEndDate' }], { action, date: isoDate(new Date()) })
+// Move to another company of the group: settlement or continuous service, leave handling, new number, contract and salary.
+function companyTransfer() {
+  const x = e.value!
+  salaryLines.value = []
+  editor.value = {
+    title: t('employees.companyTransfer'), width: '50rem', extra: 'salary',
+    fields: [
+      { key: 'legalEntityId', label: 'fields.newLegalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'effectiveDate', type: 'date', required: true, hint: 'hints.transferDate' },
+      { key: 'mode', type: 'select', options: 'enum:TransferServiceMode', required: true, hint: 'hints.transferMode' },
+      { key: 'leaveHandling', type: 'select', options: 'enum:TransferLeaveHandling', required: true },
+      { key: 'departmentId', type: 'select', options: 'departments', required: true }, { key: 'branchId', type: 'select', options: 'branches' },
+      { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
+      { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
+      { key: 'jobTitle', required: true }, { key: 'newEmployeeNumber', hint: 'hints.keepNumber' },
+      { key: 'contractType', type: 'select', options: 'enum:ContractType', hint: 'hints.newContract' }, { key: 'contractEndDate', type: 'date', showWhen: m => !!m.contractType && m.contractType !== 'Unlimited' },
+      { key: 'currency', type: 'select', options: 'currencies' }, { key: 'notes', type: 'textarea' }
+    ],
+    model: { mode: 'ContinuousService', leaveHandling: 'Carry', jobTitle: x.jobTitle, currency: x.salaryHistory?.[0]?.currency },
+    save: async m => (await notify.attempt(() => http.post(`/employees/${id.value}/company-transfer`, {
+      ...m, employeeId: id.value, salary: salaryLines.value.some(l => l.componentCode && l.amount) ? salaryLines.value.filter(l => l.componentCode && l.amount) : null
+    }), 'employees.companyTransferDone')) !== undefined && (load(), true)
+  }
+}
+function rehire() {
+  const x = e.value!
+  salaryLines.value = x.salaryHistory?.[0]?.components?.map((c: Model) => ({ componentCode: c.code, amount: c.amount })) ?? [{ componentCode: 'BASIC', amount: null }]
+  editor.value = {
+    title: t('employees.rehire'), width: '50rem', extra: 'salary',
+    fields: [
+      { key: 'hireDate', type: 'date', required: true }, { key: 'employmentType', type: 'select', options: 'enum:EmploymentType', required: true },
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'departmentId', type: 'select', options: 'departments', required: true },
+      { key: 'branchId', type: 'select', options: 'branches' }, { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
+      { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' }, { key: 'jobTitle', required: true },
+      { key: 'contractType', type: 'select', options: 'enum:ContractType', required: true }, { key: 'contractEndDate', type: 'date', showWhen: m => m.contractType !== 'Unlimited' },
+      { key: 'probationMonths', type: 'number', min: 0, max: 12 }, { key: 'noticePeriodDays', type: 'number', min: 0 }, { key: 'weeklyHours', type: 'decimal', min: 1, max: 80 },
+      { key: 'currency', type: 'select', options: 'currencies', required: true }, { key: 'newEmployeeNumber', hint: 'hints.keepNumber' },
+      { key: 'continuousService', type: 'bool', hint: 'hints.continuousService' }
+    ],
+    model: { hireDate: isoDate(new Date()), employmentType: 'FullTime', legalEntityId: x.legalEntityId, departmentId: x.departmentId, jobTitle: x.jobTitle, contractType: 'Unlimited',
+      probationMonths: 3, noticePeriodDays: 30, weeklyHours: 40, currency: x.salaryHistory?.[0]?.currency ?? 'AED', continuousService: false },
+    save: async m => (await notify.attempt(() => http.post(`/employees/${id.value}/rehire`, {
+      ...m, employeeId: id.value, salary: salaryLines.value.filter(l => l.componentCode && l.amount)
+    }), 'employees.rehired')) !== undefined && (load(), true)
+  }
+}
 const separate = () => simple(t('employees.initiateSeparation'), '/separation', [
   { key: 'type', type: 'select', options: 'enum:TerminationType', required: true }, { key: 'noticeDate', type: 'date', required: true }, { key: 'lastWorkingDate', type: 'date', required: true }, { key: 'reason', type: 'textarea', required: true, span: 2 }
 ], { type: 'Resignation', noticeDate: isoDate(new Date()) })
@@ -181,6 +226,8 @@ const actions = computed(() => {
     { label: t('employees.changeSalary'), icon: 'pi pi-money-bill', visible: can(P.Employees.SalaryEdit), command: changeSalary },
     { label: t('employees.confirmProbation'), icon: 'pi pi-check-circle', visible: x.status === 'Probation' && can(P.Employees.ConfirmProbation), command: () => probation('Confirm') },
     { label: t('employees.extendProbation'), icon: 'pi pi-calendar-plus', visible: x.status === 'Probation' && can(P.Employees.ConfirmProbation), command: () => probation('Extend') },
+    { label: t('employees.companyTransfer'), icon: 'pi pi-arrow-right-arrow-left', visible: !['OnNotice', 'Terminated'].includes(x.status) && can(P.Employees.Transfer), command: companyTransfer },
+    { label: t('employees.rehire'), icon: 'pi pi-replay', visible: x.status === 'Terminated' && can(P.Employees.Create), command: rehire },
     { label: t('employees.initiateSeparation'), icon: 'pi pi-sign-out', visible: !['OnNotice', 'Terminated'].includes(x.status) && can(P.Employees.Terminate), command: separate },
     { label: t('employees.withdrawSeparation'), icon: 'pi pi-undo', visible: x.status === 'OnNotice' && can(P.Employees.Terminate), command: () => remove('/separation', 'employees.confirmWithdrawSeparation') },
     { label: t('employees.completeSeparation'), icon: 'pi pi-flag', visible: x.status === 'OnNotice' && can(P.Employees.Terminate), command: () => post('/separation/complete', {}, 'employees.confirmCompleteSeparation') },

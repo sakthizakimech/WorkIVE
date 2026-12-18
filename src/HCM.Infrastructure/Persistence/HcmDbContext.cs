@@ -61,6 +61,7 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<GlAccountMapping> GlAccountMappings => Set<GlAccountMapping>();
     public DbSet<StatutoryRuleSet> StatutoryRuleSets => Set<StatutoryRuleSet>();
     public DbSet<GratuityRule> GratuityRules => Set<GratuityRule>();
+    public DbSet<InterCompanyTransfer> InterCompanyTransfers => Set<InterCompanyTransfer>();
     public DbSet<GratuityOpening> GratuityOpenings => Set<GratuityOpening>();
     public DbSet<ProvisionEntry> ProvisionEntries => Set<ProvisionEntry>();
     public DbSet<EmployeeDimensionValue> EmployeeDimensionValues => Set<EmployeeDimensionValue>();

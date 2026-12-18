@@ -41,6 +41,9 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     public TerminationType? TerminationType { get; private set; }
     public string? TerminationReason { get; private set; }
     public bool IsFinalSettlementDone { get; private set; }
+    /// <summary>Hire date of the previous period of employment, for a rehired employee.</summary>
+    public DateOnly? PreviousHireDate { get; private set; }
+    public int RehireCount { get; private set; }
     public string? NationalIdNumber { get; private set; }
     public string? TaxIdNumber { get; private set; }
     public string? SocialSecurityNumber { get; private set; }
@@ -432,6 +435,39 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     {
         Rule.Ensure(Status == EmploymentStatus.Terminated, "not_terminated", "Final settlement requires a terminated employee.");
         IsFinalSettlementDone = true;
+    }
+
+    /// <summary>Gives the employee a new number (e.g. the new company's numbering after an inter-company transfer).</summary>
+    public void ChangeNumber(string number) => EmployeeNumber = Guard.NotEmpty(number, nameof(number), 30);
+
+    /// <summary>
+    /// Re-employs a former employee under the same record: a new hire date and job, probation again, and the previous separation cleared.
+    /// The earlier period stays in the job, salary and contract history; <see cref="PreviousHireDate"/> keeps its start.
+    /// </summary>
+    public void Rehire(DateOnly hireDate, JobDetails job, string countryCode, EmploymentType employmentType, DateOnly? probationEnd)
+    {
+        Rule.Ensure(Status == EmploymentStatus.Terminated, "not_terminated", "Only a former employee can be rehired.");
+        Rule.Ensure(LastWorkingDate is null || hireDate > LastWorkingDate, "rehire_before_exit", "The rehire date must be after the last working date.");
+        PreviousHireDate = HireDate;
+        HireDate = hireDate;
+        RehireCount++;
+        Status = probationEnd is null ? EmploymentStatus.Active : EmploymentStatus.Probation;
+        ProbationEndDate = probationEnd;
+        ConfirmationDate = probationEnd is null ? hireDate : null;
+        NoticeDate = null;
+        LastWorkingDate = null;
+        TerminationType = null;
+        TerminationReason = null;
+        IsFinalSettlementDone = false;
+        EmploymentType = employmentType;
+        PendingJobFrom = null;
+        foreach (var j in _jobHistory.Where(j => j.EffectiveTo is null || j.EffectiveTo >= hireDate)) j.Close(hireDate.AddDays(-1));
+        job = job with { Dimensions = job.Dimensions ?? new Dictionary<Guid, Guid>() };
+        _jobHistory.Add(new JobAssignment(TenantId, job, hireDate, JobChangeReason.Rehire, "Rehired"));
+        Snapshot(job);
+        SetDimensions(job.Dimensions!);
+        CountryCode = countryCode.ToUpperInvariant();
+        Raise(new EmployeeRehired(TenantId, Id, hireDate));
     }
 
     public void Suspend() { EnsureActive(); Status = EmploymentStatus.Suspended; }

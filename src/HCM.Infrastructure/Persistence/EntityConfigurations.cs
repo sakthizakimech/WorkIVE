@@ -418,6 +418,19 @@ internal sealed class StatutoryRuleSetConfig : IEntityTypeConfiguration<Statutor
     }
 }
 
+internal sealed class InterCompanyTransferConfig : IEntityTypeConfiguration<InterCompanyTransfer>
+{
+    public void Configure(EntityTypeBuilder<InterCompanyTransfer> b)
+    {
+        b.Property(x => x.PreviousEmployeeNumber).HasMaxLength(30);
+        b.Property(x => x.NewEmployeeNumber).HasMaxLength(30);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.Property(x => x.SettledGratuity).HasPrecision(18, 2);
+        b.Property(x => x.EncashedLeaveAmount).HasPrecision(18, 2);
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.EffectiveDate });
+    }
+}
+
 internal sealed class GratuityRuleConfig : IEntityTypeConfiguration<GratuityRule>
 {
     public void Configure(EntityTypeBuilder<GratuityRule> b)

@@ -36,8 +36,11 @@ public sealed class PayrollCalculator(
         var rule = countryRules.Resolve(le.CountryCode) ?? new NoStatutoryRule(le.CountryCode);
 
         var query = db.Query<Employee>()
-            .Include(e => e.SalaryHistory).ThenInclude(s => s.Components).Include(e => e.BankAccounts).Include(e => e.Dimensions)
-            .Where(e => e.LegalEntityId == run.LegalEntityId && e.HireDate <= run.PeriodEnd && (e.LastWorkingDate == null || e.LastWorkingDate >= run.PeriodStart));
+            .Include(e => e.SalaryHistory).ThenInclude(s => s.Components).Include(e => e.BankAccounts).Include(e => e.Dimensions).Include(e => e.JobHistory)
+            // Everyone who worked for this company during the period: those moving in or out mid-month are paid by each company for its own days.
+            .Where(e => (e.LegalEntityId == run.LegalEntityId || e.JobHistory.Any(j => j.LegalEntityId == run.LegalEntityId && j.EffectiveFrom <= run.PeriodEnd
+                    && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart)))
+                && e.HireDate <= run.PeriodEnd && (e.LastWorkingDate == null || e.LastWorkingDate >= run.PeriodStart));
         if (run.RunType != PayrollRunType.FinalSettlement) query = query.Where(e => e.Status != EmploymentStatus.Terminated || e.LastWorkingDate >= run.PeriodStart);
         if (employeeIds is { Count: > 0 }) query = query.Where(e => employeeIds.Contains(e.Id));
         var employees = await query.ToListAsync(ct);
@@ -55,7 +58,7 @@ public sealed class PayrollCalculator(
         var otRules = await db.Query<OvertimeRule>().Where(r => r.IsActive).ToListAsync(ct);
         var shifts = await db.Query<Shift>().ToDictionaryAsync(s => s.Id, ct);
         var adjustments = await db.Query<PayrollAdjustment>().Where(a => ids.Contains(a.EmployeeId) && a.Year == run.Year && a.Month == run.Month
-            && (a.ProcessedInRunId == null || a.ProcessedInRunId == run.Id)).ToListAsync(ct);
+            && (a.ProcessedInRunId == null || a.ProcessedInRunId == run.Id) && (a.LegalEntityId == null || a.LegalEntityId == run.LegalEntityId)).ToListAsync(ct);
         var loans = await db.Query<Loan>().Include(l => l.Repayments).Where(l => ids.Contains(l.EmployeeId) && l.LoanStatus == LoanStatus.Active).ToListAsync(ct);
 
         // Year-to-date (financial year) for progressive tax.
@@ -65,10 +68,12 @@ public sealed class PayrollCalculator(
         var taxCodes = rule.IncomeTaxCodes.Count > 0 ? rule.IncomeTaxCodes : ["TDS"];
         var monthIndex = (run.Year * 12 + run.Month) - (fyStart.Year * 12 + fyStart.Month) + 1;
         // Employee tax profiles for the tax year (UK tax code and student loans, Indian regime and declarations, US W-4).
+        // Pay and tax to date carry across companies in the same country (an inter-company transfer within the tax year).
+        var sameCountry = await db.Query<LegalEntity>().Where(l => l.CountryCode == le.CountryCode).Select(l => l.Id).ToListAsync(ct);
         var taxProfiles = await db.Query<EmployeeTaxProfile>().Where(p => ids.Contains(p.EmployeeId) && p.TaxYear == fyStartYear).ToDictionaryAsync(p => p.EmployeeId, ct);
         var ytd = await (from p in db.Query<Payslip>()
                          join r in db.Query<PayrollRun>() on p.PayrollRunId equals r.Id
-                         where ids.Contains(p.EmployeeId) && r.Id != run.Id && r.LegalEntityId == run.LegalEntityId && !p.IsOnHold
+                         where ids.Contains(p.EmployeeId) && r.Id != run.Id && sameCountry.Contains(r.LegalEntityId) && !p.IsOnHold
                                && (r.RunStatus == PayrollRunStatus.Locked || r.RunStatus == PayrollRunStatus.Published)
                                && r.PeriodStart >= fyStart && r.PeriodEnd < run.PeriodStart
                          select new { p.EmployeeId, Lines = p.Lines.Select(l => new { l.ComponentCode, l.Type, l.Amount, l.IsTaxable }) }).ToListAsync(ct);
@@ -94,6 +99,20 @@ public sealed class PayrollCalculator(
             // Days not employed in the period (joiners/leavers) and LOP.
             var employedFrom = e.HireDate > run.PeriodStart ? e.HireDate : run.PeriodStart;
             var employedTo = e.LastWorkingDate is not null && e.LastWorkingDate < run.PeriodEnd ? e.LastWorkingDate.Value : run.PeriodEnd;
+            // Only the days spent with this company (job records in it) are paid by it.
+            if (e.JobHistory.Count > 0)
+            {
+                var here = e.JobHistory.Where(j => j.LegalEntityId == run.LegalEntityId && j.EffectiveFrom <= run.PeriodEnd && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart)).ToList();
+                if (here.Count == 0) continue;
+                var segFrom = here.Min(j => j.EffectiveFrom);
+                var segTo = here.Any(j => j.EffectiveTo == null) ? run.PeriodEnd : here.Max(j => j.EffectiveTo!.Value);
+                if (segFrom > employedFrom) employedFrom = segFrom;
+                if (segTo < employedTo) employedTo = segTo;
+                if (employedFrom > run.PeriodStart || employedTo < run.PeriodEnd)
+                    if (e.JobHistory.Any(j => j.LegalEntityId != run.LegalEntityId && j.EffectiveFrom <= run.PeriodEnd && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart)))
+                        warnings.Add($"Company transfer: paid here for {employedFrom:dd MMM}–{employedTo:dd MMM}.");
+                if (employedTo < employedFrom) continue;
+            }
             var employedDays = employedTo.DayNumber - employedFrom.DayNumber + 1;
             var notEmployedFraction = 1m - (decimal)employedDays / periodDays;
 
@@ -101,11 +120,11 @@ public sealed class PayrollCalculator(
             if (settings.DeductUnpaidLeave)
                 foreach (var l in leaves.Where(l => l.EmployeeId == e.Id))
                 {
-                    var overlapDays = Math.Max(0, Math.Min(l.EndDate.DayNumber, run.PeriodEnd.DayNumber) - Math.Max(l.StartDate.DayNumber, run.PeriodStart.DayNumber) + 1);
+                    var overlapDays = Math.Max(0, Math.Min(l.EndDate.DayNumber, employedTo.DayNumber) - Math.Max(l.StartDate.DayNumber, employedFrom.DayNumber) + 1);
                     var total = l.EndDate.DayNumber - l.StartDate.DayNumber + 1;
                     lopDays += total == 0 ? 0 : l.Days * overlapDays / total;
                 }
-            var empAttendance = attendance.Where(a => a.EmployeeId == e.Id).ToList();
+            var empAttendance = attendance.Where(a => a.EmployeeId == e.Id && a.WorkDate >= employedFrom && a.WorkDate <= employedTo).ToList();
             if (settings.DeductAbsences)
             {
                 lopDays += empAttendance.Count(a => a.Status == AttendanceStatus.Absent);
@@ -124,11 +143,15 @@ public sealed class PayrollCalculator(
 
             // Monthly (unprorated) component amounts, weighted across salary segments by days.
             var monthly = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            // Weighted over the days actually employed here, so a joiner, leaver or company transfer is prorated once (by paid days), not twice.
+            var windowSegments = salarySegments.Where(sg => sg.EffectiveFrom <= employedTo && (sg.EffectiveTo == null || sg.EffectiveTo >= employedFrom)).ToList();
+            if (windowSegments.Count == 0) windowSegments = [salarySegments[^1]];
+            salarySegments = windowSegments;
             foreach (var seg in salarySegments)
             {
-                var segFrom = seg.EffectiveFrom > run.PeriodStart ? seg.EffectiveFrom : run.PeriodStart;
-                var segTo = seg.EffectiveTo is not null && seg.EffectiveTo < run.PeriodEnd ? seg.EffectiveTo.Value : run.PeriodEnd;
-                var weight = (decimal)(segTo.DayNumber - segFrom.DayNumber + 1) / periodDays;
+                var segFrom = seg.EffectiveFrom > employedFrom ? seg.EffectiveFrom : employedFrom;
+                var segTo = seg.EffectiveTo is not null && seg.EffectiveTo < employedTo ? seg.EffectiveTo.Value : employedTo;
+                var weight = (decimal)(segTo.DayNumber - segFrom.DayNumber + 1) / employedDays;
                 if (salarySegments.Count == 1) weight = 1;
                 foreach (var c in seg.Components) monthly[c.ComponentCode] = monthly.GetValueOrDefault(c.ComponentCode) + c.Amount * weight;
             }
@@ -256,13 +279,21 @@ public sealed class PayrollCalculator(
         var gratuityCodes = await db.Query<PayComponent>().Where(c => c.CountsForGratuity).Select(c => c.Code).ToListAsync(ct);
         var basic = gratuityCodes.Count > 0 ? salary.Components.Where(c => gratuityCodes.Contains(c.ComponentCode)).Sum(c => c.Amount) : salary.AmountOf(settings.OvertimeBaseComponent);
         var unpaidTypes = await db.Query<LeaveType>().Where(t => !t.IsPaid).Select(t => t.Id).ToListAsync(ct);
-        var unpaidDays = await db.Query<LeaveRequest>().Where(r => r.EmployeeId == employee.Id && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)
-            && r.StartDate <= lastWorkingDate).SumAsync(r => r.Days, ct);
         var contractType = employee.CurrentContract(lastWorkingDate)?.ContractType ?? ContractType.Unlimited;
 
         // Brought-forward service and gratuity already paid (openings, advances).
         var opening = await db.Query<GratuityOpening>().FirstOrDefaultAsync(o => o.EmployeeId == employee.Id, ct);
         var serviceFrom = opening?.ServiceFrom is { } from && from < employee.HireDate ? from : employee.HireDate;
+        // A transfer that settled gratuity restarts service; amounts paid before it belong to the settled period.
+        var restart = await db.Query<InterCompanyTransfer>().Where(t => t.EmployeeId == employee.Id && t.Mode == TransferServiceMode.SettleAndRestart
+            && t.EffectiveDate <= lastWorkingDate).OrderByDescending(t => t.EffectiveDate).Select(t => (DateOnly?)t.EffectiveDate).FirstOrDefaultAsync(ct);
+        if (restart is { } r0 && r0 > serviceFrom)
+        {
+            serviceFrom = r0;
+            if (opening is not null && opening.AsOfDate < r0) opening = null;
+        }
+        var unpaidDays = await db.Query<LeaveRequest>().Where(r => r.EmployeeId == employee.Id && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)
+            && r.StartDate <= lastWorkingDate && r.EndDate >= serviceFrom).SumAsync(r => r.Days, ct);
 
         // The company's own scheme, when one is in force for the company or its country, replaces the statutory award.
         var scheme = (await db.Query<GratuityRule>().Where(g => g.IsActive && g.CountryCode == employee.CountryCode && g.EffectiveFrom <= lastWorkingDate
