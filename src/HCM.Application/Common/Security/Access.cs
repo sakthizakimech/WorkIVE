@@ -41,8 +41,15 @@ public interface IAccessService
     Task<UserAccess> GetAsync(CancellationToken ct);
     Task<bool> HasPermissionAsync(string permission, CancellationToken ct);
     Task EnsurePermissionAsync(string permission, CancellationToken ct);
-    /// <summary>Expression restricting employees to those the user may act on with the given permission.</summary>
+    /// <summary>
+    /// Employees the user may act on with the permission, narrowed to the company picked in the switcher. For lists; checks on a
+    /// change the user makes (hire into, transfer to) use <see cref="EmployeeAccessFilterAsync"/>.
+    /// </summary>
     Task<Expression<Func<Employee, bool>>> EmployeeFilterAsync(string permission, CancellationToken ct);
+    /// <summary>Employees the user may act on with the permission, whatever company is picked in the switcher.</summary>
+    Task<Expression<Func<Employee, bool>>> EmployeeAccessFilterAsync(string permission, CancellationToken ct);
+    /// <summary>The company picked in the switcher with the companies below it; null when none is picked.</summary>
+    Task<IReadOnlyCollection<Guid>?> SelectedLegalEntitiesAsync(CancellationToken ct);
     Task<IQueryable<Guid>> ScopedEmployeeIdsAsync(string permission, CancellationToken ct);
     /// <summary>True when the user sees every employee for the permission (tenant admin or an All-scope grant).</summary>
     Task<bool> HasUnrestrictedScopeAsync(string permission, CancellationToken ct);
@@ -140,6 +147,28 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
 
     public async Task<Expression<Func<Employee, bool>>> EmployeeFilterAsync(string permission, CancellationToken ct)
     {
+        var filter = await EmployeeAccessFilterAsync(permission, ct);
+        if (await SelectedLegalEntitiesAsync(ct) is not { } selected) return filter;
+        var ids = selected.ToList();
+        return And(filter, e => ids.Contains(e.LegalEntityId));
+    }
+
+    private IReadOnlyCollection<Guid>? _selected;
+    private bool _selectedResolved;
+
+    public async Task<IReadOnlyCollection<Guid>?> SelectedLegalEntitiesAsync(CancellationToken ct)
+    {
+        if (_selectedResolved) return _selected;
+        _selectedResolved = true;
+        if (user.SelectedLegalEntityId is not { } root || tenant.TenantId is null) return null;
+        var parents = await db.Query<Domain.Organization.LegalEntity>().Select(l => new { l.Id, l.ParentId }).ToDictionaryAsync(l => l.Id, l => l.ParentId, ct);
+        // An unknown id (another tenant's, or a deleted company) selects nothing rather than everything.
+        _selected = parents.ContainsKey(root) ? Domain.Organization.Hierarchy.Subtree([root], parents).ToList() : [];
+        return _selected;
+    }
+
+    public async Task<Expression<Func<Employee, bool>>> EmployeeAccessFilterAsync(string permission, CancellationToken ct)
+    {
         var access = await GetAsync(ct);
         if (access.IsTenantAdmin) return _ => true;
         var me = access.EmployeeId;
@@ -155,6 +184,13 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
     }
 
     public async Task<IReadOnlyCollection<Guid>?> LegalEntityScopeAsync(IEnumerable<string> permissions, CancellationToken ct)
+    {
+        var allowed = await LegalEntityAccessAsync(permissions, ct);
+        if (await SelectedLegalEntitiesAsync(ct) is not { } selected) return allowed;
+        return allowed is null ? selected : allowed.Intersect(selected).ToList();
+    }
+
+    private async Task<IReadOnlyCollection<Guid>?> LegalEntityAccessAsync(IEnumerable<string> permissions, CancellationToken ct)
     {
         var access = await GetAsync(ct);
         if (access.IsTenantAdmin) return null;
@@ -173,7 +209,7 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
 
     public async Task EnsureLegalEntityAsync(Guid? legalEntityId, IEnumerable<string> permissions, CancellationToken ct)
     {
-        var allowed = await LegalEntityScopeAsync(permissions, ct);
+        var allowed = await LegalEntityAccessAsync(permissions, ct);
         if (allowed is null) return;
         if (legalEntityId is null)
             throw new ForbiddenException("This applies to the whole company; it needs access to every legal entity.");
@@ -198,7 +234,7 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
         var access = await GetAsync(ct);
         if (access.EmployeeId == employeeId) return true;
         if (!access.Has(permission)) return IsReadPermission(permission) && await HasOpenTaskForAsync(access.UserId, employeeId, ct);
-        var filter = await EmployeeFilterAsync(permission, ct);
+        var filter = await EmployeeAccessFilterAsync(permission, ct);
         if (await db.QueryIncludingDeleted<Employee>().Where(e => e.Id == employeeId).AnyAsync(filter, ct)) return true;
         // An approver may look at the person whose request is waiting on them, even outside their usual scope.
         return IsReadPermission(permission) && await HasOpenTaskForAsync(access.UserId, employeeId, ct);
@@ -235,6 +271,14 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
     {
         _cached = null;
         return userId is null ? cache.RemoveByPrefixAsync($"t:{tenantId}:access:", ct) : cache.RemoveAsync($"t:{tenantId}:access:{userId}", ct);
+    }
+
+    private static Expression<Func<Employee, bool>> And(Expression<Func<Employee, bool>> a, Expression<Func<Employee, bool>> b)
+    {
+        var p = Expression.Parameter(typeof(Employee), "e");
+        var left = new Rebind(a.Parameters[0], p).Visit(a.Body)!;
+        var right = new Rebind(b.Parameters[0], p).Visit(b.Body)!;
+        return Expression.Lambda<Func<Employee, bool>>(Expression.AndAlso(left, right), p);
     }
 
     private static Expression<Func<Employee, bool>> Or(Expression<Func<Employee, bool>> a, Expression<Func<Employee, bool>> b)

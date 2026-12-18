@@ -33,7 +33,7 @@ async function load() {
 }
 onMounted(async () => {
   entities.value = (await notify.attempt(() => http.get<Entity[]>('/organization/legal-entities'))) ?? []
-  entityId.value = entities.value[0]?.id ?? null
+  entityId.value = entities.value.find(e => e.id === session.company)?.id ?? entities.value[0]?.id ?? null
 })
 watch([entityId, taxYear], load)
 const summary = () => notify.attempt(() => http.download('/payroll/year-end/summary', { query: { legalEntityId: entityId.value!, taxYear: String(taxYear.value) } }))

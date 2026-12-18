@@ -33,6 +33,47 @@ public sealed record OrgChartNode(Guid EmployeeId, string Name, string JobTitle,
 
 // ======================= Legal entities =======================
 [RequirePermission(Permissions.Organization.View)]
+/// <summary>A company offered in the top-bar switcher.</summary>
+public sealed record MyCompanyDto(Guid Id, string Code, string Name, string CountryCode, Guid? ParentId, int Depth);
+
+/// <summary>
+/// Companies the user can work in: those their groups cover as a whole, plus those of the employees they may see.
+/// Listed parent first, children indented under it.
+/// </summary>
+[Authenticated]
+public sealed record ListMyCompaniesQuery : IQuery<IReadOnlyList<MyCompanyDto>>;
+internal sealed class ListMyCompaniesHandler(IReadStore db, IAccessService access) : IRequestHandler<ListMyCompaniesQuery, IReadOnlyList<MyCompanyDto>>
+{
+    public async Task<IReadOnlyList<MyCompanyDto>> Handle(ListMyCompaniesQuery q, CancellationToken ct)
+    {
+        var all = await db.Query<LegalEntity>().Where(l => l.IsActive).Select(l => new { l.Id, l.Code, l.Name, l.CountryCode, l.ParentId }).ToListAsync(ct);
+        var access2 = await access.GetAsync(ct);
+        HashSet<Guid> mine;
+        if (access2.IsTenantAdmin || access2.Grants.Values.SelectMany(g => g).Any(g => g.LegalEntities is null)) mine = all.Select(l => l.Id).ToHashSet();
+        else
+        {
+            mine = access2.Grants.Values.SelectMany(g => g).SelectMany(g => g.LegalEntities ?? []).ToHashSet();
+            var filter = await access.EmployeeAccessFilterAsync(Permissions.Employees.View, ct);
+            mine.UnionWith(await db.Query<Employee>().Where(filter).Select(e => e.LegalEntityId).Distinct().ToListAsync(ct));
+        }
+        var visible = all.Where(l => mine.Contains(l.Id)).ToList();
+        var ids = visible.Select(l => l.Id).ToHashSet();
+        var result = new List<MyCompanyDto>();
+        void Add(Guid? parent, int depth)
+        {
+            // Roots are companies whose parent the user cannot pick (or that have none).
+            foreach (var l in visible.Where(l => parent is null ? l.ParentId is null || !ids.Contains(l.ParentId.Value) : l.ParentId == parent).OrderBy(l => l.Name))
+            {
+                if (result.Any(r => r.Id == l.Id)) continue;
+                result.Add(new MyCompanyDto(l.Id, l.Code, l.Name, l.CountryCode, l.ParentId, depth));
+                Add(l.Id, depth + 1);
+            }
+        }
+        Add(null, 0);
+        return result;
+    }
+}
+
 public sealed record ListLegalEntitiesQuery : IQuery<IReadOnlyList<LegalEntityDto>>;
 internal sealed class ListLegalEntitiesHandler(IReadStore db) : IRequestHandler<ListLegalEntitiesQuery, IReadOnlyList<LegalEntityDto>>
 {

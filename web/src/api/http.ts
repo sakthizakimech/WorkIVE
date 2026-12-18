@@ -26,6 +26,7 @@ export interface AuthTokens { accessToken: string; accessTokenExpiresAt: string 
 
 const BASE = '/api/v1'
 const TENANT_KEY = 'hcm.tenant'
+const COMPANY_KEY = 'hcm.company'
 let accessToken: string | null = null
 let refreshing: Promise<boolean> | null = null
 let onUnauthenticated: (() => void) | null = null
@@ -38,7 +39,10 @@ export const auth = {
   setTenant(subdomain: string | null) {
     if (subdomain) localStorage.setItem(TENANT_KEY, subdomain.toLowerCase())
     else localStorage.removeItem(TENANT_KEY)
-  }
+  },
+  /** Company picked in the top-bar switcher, per tenant and user; sent as X-Legal-Entity so lists show only that company. */
+  companyKey(userId: string | undefined) { return `${COMPANY_KEY}:${this.tenant ?? ''}:${userId ?? ''}` },
+  company: null as string | null
 }
 
 declare global {
@@ -102,6 +106,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Culture': i18n.global.locale.value }
   const tenant = auth.tenant
   if (tenant) headers['X-Tenant'] = tenant
+  if (auth.company) headers['X-Legal-Entity'] = auth.company
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
   let body: BodyInit | undefined
   if (opts.body instanceof FormData) body = opts.body

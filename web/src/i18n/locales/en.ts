@@ -325,6 +325,10 @@ export default {
     verify: 'Verify',
     welcome: 'Welcome back'
   },
+  company: {
+    all: 'All companies',
+    switch: 'Switch company'
+  },
   common: {
     actions: 'Actions',
     active: 'Active',

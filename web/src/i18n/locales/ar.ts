@@ -325,6 +325,10 @@ export default {
     verify: 'تحقق',
     welcome: 'مرحبًا بعودتك'
   },
+  company: {
+    all: 'جميع الشركات',
+    switch: 'تبديل الشركة'
+  },
   common: {
     actions: 'الإجراءات',
     active: 'نشط',

@@ -51,6 +51,7 @@ public static class Routes
     private static void Me(RouteGroupBuilder g)
     {
         g.Get<GetMeQuery>("/");
+        g.Get<ListMyCompaniesQuery>("/companies");
         g.Get<GetMyAttendanceQuery>("/attendance");
         g.Get<GetTodayStatusQuery>("/attendance/today");
         g.Post<PunchCommand>("/attendance/punch");

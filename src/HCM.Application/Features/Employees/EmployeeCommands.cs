@@ -338,7 +338,7 @@ internal static class EmployeeScope
     /// <summary>Throws unless the employee, as changed in memory, is within the user's scope for the permission (hire into, transfer to).</summary>
     public static async Task EnsureWithinAsync(IAccessService access, Employee employee, string permission, CancellationToken ct)
     {
-        var filter = await access.EmployeeFilterAsync(permission, ct);
+        var filter = await access.EmployeeAccessFilterAsync(permission, ct);
         if (!filter.Compile()(employee))
             throw new ForbiddenException("The legal entity, department or other unit chosen is outside your access.");
     }

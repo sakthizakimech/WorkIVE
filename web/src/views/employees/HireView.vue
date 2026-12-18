@@ -15,12 +15,13 @@ import type { FieldDef, Model } from '@/resources/types'
 import { isoDate } from '@/utils/format'
 import { dimensionFieldDefs, withDimensions } from '@/resources/employeeForms'
 import { useNotify } from '@/composables/useNotify'
+import { useSession } from '@/stores/session'
 
 const router = useRouter()
 const notify = useNotify()
 const step = ref('1')
 const errors = ref<Record<string, string>>({})
-const m = ref<Model>({ hireDate: isoDate(new Date()), gender: 'Unspecified', employmentType: 'FullTime', contractType: 'Unlimited', probationMonths: 6, noticePeriodDays: 30, weeklyHours: 40, currency: 'AED', createUserAccount: true })
+const m = ref<Model>({ legalEntityId: useSession().company, hireDate: isoDate(new Date()), gender: 'Unspecified', employmentType: 'FullTime', contractType: 'Unlimited', probationMonths: 6, noticePeriodDays: 30, weeklyHours: 40, currency: 'AED', createUserAccount: true })
 const salary = ref<SalaryLine[]>([{ componentCode: 'BASIC', amount: null }, { componentCode: 'HRA', amount: null }])
 const steps = ref<{ value: string; label: string; fields: FieldDef[] }[]>([
   { value: '1', label: 'employees.stepPerson', fields: [

@@ -109,12 +109,14 @@ internal static class SettingScopeAccess
                 break;
             case SettingScope.Country:
             {
-                var allowed = await access.LegalEntityScopeAsync(permissions, ct);
-                if (allowed is null) break;
                 var code = value?.Trim().ToUpperInvariant();
                 var entities = await db.Query<Domain.Organization.LegalEntity>().Where(l => l.CountryCode == code).Select(l => l.Id).ToListAsync(ct);
-                if (entities.Count == 0 || entities.Any(e => !allowed.Contains(e)))
-                    throw new ForbiddenException("A country-level setting needs access to every legal entity in that country.");
+                try
+                {
+                    foreach (var entity in entities) await access.EnsureLegalEntityAsync(entity, permissions, ct);
+                    if (entities.Count == 0) await access.EnsureLegalEntityAsync(null, permissions, ct);
+                }
+                catch (ForbiddenException) { throw new ForbiddenException("A country-level setting needs access to every legal entity in that country."); }
                 break;
             }
             case SettingScope.Employee:
