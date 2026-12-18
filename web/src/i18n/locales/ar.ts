@@ -451,6 +451,7 @@ export default {
     subtitle: 'العقود والهويات والملفات المرتبطة بسجلك'
   },
   employees: {
+    statutoryDetails: 'البيانات النظامية',
     secondaryAssignment: 'دور في شركة ثانية',
     secondaryAssignments: 'أدوار في شركات أخرى',
     addAssignment: 'إضافة دور',
@@ -548,6 +549,8 @@ export default {
     withdrawSeparation: 'سحب إنهاء الخدمة'
   },
   enums: {
+    SgShgFund: { None: 'لا يوجد / انسحب', Cdac: 'صندوق مجلس تنمية المجتمع الصيني', Mbmf: 'صندوق المساجد ورعاية المسلمين', Sinda: 'صندوق رابطة تنمية الهنود', Ecf: 'صندوق المجتمع الأوراسي' },
+    SgPassType: { None: 'مواطن / مقيم دائم', EmploymentPass: 'تصريح عمل للمهنيين', SPass: 'تصريح S', WorkPermit: 'تصريح عمل' },
     AssignmentKind: { Concurrent: 'دور متزامن', Secondment: 'إعارة' },
     TransferServiceMode: { ContinuousService: 'خدمة متصلة', SettleAndRestart: 'تسوية وبدء جديد' },
     TransferLeaveHandling: { Carry: 'ترحيل', Encash: 'صرف نقدي', Forfeit: 'إسقاط' },
@@ -1242,6 +1245,9 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    pensionRegistrationDate: 'تاريخ التسجيل في نظام التقاعد',
+    sgShgFund: 'صندوق المساعدة الذاتية',
+    sgPassType: 'تصريح العمل',
     hostLegalEntityId: 'الشركة المضيفة',
     hostManagerId: 'المدير في الشركة المضيفة',
     fte: 'المكافئ بدوام كامل',
@@ -1702,6 +1708,8 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    pensionRegistrationDate: 'أول تسجيل في التأمينات الاجتماعية أو الهيئة العامة للمعاشات. يحدد نسب الاشتراك وفق النظام القديم أو الجديد، ويُستخدم تاريخ التعيين إن تُرك فارغاً.',
+    sgShgFund: 'صندوق مجتمعي يُقتطع شهرياً (CDAC وMBMF وSINDA وECF) ما لم ينسحب الموظف.',
     assignmentKind: 'متزامن: دور ثانٍ بدوام جزئي. إعارة: انتداب مؤقت يُدفع عادة من الشركة الأصلية ويُعاد تحميله.',
     assignmentFte: 'حصة الدوام الكامل لدى الشركة المضيفة (من 0.01 إلى 1). لا يجوز أن يتجاوز مجموع الأدوار المتزامنة 1.',
     paidByHost: 'تدفع الشركة المضيفة هذه الحصة من الراتب في رواتبها، وتدفع الشركة الأصلية الباقي.',

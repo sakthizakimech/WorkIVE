@@ -451,6 +451,7 @@ export default {
     subtitle: 'Contracts, IDs and files linked to your record'
   },
   employees: {
+    statutoryDetails: 'Statutory details',
     secondaryAssignment: 'Second-company role',
     secondaryAssignments: 'Roles in other companies',
     addAssignment: 'Add role',
@@ -548,6 +549,8 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    SgShgFund: { None: 'None / opted out', Cdac: 'CDAC', Mbmf: 'MBMF', Sinda: 'SINDA', Ecf: 'ECF' },
+    SgPassType: { None: 'Citizen / PR', EmploymentPass: 'Employment Pass', SPass: 'S Pass', WorkPermit: 'Work Permit' },
     AssignmentKind: { Concurrent: 'Concurrent role', Secondment: 'Secondment' },
     TransferServiceMode: { ContinuousService: 'Continuous service', SettleAndRestart: 'Settle and restart' },
     TransferLeaveHandling: { Carry: 'Carry over', Encash: 'Encash', Forfeit: 'Forfeit' },
@@ -1242,6 +1245,9 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    pensionRegistrationDate: 'Pension scheme registration date',
+    sgShgFund: 'Self-Help Group fund',
+    sgPassType: 'Work pass',
     hostLegalEntityId: 'Host company',
     hostManagerId: 'Manager in host company',
     fte: 'FTE',
@@ -1702,6 +1708,8 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    pensionRegistrationDate: 'First registration with GOSI or GPSSA. Decides the contribution rates under the old or new law; the hire date is used when blank.',
+    sgShgFund: 'Community fund deducted monthly (CDAC, MBMF, SINDA, ECF), unless the employee has opted out.',
     assignmentKind: 'Concurrent: a part-time second role. Secondment: a temporary posting, usually paid at home and recharged.',
     assignmentFte: 'Share of a full-time role spent with the host (0.01 to 1). Roles running at the same time may not add up to more than 1.',
     paidByHost: 'The host pays this share of salary in its own payroll; the home payroll pays the rest.',

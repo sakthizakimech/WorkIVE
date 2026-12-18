@@ -7,6 +7,7 @@ namespace HCM.Domain.Payroll;
 /// India: EPF (12% employee / 12% employer on PF wages, wage ceiling configurable), ESI (0.75% / 3.25% when gross ≤ threshold),
 /// Professional Tax (state slab), TDS under the new regime (default) or, when the employee's tax profile chooses it, the old regime with
 /// their declared deductions and HRA exemption; standard deduction, 87A rebate and 4% cess, spread over remaining months.
+/// Employer EDLI insurance and EPF admin charges; Labour Welfare Fund by state in its contribution months; optional statutory bonus.
 /// Gratuity (Payment of Gratuity Act): 15/26 × last basic × completed years (≥ 5 years; rounded up when ≥ 6 months), capped.
 /// </summary>
 public sealed class IndiaPayrollRule : IPayrollCountryRule
@@ -59,6 +60,13 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
             var wage = s.PfOnFullWage ? pfWage : Math.Min(pfWage, s.PfWageCeiling);
             lines.Add(new("PF_EE", "Provident Fund (Employee)", PayComponentType.Deduction, Round(wage * s.PfRate)));
             lines.Add(new("PF_ER", "Provident Fund (Employer)", PayComponentType.EmployerContribution, Round(wage * s.PfEmployerRate)));
+            // EDLI insurance and EPF administration charges, employer only, on PF wages up to the EDLI ceiling.
+            using var x = StatutorySettings.Parse(ctx.StatutoryJson);
+            var edliWage = Math.Min(pfWage, x.Decimal("edliWageCeiling", 15000m));
+            var edli = Round(edliWage * x.Decimal("edliRate", 0.005m));
+            if (edli > 0) lines.Add(new("EDLI_ER", "EDLI insurance (Employer)", PayComponentType.EmployerContribution, edli));
+            var admin = Round(wage * x.Decimal("pfAdminRate", 0.005m));
+            if (admin > 0) lines.Add(new("PF_ADMIN_ER", "EPF admin charges (Employer)", PayComponentType.EmployerContribution, admin));
         }
 
         // ESI when gross within threshold.
@@ -72,9 +80,40 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
         if (ctx.StateCode is not null && s.ProfessionalTaxByState.TryGetValue(ctx.StateCode, out var pt) && gross > s.ProfessionalTaxThreshold)
             lines.Add(new("PT", "Professional Tax", PayComponentType.Deduction, pt));
 
+        decimal oneOffTaxable = 0;
+        using (var x = StatutorySettings.Parse(ctx.StatutoryJson))
+        {
+            // Labour Welfare Fund: fixed state amounts deducted in the state's contribution months (half-yearly or yearly).
+            if (ctx.StateCode is not null && gross > 0 && x.Table("labourWelfareFund", DefaultLwf).TryGetValue(ctx.StateCode, out var lwf)
+                && lwf.GetValueOrDefault("months", []).Contains(ctx.PeriodEnd.Month))
+            {
+                var ee = lwf.GetValueOrDefault("employee", [0]).FirstOrDefault();
+                var er = lwf.GetValueOrDefault("employer", [0]).FirstOrDefault();
+                if (ee > 0) lines.Add(new("LWF_EE", "Labour Welfare Fund (Employee)", PayComponentType.Deduction, ee, ctx.StateCode.ToUpperInvariant()));
+                if (er > 0) lines.Add(new("LWF_ER", "Labour Welfare Fund (Employer)", PayComponentType.EmployerContribution, er, ctx.StateCode.ToUpperInvariant()));
+            }
+
+            // Statutory bonus (Payment of Bonus Act) for employees whose basic + DA is within the eligibility ceiling: 8.33% (minimum) of
+            // that wage capped at the calculation ceiling, paid monthly or once a year (the year's twelve months) when the company chooses.
+            var mode = x.String("bonusMode", "off");
+            var bonusWage = pfWage;
+            if (mode is "monthly" or "annual" && bonusWage > 0 && bonusWage <= x.Decimal("bonusEligibilityCeiling", 21000m))
+            {
+                var monthlyBonus = Math.Min(bonusWage, x.Decimal("bonusWageCap", 7000m)) * x.Decimal("bonusRate", 0.0833m);
+                var months = mode == "monthly" ? 1 : ctx.PeriodEnd.Month == (int)x.Decimal("bonusMonth", 10) ? Math.Min(12, Math.Max(1, ctx.YearsOfService * 12m)) : 0;
+                if (months > 0)
+                {
+                    var bonus = Round(monthlyBonus * Math.Floor(months));
+                    lines.Add(new("STAT_BONUS", "Statutory bonus", PayComponentType.Earning, bonus, $"{x.Decimal("bonusRate", 0.0833m):P2} of {Math.Min(bonusWage, x.Decimal("bonusWageCap", 7000m)):N0} × {Math.Floor(months)} month(s)"));
+                    if (mode == "monthly") ctx = ctx with { TaxableEarnings = ctx.TaxableEarnings + bonus };
+                    else oneOffTaxable = bonus;
+                }
+            }
+        }
+
         // TDS: project annual taxable income, compute annual tax, deduct remaining tax evenly across remaining months of FY.
         var monthsRemaining = Math.Max(1, 12 - ctx.PeriodMonthIndex + 1);
-        var projectedAnnual = ctx.YearToDateTaxableEarnings + ctx.TaxableEarnings * monthsRemaining;
+        var projectedAnnual = ctx.YearToDateTaxableEarnings + ctx.TaxableEarnings * monthsRemaining + oneOffTaxable;
         var tax = ctx.TaxData;
         decimal annualTax;
         string basis;
@@ -190,4 +229,16 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
     }
 
     private static decimal Round(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero);
+
+    // Indicative state amounts (employee, employer, contribution months); override per state in "labourWelfareFund".
+    private static readonly Dictionary<string, Dictionary<string, decimal[]>> DefaultLwf = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["MH"] = Lwf(25, 75, 6, 12), ["KA"] = Lwf(50, 100, 12), ["TN"] = Lwf(20, 40, 12), ["GJ"] = Lwf(6, 12, 6, 12),
+        ["WB"] = Lwf(3, 15, 6, 12), ["TG"] = Lwf(2, 5, 12), ["DL"] = Lwf(0.75m, 2.25m, 6, 12), ["HR"] = Lwf(34, 68, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+    };
+
+    private static Dictionary<string, decimal[]> Lwf(decimal employee, decimal employer, params int[] months) => new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["employee"] = [employee], ["employer"] = [employer], ["months"] = months.Select(m => (decimal)m).ToArray()
+    };
 }

@@ -238,6 +238,8 @@ public static class Routes
         g.Get<ListTaxProfilesQuery>("/tax-profiles");
         g.Get<GetTaxProfileQuery>("/tax-profiles/{employeeId:guid}");
         g.Put<SaveTaxProfileCommand>("/tax-profiles/{employeeId:guid}");
+        g.Get<GetStatutoryDetailsQuery>("/statutory-details/{employeeId:guid}");
+        g.Put<SaveStatutoryDetailsCommand>("/statutory-details/{employeeId:guid}");
         g.Post<ReviewTaxDeclarationCommand>("/tax-profiles/declarations/{profileId:guid}/review");
         g.Get<ListPayrollRunsQuery>("/runs");
         g.Post<CreatePayrollRunCommand>("/runs");

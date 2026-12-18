@@ -57,6 +57,11 @@ public sealed class PayrollCalculator(
         var unpaidTypes = await db.Query<LeaveType>().Where(t => !t.IsPaid).Select(t => t.Id).ToListAsync(ct);
         var leaves = await db.Query<LeaveRequest>().Where(r => ids.Contains(r.EmployeeId) && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)
             && r.StartDate <= run.PeriodEnd && r.EndDate >= run.PeriodStart).ToListAsync(ct);
+        // Every approved absence in the period, by leave type code, for statutory pay (sick, maternity, paternity) in the country rules.
+        var absences = (await (from r in db.Query<LeaveRequest>() join t in db.Query<LeaveType>() on r.LeaveTypeId equals t.Id
+                               where ids.Contains(r.EmployeeId) && r.Status == WorkflowStatus.Approved && r.StartDate <= run.PeriodEnd && r.EndDate >= run.PeriodStart
+                               select new { r.EmployeeId, t.Code, t.IsPaid, r.StartDate, r.EndDate, r.Days }).ToListAsync(ct))
+            .ToLookup(a => a.EmployeeId, a => new AbsenceSpan(a.Code, a.IsPaid, a.StartDate, a.EndDate, a.Days));
         var attendance = await db.Query<AttendanceRecord>().Where(a => ids.Contains(a.EmployeeId) && a.WorkDate >= run.PeriodStart && a.WorkDate <= run.PeriodEnd)
             .Select(a => new { a.EmployeeId, a.WorkDate, a.Status, a.ApprovedOvertimeMinutes, a.ShiftId }).ToListAsync(ct);
         var otRules = await db.Query<OvertimeRule>().Where(r => r.IsActive).ToListAsync(ct);
@@ -285,7 +290,8 @@ public sealed class PayrollCalculator(
             var statutory = rule.CalculateStatutory(new PayrollCalculationContext(e.Id, le.CountryCode, e.Nationality, run.PeriodStart, run.PeriodEnd, monthIndex, e.HireDate,
                 e.AgeOn(run.PeriodEnd), e.YearsOfService(run.PeriodEnd), values, components, taxable,
                 empYtd.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount), empYtd.Where(l => taxCodes.Contains(l.ComponentCode)).Sum(l => l.Amount),
-                statutoryJson, e.HomeAddress?.State, taxProfiles.GetValueOrDefault(e.Id)?.ToTaxData()));
+                statutoryJson, e.HomeAddress?.State, taxProfiles.GetValueOrDefault(e.Id)?.ToTaxData(), e.StatutoryProfile, absences[e.Id].ToList(),
+                monthly.Where(m => components.Any(c => c.Code == m.Key && c.Type == PayComponentType.Earning && c.IsRecurring)).Sum(m => m.Value)));
             foreach (var s in statutory)
                 lines.Add(new PayslipLineInput(s.Code, s.Name, s.Type, Math.Round(s.Amount, settings.RoundingDecimals, MidpointRounding.AwayFromZero), false, 700, null, s.Note));
 

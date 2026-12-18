@@ -69,6 +69,8 @@ export const ENUMS: Record<string, string[]> = {
   GratuityDayBasis: ['Calendar365', 'Month30'],
   TransferServiceMode: ['ContinuousService', 'SettleAndRestart'],
   AssignmentKind: ['Concurrent', 'Secondment'],
+  SgShgFund: ['None', 'Cdac', 'Mbmf', 'Sinda', 'Ecf'],
+  SgPassType: ['None', 'EmploymentPass', 'SPass', 'WorkPermit'],
   TransferLeaveHandling: ['Carry', 'Encash', 'Forfeit'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }

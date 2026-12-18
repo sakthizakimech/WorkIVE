@@ -228,6 +228,21 @@ async function deleteAssignment(a: Model) {
   if (!(await notify.ask('common.confirmDelete', { danger: true }))) return
   if ((await notify.attempt(() => http.delete(`/employees/${id.value}/secondary-assignments/${a.id}`), 'common.deleted')) !== undefined) loadAssignments()
 }
+// Scheme registration date (GOSI / GPSSA rates by law), Singapore Self-Help Group fund and work pass.
+async function statutoryDetails() {
+  const cur = await notify.attempt(() => http.get<Model>(`/payroll/statutory-details/${id.value}`))
+  if (!cur) return
+  editor.value = {
+    title: t('employees.statutoryDetails'), width: '40rem',
+    fields: [
+      { key: 'pensionRegistrationDate', type: 'date', hint: 'hints.pensionRegistrationDate' },
+      { key: 'sgShgFund', type: 'select', options: 'enum:SgShgFund', required: true, showWhen: () => e.value?.countryCode === 'SG', hint: 'hints.sgShgFund' },
+      { key: 'sgPassType', type: 'select', options: 'enum:SgPassType', required: true, showWhen: () => e.value?.countryCode === 'SG' }
+    ],
+    model: { ...cur },
+    save: async m => (await notify.attempt(() => http.put(`/payroll/statutory-details/${id.value}`, { ...m, employeeId: id.value }), 'common.saved')) !== undefined
+  }
+}
 const separate = () => simple(t('employees.initiateSeparation'), '/separation', [
   { key: 'type', type: 'select', options: 'enum:TerminationType', required: true }, { key: 'noticeDate', type: 'date', required: true }, { key: 'lastWorkingDate', type: 'date', required: true }, { key: 'reason', type: 'textarea', required: true, span: 2 }
 ], { type: 'Resignation', noticeDate: isoDate(new Date()) })
@@ -272,6 +287,7 @@ const actions = computed(() => {
     { label: t('employees.changeSalary'), icon: 'pi pi-money-bill', visible: can(P.Employees.SalaryEdit), command: changeSalary },
     { label: t('employees.confirmProbation'), icon: 'pi pi-check-circle', visible: x.status === 'Probation' && can(P.Employees.ConfirmProbation), command: () => probation('Confirm') },
     { label: t('employees.extendProbation'), icon: 'pi pi-calendar-plus', visible: x.status === 'Probation' && can(P.Employees.ConfirmProbation), command: () => probation('Extend') },
+    { label: t('employees.statutoryDetails'), icon: 'pi pi-id-card', visible: can(P.Payroll.TaxProfileManage), command: statutoryDetails },
     { label: t('employees.companyTransfer'), icon: 'pi pi-arrow-right-arrow-left', visible: !['OnNotice', 'Terminated'].includes(x.status) && can(P.Employees.Transfer), command: companyTransfer },
     { label: t('employees.rehire'), icon: 'pi pi-replay', visible: x.status === 'Terminated' && can(P.Employees.Create), command: rehire },
     { label: t('employees.initiateSeparation'), icon: 'pi pi-sign-out', visible: !['OnNotice', 'Terminated'].includes(x.status) && can(P.Employees.Terminate), command: separate },

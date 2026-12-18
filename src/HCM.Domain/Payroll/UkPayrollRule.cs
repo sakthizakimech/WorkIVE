@@ -10,6 +10,7 @@ namespace HCM.Domain.Payroll;
 /// basic 20%, higher 40%, additional 45%); Class 1 National Insurance per pay period (employee 8% between the primary threshold and
 /// the upper earnings limit, 2% above; employer 15% above the secondary threshold); workplace pension auto-enrolment on qualifying
 /// earnings (employee 5%, employer 3%) for workers aged 22 to state pension age earning over the trigger.
+/// Statutory sick, maternity and paternity pay for unpaid absence of the matching leave types.
 /// End of service: statutory redundancy pay only, after 2 years — per completed year (up to 20, counting back from the leaving date)
 /// half a week's pay under 22, one week from 22, one and a half weeks from 41, with weekly pay capped.
 /// </summary>
@@ -33,6 +34,14 @@ public sealed class UkPayrollRule : IPayrollCountryRule
         using var s = Parse(ctx.StatutoryJson);
         var lines = new List<StatutoryLine>();
         var gross = ctx.Components.Where(c => c.Type == PayComponentType.Earning).Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code));
+
+        // Statutory sick, maternity and paternity pay for unpaid absence (company sick or maternity pay, when paid, already covers them).
+        // They are taxable and count for National Insurance.
+        var statutoryPay = StatutoryPay(ctx, s);
+        lines.AddRange(statutoryPay);
+        var extra = statutoryPay.Sum(l => l.Amount);
+        gross += extra;
+        ctx = ctx with { TaxableEarnings = ctx.TaxableEarnings + extra };
 
         // PAYE. The employee's tax code (tax profile) or, without one, 1257L with the allowance tapered above 100,000.
         // Cumulative: tax due on pay to date against allowance and bands to date, less tax already deducted. With no pay history in the
@@ -111,6 +120,64 @@ public sealed class UkPayrollRule : IPayrollCountryRule
             }
         }
         return lines;
+    }
+
+    /// <summary>
+    /// SSP from the first qualifying day (2026 rules: no waiting days, no lower earnings limit) at the lower of the weekly rate and 80% of
+    /// average weekly earnings, per qualifying day (Monday to Friday). SMP: 90% of average weekly earnings for 6 weeks, then the lower of
+    /// the weekly rate and 90% for 33 weeks. SPP: the lower of the weekly rate and 90% for up to 2 weeks. Average weekly earnings are
+    /// taken from the contractual monthly pay. Leave types are recognised by code (sspLeaveCodes, smpLeaveCodes, sppLeaveCodes).
+    /// </summary>
+    private static List<StatutoryLine> StatutoryPay(PayrollCalculationContext ctx, StatutorySettings s)
+    {
+        var result = new List<StatutoryLine>();
+        var unpaid = ctx.AbsenceSpans.Where(a => !a.IsPaid).ToList();
+        if (unpaid.Count == 0) return result;
+        var awe = (ctx.ContractualMonthlyGross ?? ctx.TaxableEarnings) * 12m / 52m;
+        var ssp = s.Strings("sspLeaveCodes", ["SICK", "SL", "SICK_UNPAID", "SSP"]);
+        var smp = s.Strings("smpLeaveCodes", ["MATERNITY", "MAT", "ML", "SMP"]);
+        var spp = s.Strings("sppLeaveCodes", ["PATERNITY", "PAT", "PL", "SPP"]);
+        var waiting = (int)s.Decimal("sspWaitingDays", 0m);
+
+        decimal sspDays = 0, smpAmount = 0, sppAmount = 0;
+        foreach (var a in unpaid)
+        {
+            var from = a.Start > ctx.PeriodStart ? a.Start : ctx.PeriodStart;
+            var to = a.End < ctx.PeriodEnd ? a.End : ctx.PeriodEnd;
+            for (var d = from; d <= to; d = d.AddDays(1))
+            {
+                var dayIndex = d.DayNumber - a.Start.DayNumber;
+                var week = dayIndex / 7;
+                if (ssp.Contains(a.LeaveCode, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
+                    var qualifyingBefore = CountWeekdays(a.Start, d.AddDays(-1));
+                    if (qualifyingBefore >= waiting && qualifyingBefore < 28 * 5) sspDays++;
+                }
+                else if (smp.Contains(a.LeaveCode, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (week < 6) smpAmount += awe * s.Decimal("smpHigherRate", 0.90m) / 7m;
+                    else if (week < 39) smpAmount += Math.Min(s.Decimal("smpWeeklyRate", 194.32m), awe * 0.90m) / 7m;
+                }
+                else if (spp.Contains(a.LeaveCode, StringComparer.OrdinalIgnoreCase) && week < 2)
+                    sppAmount += Math.Min(s.Decimal("sppWeeklyRate", 194.32m), awe * 0.90m) / 7m;
+            }
+        }
+        if (sspDays > 0)
+        {
+            var weekly = Math.Min(s.Decimal("sspWeeklyRate", 123.25m), awe * s.Decimal("sspEarningsRate", 0.80m));
+            result.Add(new("SSP", "Statutory Sick Pay", PayComponentType.Earning, Money(weekly / 5m * sspDays), $"{sspDays:0.#} qualifying day(s) at {weekly:N2} a week"));
+        }
+        if (smpAmount > 0) result.Add(new("SMP", "Statutory Maternity Pay", PayComponentType.Earning, Money(smpAmount), $"Average weekly earnings {awe:N2}; reclaim 92% (103% for small employers) from HMRC"));
+        if (sppAmount > 0) result.Add(new("SPP", "Statutory Paternity Pay", PayComponentType.Earning, Money(sppAmount), "Reclaim 92% (103% for small employers) from HMRC"));
+        return result;
+    }
+
+    private static int CountWeekdays(DateOnly from, DateOnly to)
+    {
+        var n = 0;
+        for (var d = from; d <= to; d = d.AddDays(1)) if (d.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)) n++;
+        return n;
     }
 
     public EndOfServiceResult CalculateEndOfService(EndOfServiceContext ctx)

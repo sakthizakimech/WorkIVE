@@ -9,8 +9,9 @@ public class StatutoryRuleTests(ApiFactory factory)
 {
     private static async Task<JsonElement> Json(HttpResponseMessage r)
     {
-        Assert.True(r.IsSuccessStatusCode, $"{(int)r.StatusCode} {r.RequestMessage?.RequestUri}: {await r.Content.ReadAsStringAsync()}");
-        return await r.Content.ReadFromJsonAsync<JsonElement>(ApiFactory.Json);
+        var text = await r.Content.ReadAsStringAsync();
+        Assert.True(r.IsSuccessStatusCode, $"{(int)r.StatusCode} {r.RequestMessage?.RequestUri}: {text}");
+        return string.IsNullOrEmpty(text) ? default : JsonDocument.Parse(text).RootElement;
     }
 
     [Fact]
@@ -41,5 +42,26 @@ public class StatutoryRuleTests(ApiFactory factory)
 
         var list = (await Json(await admin.GetAsync("/api/v1/payroll/statutory-rules?countryCode=AE"))).EnumerateArray().ToList();
         Assert.Equal(2, list.Count(s => s.GetProperty("effectiveFrom").GetString()!.StartsWith("2030")));
+    }
+
+    [Fact]
+    public async Task Statutory_details_are_saved_and_used_by_the_singapore_rule()
+    {
+        var admin = await factory.SignInAsync("mnc", "admin@mnc-hcm.example");
+        var sg = (await Json(await admin.GetAsync("/api/v1/organization/legal-entities"))).EnumerateArray().Single(e => e.GetProperty("countryCode").GetString() == "SG").GetProperty("id").GetGuid();
+        var person = (await Json(await admin.GetAsync($"/api/v1/employees?pageSize=50&legalEntityId={sg}"))).GetProperty("items").EnumerateArray()
+            .First(e => e.GetProperty("status").GetString() == "Active").GetProperty("id").GetGuid();
+        await Json(await admin.PutAsJsonAsync($"/api/v1/payroll/statutory-details/{person}", new { employeeId = person, pensionRegistrationDate = "2019-05-01", sgShgFund = "Cdac", sgPassType = "SPass" }));
+        var details = await Json(await admin.GetAsync($"/api/v1/payroll/statutory-details/{person}"));
+        Assert.Equal("Cdac", details.GetProperty("sgShgFund").GetString());
+        Assert.Equal("2019-05-01", details.GetProperty("pensionRegistrationDate").GetString());
+
+        var runId = (await Json(await admin.PostAsJsonAsync("/api/v1/payroll/runs", new { legalEntityId = sg, year = 2034, month = 6, runType = "OffCycle", notes = "SHG test" }))).GetGuid();
+        await Json(await admin.PostAsJsonAsync($"/api/v1/payroll/runs/{runId}/calculate", new { runId, employeeIds = new[] { person } }));
+        var row = (await Json(await admin.GetAsync($"/api/v1/payroll/runs/{runId}/payslips?pageSize=50"))).GetProperty("items").EnumerateArray().Single();
+        var slip = await Json(await admin.GetAsync($"/api/v1/payroll/payslips/{row.GetProperty("id").GetGuid()}"));
+        var codes = slip.GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("code").GetString()).ToList();
+        Assert.Contains("SHG_CDAC", codes);
+        Assert.Contains("FWL_ER", codes);
     }
 }

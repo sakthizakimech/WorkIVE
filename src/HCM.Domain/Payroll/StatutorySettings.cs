@@ -29,8 +29,38 @@ internal sealed class StatutorySettings : IDisposable
 
     /// <summary>Progressive bands: an array of <c>{ "upTo": n, "rate": r }</c>, last band open-ended.</summary>
     public (decimal UpTo, decimal Rate)[] Bands(string name, (decimal UpTo, decimal Rate)[] fallback) => TryGet(name, out var v) && v.ValueKind == JsonValueKind.Array
-        ? v.EnumerateArray().Select(e => (e.TryGetProperty("upTo", out var u) && u.TryGetDecimal(out var up) ? up : decimal.MaxValue, e.GetProperty("rate").GetDecimal())).ToArray()
+        ? ReadBands(v)
         : fallback;
+
+    public bool Bool(string name, bool fallback) => TryGet(name, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean() : fallback;
+
+    public string? String(string name, string? fallback) => TryGet(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : fallback;
+
+    public DateOnly? Date(string name, DateOnly? fallback) => TryGet(name, out var v) && v.ValueKind == JsonValueKind.String && DateOnly.TryParse(v.GetString(), out var d) ? d : fallback;
+
+    /// <summary>Progressive bands per key (e.g. per state): <c>{ "CA": [{ "upTo": n, "rate": r }, …] }</c>.</summary>
+    public Dictionary<string, (decimal UpTo, decimal Rate)[]> BandMap(string name, Dictionary<string, (decimal UpTo, decimal Rate)[]> fallback) =>
+        TryGet(name, out var v) && v.ValueKind == JsonValueKind.Object
+            ? v.EnumerateObject().ToDictionary(o => o.Name, o => ReadBands(o.Value), StringComparer.OrdinalIgnoreCase)
+            : fallback;
+
+    /// <summary>Objects of numbers per key, e.g. <c>{ "MH": { "employee": 25, "employer": 75 } }</c>; arrays of numbers are read as lists.</summary>
+    public Dictionary<string, Dictionary<string, decimal[]>> Table(string name, Dictionary<string, Dictionary<string, decimal[]>> fallback) =>
+        TryGet(name, out var v) && v.ValueKind == JsonValueKind.Object
+            ? v.EnumerateObject().Where(o => o.Value.ValueKind == JsonValueKind.Object).ToDictionary(o => o.Name,
+                o => o.Value.EnumerateObject().ToDictionary(p => p.Name,
+                    p => p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray().Select(x => x.GetDecimal()).ToArray()
+                        : p.Value.TryGetDecimal(out var d) ? [d] : [], StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase)
+            : fallback;
+
+    private static (decimal UpTo, decimal Rate)[] ReadBands(JsonElement v) => v.ValueKind == JsonValueKind.Array
+        ? v.EnumerateArray().Select(e => (e.TryGetProperty("upTo", out var u) && u.TryGetDecimal(out var up) ? up : decimal.MaxValue,
+            e.TryGetProperty("rate", out var r) ? r.GetDecimal() : e.GetProperty("amount").GetDecimal())).ToArray()
+        : [];
+
+    /// <summary>Amount for the band <paramref name="amount"/> falls in (flat amounts per band, not progressive).</summary>
+    public static decimal BandValue(decimal amount, IReadOnlyList<(decimal UpTo, decimal Value)> bands) =>
+        bands.FirstOrDefault(b => amount <= b.UpTo, bands.Count > 0 ? bands[^1] : (0, 0)).Value;
 
     public void Dispose() => _doc?.Dispose();
 

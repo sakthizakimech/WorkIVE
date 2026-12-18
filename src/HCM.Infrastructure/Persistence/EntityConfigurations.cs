@@ -46,6 +46,7 @@ internal sealed class EmployeeConfig : IEntityTypeConfiguration<Employee>
         b.HasMany(e => e.Dimensions).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.SecondaryAssignments).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(e => new { e.TenantId, e.FunctionalManagerId });
+        b.Ignore(e => e.StatutoryProfile);
     }
 }
 

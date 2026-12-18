@@ -2512,6 +2512,9 @@ namespace HCM.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("PendingJobFrom")
                         .HasColumnType("date");
 
+                    b.Property<DateOnly?>("PensionRegistrationDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("PersonalEmail")
                         .HasColumnType("nvarchar(max)");
 
@@ -2538,6 +2541,16 @@ namespace HCM.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<string>("SgPassType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("SgShgFund")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("SocialSecurityNumber")
                         .HasColumnType("nvarchar(max)");

@@ -1,4 +1,5 @@
 using HCM.Domain.Common;
+using HCM.Domain.Payroll;
 
 namespace HCM.Domain.Employees;
 
@@ -44,6 +45,21 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     public bool IsFinalSettlementDone { get; private set; }
     /// <summary>Hire date of the previous period of employment, for a rehired employee.</summary>
     public DateOnly? PreviousHireDate { get; private set; }
+    /// <summary>First registration with the national pension / social-security scheme (GOSI, GPSSA); decides which contribution rates apply.</summary>
+    public DateOnly? PensionRegistrationDate { get; private set; }
+    public SgShgFund SgShgFund { get; private set; }
+    public SgPassType SgPassType { get; private set; }
+
+    public StatutoryProfile StatutoryProfile => new(PensionRegistrationDate, SgShgFund, SgPassType);
+
+    public void SetStatutoryDetails(DateOnly? pensionRegistrationDate, SgShgFund shgFund, SgPassType passType)
+    {
+        Rule.Ensure(pensionRegistrationDate is null || DateOfBirth is null || pensionRegistrationDate > DateOfBirth, "invalid_registration_date",
+            "The scheme registration date must be after the date of birth.");
+        PensionRegistrationDate = pensionRegistrationDate;
+        SgShgFund = shgFund;
+        SgPassType = passType;
+    }
     public int RehireCount { get; private set; }
     public string? NationalIdNumber { get; private set; }
     public string? TaxIdNumber { get; private set; }

@@ -3120,6 +3120,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("date")
                         .HasColumnName("pendingjobfrom");
 
+                    b.Property<DateOnly?>("PensionRegistrationDate")
+                        .HasColumnType("date")
+                        .HasColumnName("pensionregistrationdate");
+
                     b.Property<string>("PersonalEmail")
                         .HasColumnType("citext")
                         .HasColumnName("personalemail");
@@ -3153,6 +3157,18 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .IsRequired()
                         .HasColumnType("bytea")
                         .HasColumnName("rowversion");
+
+                    b.Property<string>("SgPassType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("sgpasstype");
+
+                    b.Property<string>("SgShgFund")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("sgshgfund");
 
                     b.Property<string>("SocialSecurityNumber")
                         .HasColumnType("citext")

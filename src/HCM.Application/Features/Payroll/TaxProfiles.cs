@@ -219,3 +219,34 @@ internal sealed class ReviewTaxDeclarationHandler(IRepository<EmployeeTaxProfile
         p.Review(c.Verified, c.Note, clock.UtcNow);
     }
 }
+
+// ======================= Statutory details =======================
+public sealed record StatutoryDetailsDto(Guid EmployeeId, string CountryCode, DateOnly HireDate, DateOnly? PensionRegistrationDate, SgShgFund SgShgFund, SgPassType SgPassType);
+
+/// <summary>Scheme registration date (GOSI / GPSSA rates), Singapore Self-Help Group fund and work pass of an employee.</summary>
+[RequirePermission(Permissions.Payroll.TaxProfileManage, Permissions.Payroll.View)]
+public sealed record GetStatutoryDetailsQuery(Guid EmployeeId) : IQuery<StatutoryDetailsDto>;
+
+[RequirePermission(Permissions.Payroll.TaxProfileManage)]
+public sealed record SaveStatutoryDetailsCommand(Guid EmployeeId, DateOnly? PensionRegistrationDate, SgShgFund SgShgFund, SgPassType SgPassType) : ICommand;
+
+internal sealed class GetStatutoryDetailsHandler(IReadStore db, IAccessService access) : IRequestHandler<GetStatutoryDetailsQuery, StatutoryDetailsDto>
+{
+    public async Task<StatutoryDetailsDto> Handle(GetStatutoryDetailsQuery q, CancellationToken ct)
+    {
+        await access.EnsureCanAccessEmployeeAsync(q.EmployeeId, Permissions.Employees.View, ct);
+        return await db.Query<Employee>().Where(e => e.Id == q.EmployeeId)
+            .Select(e => new StatutoryDetailsDto(e.Id, e.CountryCode, e.HireDate, e.PensionRegistrationDate, e.SgShgFund, e.SgPassType))
+            .FirstOrDefaultAsync(ct) ?? throw new NotFoundException("Employee", q.EmployeeId);
+    }
+}
+
+internal sealed class SaveStatutoryDetailsHandler(IRepository<Employee> employees, IAccessService access) : IRequestHandler<SaveStatutoryDetailsCommand>
+{
+    public async Task Handle(SaveStatutoryDetailsCommand c, CancellationToken ct)
+    {
+        await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Payroll.TaxProfileManage, ct);
+        var e = await employees.FirstOrDefaultAsync(new AdHocSpecification<Employee>(x => x.Id == c.EmployeeId), ct) ?? throw new NotFoundException("Employee", c.EmployeeId);
+        e.SetStatutoryDetails(c.PensionRegistrationDate, c.SgShgFund, c.SgPassType);
+    }
+}
