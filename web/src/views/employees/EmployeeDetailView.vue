@@ -145,7 +145,7 @@ function companyTransfer() {
     title: t('employees.companyTransfer'), width: '50rem', extra: 'salary',
     fields: [
       { key: 'legalEntityId', label: 'fields.newLegalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'effectiveDate', type: 'date', required: true, hint: 'hints.transferDate' },
-      { key: 'mode', type: 'select', options: 'enum:TransferServiceMode', required: true, hint: 'hints.transferMode' },
+      { key: 'mode', label: 'fields.transferMode', type: 'select', options: 'enum:TransferServiceMode', required: true, hint: 'hints.transferMode' },
       { key: 'leaveHandling', type: 'select', options: 'enum:TransferLeaveHandling', required: true },
       { key: 'departmentId', type: 'select', options: 'departments', required: true }, { key: 'branchId', type: 'select', options: 'branches' },
       { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },

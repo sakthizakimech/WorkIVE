@@ -1256,7 +1256,7 @@ export default {
     paidBy: 'Paid by',
     newLegalEntityId: 'New company',
     effectiveDate: 'Effective date',
-    mode: 'Service',
+    transferMode: 'Service',
     leaveHandling: 'Unused leave',
     newEmployeeNumber: 'New employee number',
     continuousService: 'Continuous service',

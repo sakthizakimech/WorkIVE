@@ -1256,7 +1256,7 @@ export default {
     paidBy: 'الجهة الدافعة',
     newLegalEntityId: 'الشركة الجديدة',
     effectiveDate: 'تاريخ السريان',
-    mode: 'الخدمة',
+    transferMode: 'الخدمة',
     leaveHandling: 'الإجازات غير المستخدمة',
     newEmployeeNumber: 'الرقم الوظيفي الجديد',
     continuousService: 'خدمة متصلة',
