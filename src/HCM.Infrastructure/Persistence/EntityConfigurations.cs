@@ -418,6 +418,43 @@ internal sealed class StatutoryRuleSetConfig : IEntityTypeConfiguration<Statutor
     }
 }
 
+internal sealed class GratuityRuleConfig : IEntityTypeConfiguration<GratuityRule>
+{
+    public void Configure(EntityTypeBuilder<GratuityRule> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(30);
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.Property(x => x.CountryCode).HasMaxLength(2);
+        b.Property(x => x.MinServiceYears).HasPrecision(9, 4);
+        b.Property(x => x.CapMonths).HasPrecision(9, 4);
+        b.HasIndex(x => new { x.TenantId, x.CountryCode, x.LegalEntityId, x.EffectiveFrom });
+    }
+}
+
+internal sealed class GratuityOpeningConfig : IEntityTypeConfiguration<GratuityOpening>
+{
+    public void Configure(EntityTypeBuilder<GratuityOpening> b)
+    {
+        b.Property(x => x.AccruedAmount).HasPrecision(18, 2);
+        b.Property(x => x.AlreadyPaid).HasPrecision(18, 2);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId }).IsUnique();
+    }
+}
+
+internal sealed class ProvisionEntryConfig : IEntityTypeConfiguration<ProvisionEntry>
+{
+    public void Configure(EntityTypeBuilder<ProvisionEntry> b)
+    {
+        b.Property(x => x.Closing).HasPrecision(18, 2);
+        b.Property(x => x.Movement).HasPrecision(18, 2);
+        b.Property(x => x.Currency).HasMaxLength(3);
+        b.Property(x => x.Basis).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Year, x.Month });
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.Kind, x.Year, x.Month });
+    }
+}
+
 internal sealed class GlAccountMappingConfig : IEntityTypeConfiguration<GlAccountMapping>
 {
     public void Configure(EntityTypeBuilder<GlAccountMapping> b)

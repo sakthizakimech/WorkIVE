@@ -207,6 +207,16 @@ public static class Routes
         g.Get<ResolveStatutoryParametersQuery>("/statutory-rules/resolve");
         g.Post<SaveStatutoryRuleSetCommand>("/statutory-rules");
         g.Delete<DeleteStatutoryRuleSetCommand>("/statutory-rules/{id:guid}");
+        g.Get<ListGratuityRulesQuery>("/gratuity-rules");
+        g.Post<SaveGratuityRuleCommand>("/gratuity-rules");
+        g.Delete<DeleteGratuityRuleCommand>("/gratuity-rules/{id:guid}");
+        g.Get<ListGratuityOpeningsQuery>("/gratuity-openings");
+        g.Post<SaveGratuityOpeningCommand>("/gratuity-openings");
+        g.Post<ImportGratuityOpeningsCommand>("/gratuity-openings/import");
+        g.Delete<DeleteGratuityOpeningCommand>("/gratuity-openings/{id:guid}");
+        g.Post<RunProvisionsCommand>("/provisions/run");
+        g.Get<GetProvisionsQuery>("/provisions");
+        g.Get<ExportProvisionsQuery>("/provisions/export");
         g.Get<ListGlAccountMappingsQuery>("/gl-mappings");
         g.Post<SaveGlAccountMappingCommand>("/gl-mappings");
         g.Delete<DeleteGlAccountMappingCommand>("/gl-mappings/{id:guid}");

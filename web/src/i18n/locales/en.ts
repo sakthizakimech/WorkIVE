@@ -531,6 +531,7 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    GratuityDayBasis: { Calendar365: 'Monthly pay × 12 ÷ 365', Month30: 'Monthly pay ÷ 30' },
     GlAccountKind: {
       Deduction: 'Deduction liability',
       EmployerLiability: 'Employer contribution liability',
@@ -1219,6 +1220,17 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    gratuitySlabs: 'Slabs',
+    resignationFactors: 'Resignation shares',
+    dayBasis: 'Day basis',
+    baseComponents: 'Pay that counts',
+    minServiceYears: 'Minimum service (years)',
+    capMonths: 'Cap (months of pay)',
+    excludeUnpaidLeave: 'Exclude unpaid leave',
+    asOfDate: 'As of',
+    accruedAmount: 'Accrued liability',
+    alreadyPaid: 'Already paid',
+    serviceFrom: 'Service from',
     account: 'Account',
     percent: 'Share %',
     dimensionValues: 'Dimension values',
@@ -1655,6 +1667,13 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    gratuityBase: 'Empty: components flagged as counting for gratuity',
+    gratuityCap: 'Leave empty for no cap',
+    gratuitySlabs: 'List of fromYears and daysPerYear; each slab runs until the next one starts',
+    resignationFactors: 'List of fromYears and factor (0 to 1) paid on resignation; empty pays resignations in full',
+    gratuityServiceFrom: 'Start of continuous service when earlier than the hire date',
+    gratuityAccrued: 'Liability already provided on the opening date',
+    gratuityPaid: 'Deducted from the final award',
     glEntity: 'Empty = all legal entities',
     glComponent: 'Empty = every component of this posting kind',
     parentLegalEntity: 'Holding or parent company; access and reports roll up through this hierarchy',
@@ -1794,6 +1813,9 @@ export default {
     countries: { GB: 'United Kingdom', IN: 'India', US: 'United States' }
   },
   nav: {
+    gratuityRules: 'Gratuity rules',
+    gratuityOpenings: 'Gratuity openings',
+    provisions: 'Provisions',
     statutoryRules: 'Statutory rates',
     glMappings: 'GL accounts',
     myTax: 'My tax',
@@ -1906,6 +1928,18 @@ export default {
     teams: 'Teams'
   },
   payroll: {
+    gratuityRules: 'Gratuity rules',
+    gratuityRulesHint: 'Company schemes that replace the statutory award from their effective date; a company rule wins over a country rule',
+    gratuityOpenings: 'Gratuity opening balances',
+    gratuityOpeningsHint: 'Liability brought forward, gratuity already paid and service carried over',
+    provisionsHint: 'Month-end gratuity and leave liabilities per employee, with the movement to post',
+    runProvisions: 'Calculate',
+    provisionsDone: 'Provisions calculated for {count} employee(s).',
+    noProvisions: 'No provisions for this month yet. Calculate them first.',
+    gratuityLiability: 'Gratuity liability',
+    gratuityMovement: 'Gratuity movement',
+    leaveLiability: 'Leave liability',
+    leaveMovement: 'Leave movement',
     glMappings: 'GL account mapping',
     statutoryRules: 'Statutory rates by date',
     statutoryRulesHint: 'Dated rates, caps and bands per country; a company’s set overrides its country’s key by key',

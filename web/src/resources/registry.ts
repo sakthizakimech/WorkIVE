@@ -12,6 +12,10 @@ const parseJson = (v: unknown, fallback: unknown = null) => {
 const active: FieldDef = { key: 'isActive', type: 'bool', default: true }
 /** Empty "applies to" lists mean everywhere. */
 const appliesTo = (m: Model): Model => ({ ...m, legalEntityIds: m.legalEntityIds ?? [], regionIds: m.regionIds ?? [], countryCodes: m.countryCodes ?? [] })
+const gratuityBody = (m: Model): Model => {
+  const { slabsJson, resignationJson, ...rest } = m
+  return { ...rest, baseComponents: m.baseComponents ?? [], slabs: parseJson(slabsJson, []), resignationFactors: parseJson(resignationJson, []) }
+}
 const orgDelete = (type: string) => ({ path: (r: Model) => `/organization/${type}/${r.id}` })
 const address = (m: Model) => ({ line1: m.addressLine1 ?? null, line2: null, city: m.addressCity ?? null, state: null, postalCode: null, countryCode: m.addressCountry ?? null })
 const addressFields: FieldDef[] = [
@@ -252,6 +256,39 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'account', required: true }
     ],
     remove: { path: r => `/payroll/gl-mappings/${r.id}` }
+  },
+  gratuityRules: {
+    title: 'payroll.gratuityRules', subtitle: 'payroll.gratuityRulesHint', icon: 'pi pi-briefcase', manage: [P.Payroll.ComponentManage], formWidth: '52rem',
+    list: { path: '/payroll/gratuity-rules' },
+    columns: [{ key: 'code' }, { key: 'name' }, { key: 'countryCode' }, { key: 'legalEntityName', label: 'fields.legalEntityId', format: r => (r.legalEntityName as string) ?? '—' },
+      { key: 'effectiveFrom', type: 'date' }, { key: 'slabs', label: 'fields.gratuitySlabs', format: r => (r.slabs as Model[]).map(x => `${x.fromYears}y: ${x.daysPerYear}d`).join(', ') }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', required: true },
+      { key: 'countryCode', type: 'select', options: 'countries', required: true, disabledWhen: (_m, e) => e },
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.statutoryCompany', disabledWhen: (_m, e) => e },
+      { key: 'effectiveFrom', type: 'date', required: true }, { key: 'dayBasis', type: 'select', options: 'enum:GratuityDayBasis', default: 'Calendar365', required: true },
+      { key: 'baseComponents', type: 'multiselect', options: 'payComponents', hint: 'hints.gratuityBase', span: 2 },
+      { key: 'minServiceYears', type: 'decimal', min: 0, default: 1 }, { key: 'capMonths', type: 'decimal', min: 0, hint: 'hints.gratuityCap' },
+      { key: 'slabsJson', label: 'fields.gratuitySlabs', type: 'json', span: 2, required: true, default: '[{"fromYears":0,"daysPerYear":21},{"fromYears":5,"daysPerYear":30}]', hint: 'hints.gratuitySlabs' },
+      { key: 'resignationJson', label: 'fields.resignationFactors', type: 'json', span: 2, default: '[]', hint: 'hints.resignationFactors' },
+      { key: 'excludeUnpaidLeave', type: 'bool', default: true }, active
+    ],
+    create: { toBody: m => gratuityBody(m) },
+    update: { fromRow: r => ({ ...r, slabsJson: JSON.stringify(r.slabs), resignationJson: JSON.stringify(r.resignationFactors) }), toBody: (m, r) => ({ ...gratuityBody(m), id: r.id }) },
+    remove: { path: r => `/payroll/gratuity-rules/${r.id}` }
+  },
+  gratuityOpenings: {
+    title: 'payroll.gratuityOpenings', subtitle: 'payroll.gratuityOpeningsHint', icon: 'pi pi-wallet', manage: [P.Payroll.SettlementManage],
+    list: { path: '/payroll/gratuity-openings' }, searchable: true,
+    columns: [{ key: 'employeeNumber' }, { key: 'employeeName', label: 'fields.employee' }, { key: 'asOfDate', type: 'date' }, { key: 'accruedAmount', type: 'number' },
+      { key: 'alreadyPaid', type: 'number' }, { key: 'serviceFrom', type: 'date' }, { key: 'notes' }],
+    form: [
+      { key: 'employeeId', type: 'employee', required: true, span: 2, disabledWhen: (_m, e) => e }, { key: 'asOfDate', type: 'date', required: true },
+      { key: 'serviceFrom', type: 'date', hint: 'hints.gratuityServiceFrom' }, { key: 'accruedAmount', type: 'decimal', min: 0, default: 0, hint: 'hints.gratuityAccrued' },
+      { key: 'alreadyPaid', type: 'decimal', min: 0, default: 0, hint: 'hints.gratuityPaid' }, { key: 'notes', span: 2 }
+    ],
+    update: { toBody: m => m },
+    remove: { path: r => `/payroll/gratuity-openings/${r.id}` }
   },
   statutoryRules: {
     title: 'payroll.statutoryRules', subtitle: 'payroll.statutoryRulesHint', icon: 'pi pi-percentage', manage: [P.Payroll.ComponentManage],

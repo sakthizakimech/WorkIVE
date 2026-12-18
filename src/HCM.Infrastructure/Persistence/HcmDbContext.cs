@@ -60,6 +60,9 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<CostAllocation> CostAllocations => Set<CostAllocation>();
     public DbSet<GlAccountMapping> GlAccountMappings => Set<GlAccountMapping>();
     public DbSet<StatutoryRuleSet> StatutoryRuleSets => Set<StatutoryRuleSet>();
+    public DbSet<GratuityRule> GratuityRules => Set<GratuityRule>();
+    public DbSet<GratuityOpening> GratuityOpenings => Set<GratuityOpening>();
+    public DbSet<ProvisionEntry> ProvisionEntries => Set<ProvisionEntry>();
     public DbSet<EmployeeDimensionValue> EmployeeDimensionValues => Set<EmployeeDimensionValue>();
     public DbSet<Country> Countries => Set<Country>();
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();

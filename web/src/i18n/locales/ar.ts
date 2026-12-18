@@ -531,6 +531,7 @@ export default {
     withdrawSeparation: 'سحب إنهاء الخدمة'
   },
   enums: {
+    GratuityDayBasis: { Calendar365: 'الأجر الشهري × 12 ÷ 365', Month30: 'الأجر الشهري ÷ 30' },
     GlAccountKind: {
       Deduction: 'التزام الاستقطاعات',
       EmployerLiability: 'التزام مساهمات صاحب العمل',
@@ -1219,6 +1220,17 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    gratuitySlabs: 'الشرائح',
+    resignationFactors: 'نسب الاستقالة',
+    dayBasis: 'أساس اليوم',
+    baseComponents: 'الأجر المحتسب',
+    minServiceYears: 'الحد الأدنى للخدمة (سنوات)',
+    capMonths: 'الحد الأقصى (أشهر من الأجر)',
+    excludeUnpaidLeave: 'استبعاد الإجازة غير المدفوعة',
+    asOfDate: 'في تاريخ',
+    accruedAmount: 'الالتزام المستحق',
+    alreadyPaid: 'المدفوع مسبقاً',
+    serviceFrom: 'بداية الخدمة',
     account: 'الحساب',
     percent: 'الحصة %',
     dimensionValues: 'قيم الأبعاد',
@@ -1655,6 +1667,13 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    gratuityBase: 'فارغ: المكونات المحددة كمحتسبة للمكافأة',
+    gratuityCap: 'اتركه فارغاً بلا حد أقصى',
+    gratuitySlabs: 'قائمة fromYears و daysPerYear؛ تمتد كل شريحة حتى بداية التالية',
+    resignationFactors: 'قائمة fromYears و factor (من 0 إلى 1) تُدفع عند الاستقالة؛ الفارغة تدفع كاملة',
+    gratuityServiceFrom: 'بداية الخدمة المتصلة إذا كانت قبل تاريخ التعيين',
+    gratuityAccrued: 'الالتزام المخصص في التاريخ الافتتاحي',
+    gratuityPaid: 'يُخصم من المكافأة النهائية',
     glEntity: 'فارغ = جميع الكيانات القانونية',
     glComponent: 'فارغ = كل مكونات هذا النوع',
     parentLegalEntity: 'الشركة القابضة أو الأم؛ تتجمع الصلاحيات والتقارير عبر هذا التسلسل',
@@ -1794,6 +1813,9 @@ export default {
     countries: { GB: 'المملكة المتحدة', IN: 'الهند', US: 'الولايات المتحدة' }
   },
   nav: {
+    gratuityRules: 'قواعد المكافأة',
+    gratuityOpenings: 'أرصدة المكافأة الافتتاحية',
+    provisions: 'المخصصات',
     statutoryRules: 'المعدلات النظامية',
     glMappings: 'حسابات الأستاذ العام',
     myTax: 'ضرائبي',
@@ -1906,6 +1928,18 @@ export default {
     teams: 'الفرق'
   },
   payroll: {
+    gratuityRules: 'قواعد مكافأة نهاية الخدمة',
+    gratuityRulesHint: 'خطط الشركة التي تحل محل المكافأة النظامية من تاريخ سريانها؛ قاعدة الشركة تتقدم على قاعدة الدولة',
+    gratuityOpenings: 'أرصدة المكافأة الافتتاحية',
+    gratuityOpeningsHint: 'الالتزام المرحّل والمكافأة المدفوعة مسبقاً والخدمة المنقولة',
+    provisionsHint: 'التزامات المكافأة والإجازات في نهاية الشهر لكل موظف مع الحركة الواجب ترحيلها',
+    runProvisions: 'احتساب',
+    provisionsDone: 'تم احتساب المخصصات لـ {count} موظف.',
+    noProvisions: 'لا توجد مخصصات لهذا الشهر بعد. احسبها أولاً.',
+    gratuityLiability: 'التزام المكافأة',
+    gratuityMovement: 'حركة المكافأة',
+    leaveLiability: 'التزام الإجازات',
+    leaveMovement: 'حركة الإجازات',
     glMappings: 'ربط حسابات الأستاذ العام',
     statutoryRules: 'المعدلات النظامية حسب التاريخ',
     statutoryRulesHint: 'معدلات وحدود وشرائح مؤرخة لكل دولة؛ مجموعة الشركة تتجاوز مجموعة الدولة مفتاحاً بمفتاح',

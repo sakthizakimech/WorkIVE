@@ -256,10 +256,35 @@ public sealed class PayrollCalculator(
         var gratuityCodes = await db.Query<PayComponent>().Where(c => c.CountsForGratuity).Select(c => c.Code).ToListAsync(ct);
         var basic = gratuityCodes.Count > 0 ? salary.Components.Where(c => gratuityCodes.Contains(c.ComponentCode)).Sum(c => c.Amount) : salary.AmountOf(settings.OvertimeBaseComponent);
         var unpaidTypes = await db.Query<LeaveType>().Where(t => !t.IsPaid).Select(t => t.Id).ToListAsync(ct);
-        var unpaidDays = await db.Query<LeaveRequest>().Where(r => r.EmployeeId == employee.Id && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)).SumAsync(r => r.Days, ct);
+        var unpaidDays = await db.Query<LeaveRequest>().Where(r => r.EmployeeId == employee.Id && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)
+            && r.StartDate <= lastWorkingDate).SumAsync(r => r.Days, ct);
         var contractType = employee.CurrentContract(lastWorkingDate)?.ContractType ?? ContractType.Unlimited;
-        return rule.CalculateEndOfService(new EndOfServiceContext(employee.CountryCode, employee.HireDate, lastWorkingDate, basic, salary.MonthlyGross, type, contractType,
-            unpaidDays, await StatutoryParameters.ForAsync(db, employee.CountryCode, employee.LegalEntityId, lastWorkingDate, ct), employee.AgeOn(lastWorkingDate)));
+
+        // Brought-forward service and gratuity already paid (openings, advances).
+        var opening = await db.Query<GratuityOpening>().FirstOrDefaultAsync(o => o.EmployeeId == employee.Id, ct);
+        var serviceFrom = opening?.ServiceFrom is { } from && from < employee.HireDate ? from : employee.HireDate;
+
+        // The company's own scheme, when one is in force for the company or its country, replaces the statutory award.
+        var scheme = (await db.Query<GratuityRule>().Where(g => g.IsActive && g.CountryCode == employee.CountryCode && g.EffectiveFrom <= lastWorkingDate
+                && (g.LegalEntityId == null || g.LegalEntityId == employee.LegalEntityId)).ToListAsync(ct))
+            .OrderByDescending(g => g.LegalEntityId is not null).ThenByDescending(g => g.EffectiveFrom).FirstOrDefault();
+        EndOfServiceResult result;
+        if (scheme is not null)
+        {
+            var schemeBase = scheme.BaseComponents.Count > 0 ? salary.Components.Where(c => scheme.BaseComponents.Contains(c.ComponentCode)).Sum(c => c.Amount) : basic;
+            result = scheme.Calculate(serviceFrom, lastWorkingDate, unpaidDays, schemeBase, salary.MonthlyGross, type);
+        }
+        else
+        {
+            result = rule.CalculateEndOfService(new EndOfServiceContext(employee.CountryCode, serviceFrom, lastWorkingDate, basic, salary.MonthlyGross, type, contractType,
+                unpaidDays, await StatutoryParameters.ForAsync(db, employee.CountryCode, employee.LegalEntityId, lastWorkingDate, ct), employee.AgeOn(lastWorkingDate)));
+        }
+        if (opening is { AlreadyPaid: > 0 } && result.Amount > 0)
+        {
+            var net = Math.Max(0, result.Amount - opening.AlreadyPaid);
+            result = result with { Amount = net, Breakdown = $"{result.Breakdown} Less already paid {opening.AlreadyPaid:N2} = {net:N2}." };
+        }
+        return result;
     }
 }
 
