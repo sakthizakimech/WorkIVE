@@ -1220,6 +1220,7 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    months: 'Months',
     gratuitySlabs: 'Slabs',
     resignationFactors: 'Resignation shares',
     dayBasis: 'Day basis',
@@ -1667,6 +1668,7 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    adjustmentMonths: 'Repeat in this many consecutive months, e.g. a recovery over six months',
     gratuityBase: 'Empty: components flagged as counting for gratuity',
     gratuityCap: 'Leave empty for no cap',
     gratuitySlabs: 'List of fromYears and daysPerYear; each slab runs until the next one starts',
@@ -1928,6 +1930,10 @@ export default {
     teams: 'Teams'
   },
   payroll: {
+    gratuityAdvance: 'Gratuity advance',
+    gratuityAdvanceHelp: 'Pays part of the accrued gratuity in the chosen month’s payroll; the final award is reduced by it.',
+    gratuityAdvancePaid: 'Advance added to payroll. Gratuity still accrued: {remaining}.',
+    settlementStatement: 'Settlement statement',
     gratuityRules: 'Gratuity rules',
     gratuityRulesHint: 'Company schemes that replace the statutory award from their effective date; a company rule wins over a country rule',
     gratuityOpenings: 'Gratuity opening balances',

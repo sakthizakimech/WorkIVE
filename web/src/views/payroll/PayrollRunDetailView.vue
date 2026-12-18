@@ -79,6 +79,7 @@ const submitDialog = ref(false)
 const notes = ref('')
 const reopenDialog = ref(false)
 const reason = ref('')
+const statement = (s: Model) => notify.attempt(() => http.download(`/payroll/runs/${id}/settlement/${s.employeeId}/pdf`))
 async function hold(s: Model) {
   await notify.attempt(() => http.post(`/payroll/runs/${id}/hold/${s.employeeId}`, { hold: !s.isOnHold }))
   loadSlips()
@@ -148,7 +149,7 @@ const onSearch = () => { clearTimeout(timer); timer = setTimeout(() => { page.va
                 <Column :header="$t('payroll.deductions')"><template #body="{ data }">{{ fmtMoney(data.totalDeductions, run!.currency) }}</template></Column>
                 <Column :header="$t('payroll.net')"><template #body="{ data }"><span class="font-semibold">{{ fmtMoney(data.netPay, run!.currency) }}</span></template></Column>
                 <Column><template #body="{ data }"><i v-if="data.warnings" v-tooltip="data.warnings" class="pi pi-exclamation-triangle text-amber-500" /><StatusTag v-if="data.isOnHold" value="OnHold" /></template></Column>
-                <Column body-class="text-end"><template #body="{ data }"><Button v-if="editable && session.can(P.Payroll.Run)" :icon="data.isOnHold ? 'pi pi-play' : 'pi pi-pause'" text rounded v-tooltip="data.isOnHold ? $t('payroll.release') : $t('payroll.hold')" @click.stop="hold(data)" /></template></Column>
+                <Column body-class="text-end"><template #body="{ data }"><Button v-if="run!.runType === 'FinalSettlement'" icon="pi pi-file-pdf" text rounded v-tooltip="$t('payroll.settlementStatement')" @click.stop="statement(data)" /><Button v-if="editable && session.can(P.Payroll.Run)" :icon="data.isOnHold ? 'pi pi-play' : 'pi pi-pause'" text rounded v-tooltip="data.isOnHold ? $t('payroll.release') : $t('payroll.hold')" @click.stop="hold(data)" /></template></Column>
               </DataTable>
             </div>
           </TabPanel>

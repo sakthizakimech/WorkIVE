@@ -28,11 +28,12 @@ onMounted(load)
 const dialog = ref<Model | null>(null)
 const fields: FieldDef[] = [
   { key: 'employeeId', type: 'employee', required: true, span: 2 }, { key: 'componentCode', type: 'select', options: 'payComponents', required: true },
-  { key: 'amount', type: 'decimal', required: true }, { key: 'reason', required: true, span: 2 }, { key: 'isRetro', type: 'bool' },
+  { key: 'amount', type: 'decimal', required: true }, { key: 'months', type: 'number', min: 1, max: 60, default: 1, hint: 'hints.adjustmentMonths', showWhen: m => !m.isRetro },
+  { key: 'reason', required: true, span: 2 }, { key: 'isRetro', type: 'bool' },
   { key: 'retroFrom', type: 'date', showWhen: m => !!m.isRetro }, { key: 'retroTo', type: 'date', showWhen: m => !!m.isRetro }
 ]
 async function save() {
-  const ok = await notify.attempt(() => http.post('/payroll/adjustments', { ...dialog.value, year: year.value, month: month.value }), 'common.saved')
+  const ok = await notify.attempt(() => http.post('/payroll/adjustments', { ...dialog.value, months: dialog.value!.isRetro ? 1 : dialog.value!.months || 1, year: year.value, month: month.value }), 'common.saved')
   if (ok !== undefined) { dialog.value = null; load() }
 }
 async function remove(r: Model) {
@@ -71,7 +72,7 @@ const template = () => exportCsv('adjustments-template', ['EmployeeNumber', 'Com
       <Button icon="pi pi-file" text v-tooltip="$t('employees.downloadTemplate')" @click="template" />
       <label class="p-button p-component p-button-outlined cursor-pointer"><i class="pi pi-upload me-2" />{{ $t('common.import') }}<input type="file" accept=".csv,.xlsx" class="hidden" @change="importFile" /></label>
       <Button :label="$t('payroll.arrears')" icon="pi pi-history" outlined @click="arrearsOpen = true" />
-      <Button :label="$t('common.new')" icon="pi pi-plus" @click="dialog = { isRetro: false }" />
+      <Button :label="$t('common.new')" icon="pi pi-plus" @click="dialog = { isRetro: false, months: 1 }" />
     </PageHeader>
     <Message v-if="importResult" :severity="importResult.errors.length ? 'warn' : 'success'" class="mb-4" @close="importResult = null">
       {{ $t('payroll.importedCount', { count: importResult.imported }) }}

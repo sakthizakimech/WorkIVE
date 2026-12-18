@@ -214,6 +214,8 @@ public static class Routes
         g.Post<SaveGratuityOpeningCommand>("/gratuity-openings");
         g.Post<ImportGratuityOpeningsCommand>("/gratuity-openings/import");
         g.Delete<DeleteGratuityOpeningCommand>("/gratuity-openings/{id:guid}");
+        g.Post<PayGratuityAdvanceCommand>("/gratuity-advances");
+        g.Get<GetSettlementStatementPdfQuery>("/runs/{runId:guid}/settlement/{employeeId:guid}/pdf");
         g.Post<RunProvisionsCommand>("/provisions/run");
         g.Get<GetProvisionsQuery>("/provisions");
         g.Get<ExportProvisionsQuery>("/provisions/export");

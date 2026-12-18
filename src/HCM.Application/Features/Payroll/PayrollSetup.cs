@@ -236,8 +236,9 @@ internal sealed class ListPayrollAdjustmentsHandler(IReadStore db, IAccessServic
 }
 
 [RequirePermission(Permissions.Payroll.AdjustmentManage), RequireModule(Modules.Payroll)]
-public sealed record CreatePayrollAdjustmentCommand(Guid EmployeeId, int Year, int Month, string ComponentCode, decimal Amount, string Reason, bool IsRetro, DateOnly? RetroFrom, DateOnly? RetroTo)
-    : ICommand<Guid>;
+/// <param name="Months">Repeat the adjustment in this many consecutive months from Year/Month (e.g. a deduction recovered over six months).</param>
+public sealed record CreatePayrollAdjustmentCommand(Guid EmployeeId, int Year, int Month, string ComponentCode, decimal Amount, string Reason, bool IsRetro, DateOnly? RetroFrom, DateOnly? RetroTo,
+    int Months = 1) : ICommand<Guid>;
 
 public sealed class CreatePayrollAdjustmentValidator : AbstractValidator<CreatePayrollAdjustmentCommand>
 {
@@ -245,8 +246,10 @@ public sealed class CreatePayrollAdjustmentValidator : AbstractValidator<CreateP
     {
         RuleFor(x => x.Month).InclusiveBetween(1, 12);
         RuleFor(x => x.Amount).NotEqual(0);
-        RuleFor(x => x.Reason).NotEmpty().MaximumLength(500);
+        RuleFor(x => x.Reason).NotEmpty().MaximumLength(480);
         RuleFor(x => x.ComponentCode).NotEmpty().MaximumLength(30);
+        RuleFor(x => x.Months).InclusiveBetween(1, 60);
+        RuleFor(x => x.Months).Equal(1).When(x => x.IsRetro).WithMessage("A retro adjustment is for one month.");
     }
 }
 
@@ -256,10 +259,17 @@ internal sealed class CreatePayrollAdjustmentHandler(IRepository<PayrollAdjustme
     public async Task<Guid> Handle(CreatePayrollAdjustmentCommand c, CancellationToken ct)
     {
         await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Payroll.AdjustmentManage, ct);
-        await EnsurePeriodOpenAsync(db, c.EmployeeId, c.Year, c.Month, ct);
-        var a = PayrollAdjustment.Create(tenant.RequireTenantId(), c.EmployeeId, c.Year, c.Month, c.ComponentCode, c.Amount, c.Reason, c.IsRetro, c.RetroFrom, c.RetroTo);
-        await repo.AddAsync(a, ct);
-        return a.Id;
+        Guid first = default;
+        for (var i = 0; i < c.Months; i++)
+        {
+            var at = new DateOnly(c.Year, c.Month, 1).AddMonths(i);
+            await EnsurePeriodOpenAsync(db, c.EmployeeId, at.Year, at.Month, ct);
+            var reason = c.Months > 1 ? $"{c.Reason} ({i + 1}/{c.Months})" : c.Reason;
+            var a = PayrollAdjustment.Create(tenant.RequireTenantId(), c.EmployeeId, at.Year, at.Month, c.ComponentCode, c.Amount, reason, c.IsRetro, c.RetroFrom, c.RetroTo);
+            await repo.AddAsync(a, ct);
+            if (i == 0) first = a.Id;
+        }
+        return first;
     }
 
     internal static async Task EnsurePeriodOpenAsync(IReadStore db, Guid employeeId, int year, int month, CancellationToken ct)

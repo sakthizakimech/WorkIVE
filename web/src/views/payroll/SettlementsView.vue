@@ -7,9 +7,10 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import DynamicForm from '@/components/DynamicForm.vue'
 import { http } from '@/api/http'
 import type { PagedResult, PayrollRun } from '@/api/types'
-import type { Model } from '@/resources/types'
+import type { FieldDef, Model } from '@/resources/types'
 import { fmtDate, fmtMoney, fmtNumber, isoDate } from '@/utils/format'
 import { useNotify } from '@/composables/useNotify'
 
@@ -34,6 +35,16 @@ async function openEstimate(emp: Model) {
   estimate.value = (await notify.attempt(() => http.get<Model>(`/employees/${emp.id}/end-of-service`, { asOf: detail.lastWorkingDate ?? isoDate(new Date()), terminationType: detail.terminationType && detail.terminationType !== 'None' ? detail.terminationType : 'Resignation' }))) ?? null
 }
 const creating = ref<string | null>(null)
+// Gratuity paid before leaving: added to the chosen month's payroll and deducted from the final award.
+const advance = ref<Model | null>(null)
+const advanceFields: FieldDef[] = [
+  { key: 'employeeId', type: 'employee', required: true, span: 2 }, { key: 'amount', type: 'decimal', min: 0, required: true },
+  { key: 'month', type: 'number', min: 1, max: 12, required: true }, { key: 'year', type: 'number', min: 2000, max: 2100, required: true }, { key: 'reason', required: true, span: 2 }
+]
+async function payAdvance() {
+  const r = await notify.attempt(() => http.post<{ remaining: number }>('/payroll/gratuity-advances', advance.value))
+  if (r) { notify.success('payroll.gratuityAdvancePaid', { remaining: fmtMoney(r.remaining) }); advance.value = null }
+}
 async function createSettlement(emp: Model) {
   if (!(await notify.ask('payroll.confirmSettlement'))) return
   creating.value = emp.id
@@ -53,7 +64,9 @@ async function createSettlement(emp: Model) {
 
 <template>
   <div>
-    <PageHeader :title="$t('nav.settlements')" :subtitle="$t('payroll.settlementsSubtitle')" />
+    <PageHeader :title="$t('nav.settlements')" :subtitle="$t('payroll.settlementsSubtitle')">
+      <Button :label="$t('payroll.gratuityAdvance')" icon="pi pi-money-bill" outlined @click="advance = { year: new Date().getFullYear(), month: new Date().getMonth() + 1 }" />
+    </PageHeader>
     <div class="hcm-card mb-4">
       <h3 class="mb-3 font-semibold">{{ $t('payroll.servingNotice') }}</h3>
       <DataTable :value="leavers" size="small">
@@ -89,6 +102,14 @@ async function createSettlement(emp: Model) {
         <pre class="whitespace-pre-wrap rounded bg-surface-50 p-3 text-xs dark:bg-surface-800">{{ estimate.breakdown }}</pre>
       </div>
       <p v-else class="text-sm text-surface-500">{{ $t('common.loading') }}</p>
+    </Dialog>
+    <Dialog :visible="!!advance" modal :header="$t('payroll.gratuityAdvance')" :style="{ width: '34rem' }" :breakpoints="{ '640px': '96vw' }" @update:visible="v => !v && (advance = null)">
+      <p class="mb-3 text-sm text-surface-500">{{ $t('payroll.gratuityAdvanceHelp') }}</p>
+      <DynamicForm v-if="advance" :fields="advanceFields" :model="advance" />
+      <template #footer>
+        <Button :label="$t('common.cancel')" text severity="secondary" @click="advance = null" />
+        <Button :label="$t('common.save')" :disabled="!advance?.employeeId || !advance?.amount || !advance?.reason" @click="payAdvance" />
+      </template>
     </Dialog>
   </div>
 </template>

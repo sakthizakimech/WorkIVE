@@ -1220,6 +1220,7 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    months: 'الأشهر',
     gratuitySlabs: 'الشرائح',
     resignationFactors: 'نسب الاستقالة',
     dayBasis: 'أساس اليوم',
@@ -1667,6 +1668,7 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    adjustmentMonths: 'التكرار في هذا العدد من الأشهر المتتالية، مثل الاسترداد على ستة أشهر',
     gratuityBase: 'فارغ: المكونات المحددة كمحتسبة للمكافأة',
     gratuityCap: 'اتركه فارغاً بلا حد أقصى',
     gratuitySlabs: 'قائمة fromYears و daysPerYear؛ تمتد كل شريحة حتى بداية التالية',
@@ -1928,6 +1930,10 @@ export default {
     teams: 'الفرق'
   },
   payroll: {
+    gratuityAdvance: 'سلفة المكافأة',
+    gratuityAdvanceHelp: 'تدفع جزءاً من المكافأة المستحقة في رواتب الشهر المحدد، وتُخصم من المكافأة النهائية.',
+    gratuityAdvancePaid: 'أُضيفت السلفة إلى الرواتب. المكافأة المستحقة المتبقية: {remaining}.',
+    settlementStatement: 'كشف التسوية',
     gratuityRules: 'قواعد مكافأة نهاية الخدمة',
     gratuityRulesHint: 'خطط الشركة التي تحل محل المكافأة النظامية من تاريخ سريانها؛ قاعدة الشركة تتقدم على قاعدة الدولة',
     gratuityOpenings: 'أرصدة المكافأة الافتتاحية',
