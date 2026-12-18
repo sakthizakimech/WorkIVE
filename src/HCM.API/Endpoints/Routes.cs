@@ -203,6 +203,10 @@ public static class Routes
         g.Post<CreateSalaryArrearsCommand>("/arrears/{employeeId:guid}");
         g.Get<ListCostAllocationsQuery>("/cost-allocations/{employeeId:guid}");
         g.Post<SetCostAllocationCommand>("/cost-allocations/{employeeId:guid}");
+        g.Get<ListStatutoryRuleSetsQuery>("/statutory-rules");
+        g.Get<ResolveStatutoryParametersQuery>("/statutory-rules/resolve");
+        g.Post<SaveStatutoryRuleSetCommand>("/statutory-rules");
+        g.Delete<DeleteStatutoryRuleSetCommand>("/statutory-rules/{id:guid}");
         g.Get<ListGlAccountMappingsQuery>("/gl-mappings");
         g.Post<SaveGlAccountMappingCommand>("/gl-mappings");
         g.Delete<DeleteGlAccountMappingCommand>("/gl-mappings/{id:guid}");

@@ -408,6 +408,16 @@ internal sealed class CostAllocationConfig : IEntityTypeConfiguration<CostAlloca
     }
 }
 
+internal sealed class StatutoryRuleSetConfig : IEntityTypeConfiguration<StatutoryRuleSet>
+{
+    public void Configure(EntityTypeBuilder<StatutoryRuleSet> b)
+    {
+        b.Property(x => x.CountryCode).HasMaxLength(2);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.CountryCode, x.LegalEntityId, x.EffectiveFrom }).IsUnique();
+    }
+}
+
 internal sealed class GlAccountMappingConfig : IEntityTypeConfiguration<GlAccountMapping>
 {
     public void Configure(EntityTypeBuilder<GlAccountMapping> b)

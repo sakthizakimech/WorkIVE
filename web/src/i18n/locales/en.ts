@@ -1659,6 +1659,8 @@ export default {
     glComponent: 'Empty = every component of this posting kind',
     parentLegalEntity: 'Holding or parent company; access and reports roll up through this hierarchy',
     dimensionRequired: 'Every hire and job change must pick a value',
+    statutoryCompany: 'Leave empty for the whole country',
+    statutoryJson: 'Only the keys that change, such as employeePensionRate: 0.12. The latest set on or before the end of a period is used',
     dimensionInJournal: 'Payroll journal lines carry this dimension',
     appliesTo: 'Leave companies, regions and countries empty to apply everywhere; otherwise it applies only where one matches',
     externalCode: 'Segment code in your finance system; defaults to the code',
@@ -1792,6 +1794,7 @@ export default {
     countries: { GB: 'United Kingdom', IN: 'India', US: 'United States' }
   },
   nav: {
+    statutoryRules: 'Statutory rates',
     glMappings: 'GL accounts',
     myTax: 'My tax',
     yearEnd: 'Year-end statements',
@@ -1904,6 +1907,8 @@ export default {
   },
   payroll: {
     glMappings: 'GL account mapping',
+    statutoryRules: 'Statutory rates by date',
+    statutoryRulesHint: 'Dated rates, caps and bands per country; a company’s set overrides its country’s key by key',
     glMappingsHint: 'Most specific wins: entity and component, component, entity, then company-wide',
     costAllocation: 'Cost allocation',
     costAllocationHint: "Split this employee's payroll cost across cost centres and, optionally, dimension values. Without a split, everything goes to their own cost centre.",

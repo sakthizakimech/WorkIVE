@@ -30,6 +30,7 @@ public sealed class SaudiPayrollRule : IPayrollCountryRule
             lines.Add(new("GOSI_ANN_ER", "GOSI annuities (Employer)", PayComponentType.EmployerContribution, Money(wage * s.Decimal("annuityEmployerRate", 0.09m))));
             lines.Add(new("GOSI_SANED_ER", "SANED (Employer)", PayComponentType.EmployerContribution, Money(wage * s.Decimal("sanedEmployerRate", 0.0075m))));
         }
+        else lines.AddRange(GccPensionExtension.Lines(CountryCode, ctx.Nationality, wage, s.Decimal("wageCeiling", 45000m), ctx.StatutoryJson));
         lines.Add(new("GOSI_OH_ER", "GOSI occupational hazards (Employer)", PayComponentType.EmployerContribution, Money(wage * s.Decimal("hazardsEmployerRate", 0.02m))));
         return lines;
     }

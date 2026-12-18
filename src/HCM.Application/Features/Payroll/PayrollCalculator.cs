@@ -27,7 +27,8 @@ public sealed class PayrollCalculator(
     public async Task<IReadOnlyList<PayslipInput>> CalculateAsync(PayrollRun run, IReadOnlyCollection<Guid>? employeeIds, CancellationToken ct)
     {
         var le = await db.Query<LegalEntity>().FirstAsync(l => l.Id == run.LegalEntityId, ct);
-        var country = await db.Query<Country>().FirstOrDefaultAsync(c => c.Code == le.CountryCode, ct);
+        // Dated statutory parameters (country, then company) in force at the end of the period.
+        var statutoryJson = await StatutoryParameters.ForAsync(db, le.CountryCode, le.Id, run.PeriodEnd, ct);
         var settings = await settingsResolver.GetAsync<PayrollSettings>("payroll.general", new SettingContext(le.CountryCode, le.Id), ct);
         var attendanceSettings = await settingsResolver.GetAsync<AttendanceSettings>("attendance.general", new SettingContext(le.CountryCode, le.Id), ct);
         var components = (await db.Query<PayComponent>().Where(c => c.IsActive).ToListAsync(ct))
@@ -230,7 +231,7 @@ public sealed class PayrollCalculator(
             var statutory = rule.CalculateStatutory(new PayrollCalculationContext(e.Id, le.CountryCode, e.Nationality, run.PeriodStart, run.PeriodEnd, monthIndex, e.HireDate,
                 e.AgeOn(run.PeriodEnd), e.YearsOfService(run.PeriodEnd), values, components, taxable,
                 empYtd.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount), empYtd.Where(l => taxCodes.Contains(l.ComponentCode)).Sum(l => l.Amount),
-                country?.StatutoryRulesJson ?? "{}", e.HomeAddress?.State, taxProfiles.GetValueOrDefault(e.Id)?.ToTaxData()));
+                statutoryJson, e.HomeAddress?.State, taxProfiles.GetValueOrDefault(e.Id)?.ToTaxData()));
             foreach (var s in statutory)
                 lines.Add(new PayslipLineInput(s.Code, s.Name, s.Type, Math.Round(s.Amount, settings.RoundingDecimals, MidpointRounding.AwayFromZero), false, 700, null, s.Note));
 
@@ -249,7 +250,6 @@ public sealed class PayrollCalculator(
     public async Task<EndOfServiceResult> EndOfServiceAsync(Employee employee, DateOnly lastWorkingDate, TerminationType type, CancellationToken ct)
     {
         var rule = countryRules.Resolve(employee.CountryCode) ?? new NoStatutoryRule(employee.CountryCode);
-        var country = await db.Query<Country>().FirstOrDefaultAsync(c => c.Code == employee.CountryCode, ct);
         var settings = await settingsResolver.GetAsync<PayrollSettings>("payroll.general", new SettingContext(employee.CountryCode, employee.LegalEntityId), ct);
         var salary = employee.CurrentSalary(lastWorkingDate) ?? employee.SalaryHistory.OrderByDescending(s => s.EffectiveFrom).FirstOrDefault()
                      ?? throw new DomainException("Employee has no salary history.");
@@ -259,7 +259,7 @@ public sealed class PayrollCalculator(
         var unpaidDays = await db.Query<LeaveRequest>().Where(r => r.EmployeeId == employee.Id && r.Status == WorkflowStatus.Approved && unpaidTypes.Contains(r.LeaveTypeId)).SumAsync(r => r.Days, ct);
         var contractType = employee.CurrentContract(lastWorkingDate)?.ContractType ?? ContractType.Unlimited;
         return rule.CalculateEndOfService(new EndOfServiceContext(employee.CountryCode, employee.HireDate, lastWorkingDate, basic, salary.MonthlyGross, type, contractType,
-            unpaidDays, country?.StatutoryRulesJson ?? "{}", employee.AgeOn(lastWorkingDate)));
+            unpaidDays, await StatutoryParameters.ForAsync(db, employee.CountryCode, employee.LegalEntityId, lastWorkingDate, ct), employee.AgeOn(lastWorkingDate)));
     }
 }
 

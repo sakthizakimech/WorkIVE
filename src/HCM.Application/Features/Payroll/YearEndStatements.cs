@@ -78,8 +78,8 @@ public sealed class YearEndBuilder(IReadStore db, IPayrollCountryRuleRegistry ru
         var profiles = await db.Query<EmployeeTaxProfile>().Where(t => ids.Contains(t.EmployeeId) && t.TaxYear == taxYear).ToDictionaryAsync(t => t.EmployeeId, ct);
         var components = await db.Query<PayComponent>().Select(c => new { c.Code, c.IsRecurring }).ToListAsync(ct);
         var recurring = components.Where(c => c.IsRecurring).Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var statutoryJson = await db.Query<Country>().Where(c => c.Code == le.CountryCode).Select(c => c.StatutoryRulesJson).FirstOrDefaultAsync(ct) ?? "{}";
         var (from, to, label) = Period(le.CountryCode, taxYear);
+        var statutoryJson = await StatutoryParameters.ForAsync(db, le.CountryCode, le.Id, to, ct);
         var (kind, title) = KindFor(le.CountryCode);
 
         return slips.GroupBy(s => s.EmployeeId).Select(g =>

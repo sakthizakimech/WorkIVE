@@ -31,11 +31,13 @@ public sealed class UaePayrollRule : IPayrollCountryRule
     public IReadOnlyList<StatutoryLine> CalculateStatutory(PayrollCalculationContext ctx)
     {
         var settings = Settings.From(ctx.StatutoryJson);
-        if (ctx.Nationality is null || !settings.PensionNationalities.Contains(ctx.Nationality, StringComparer.OrdinalIgnoreCase)) return [];
-
+        if (ctx.Nationality is null) return [];
         var contributionSalary = ctx.Components.Where(c => c.CountsForSocialSecurity)
             .Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code));
         if (contributionSalary <= 0) return [];
+        // Other GCC nationals stay in their home scheme (GCC extension), paid through GPSSA.
+        if (!settings.PensionNationalities.Contains(ctx.Nationality, StringComparer.OrdinalIgnoreCase))
+            return GccPensionExtension.Lines(CountryCode, ctx.Nationality, contributionSalary, settings.PensionSalaryCap, ctx.StatutoryJson);
         contributionSalary = Math.Clamp(contributionSalary, settings.PensionSalaryFloor, settings.PensionSalaryCap);
 
         return

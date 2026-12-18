@@ -148,17 +148,24 @@ public sealed record EmployeeTaxData(
 /// <param name="FlatRate">BR, D0, D1, D2: all pay taxed at one rate.</param>
 /// <param name="NoTax">NT: no tax.</param>
 /// <param name="NonCumulative">W1, M1 or X suffix: each period on its own.</param>
-/// <param name="Scottish">S prefix: Scottish rates (not modelled; rUK bands are used and a note is added).</param>
-/// <param name="Welsh">C prefix: Welsh rates, the same as England.</param>
+/// <param name="Scottish">S prefix: Scottish rates and bands.</param>
+/// <param name="Welsh">C prefix: Welsh rates (the same as England unless set otherwise).</param>
 public sealed record UkTaxCode(string Code, decimal Allowance, decimal? FlatRate, bool NoTax, bool NonCumulative, bool Scottish, bool Welsh);
 
 public static partial class UkTaxCodes
 {
-    [GeneratedRegex(@"^(?<nation>[SC])?(?<body>K\d{1,6}|\d{1,6}[LMNT]|BR|D0|D1|D2|NT|0T)(?<basis>W1|M1|X)?$")]
+    [GeneratedRegex(@"^(?<nation>[SC])?(?<body>K\d{1,6}|\d{1,6}[LMNT]|BR|D0|D1|D2|D3|NT|0T)(?<basis>W1|M1|X)?$")]
     private static partial Regex Pattern();
 
+    /// <summary>Scottish flat-rate codes: SBR basic, SD0 intermediate, SD1 higher, SD2 advanced, SD3 top.</summary>
+    public static readonly IReadOnlyDictionary<string, decimal> ScottishFlatRates = new Dictionary<string, decimal>
+    {
+        ["BR"] = 0.20m, ["D0"] = 0.21m, ["D1"] = 0.42m, ["D2"] = 0.45m, ["D3"] = 0.48m
+    };
+
     /// <summary>Parses a code such as 1257L, S1257L, K475, BR, D0, NT or 1257L M1; null when it is not a valid code.</summary>
-    public static UkTaxCode? Parse(string? code, decimal higherRate = 0.40m, decimal additionalRate = 0.45m, decimal basicRate = 0.20m)
+    public static UkTaxCode? Parse(string? code, decimal higherRate = 0.40m, decimal additionalRate = 0.45m, decimal basicRate = 0.20m,
+        IReadOnlyDictionary<string, decimal>? scottishFlatRates = null)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
         var m = Pattern().Match(code.Trim().ToUpperInvariant().Replace(" ", ""));
@@ -168,12 +175,14 @@ public static partial class UkTaxCodes
         var scottish = m.Groups["nation"].Value == "S";
         var welsh = m.Groups["nation"].Value == "C";
         var norm = m.Value;
+        if (scottish && (scottishFlatRates ?? ScottishFlatRates).TryGetValue(body, out var sRate))
+            return new UkTaxCode(norm, 0, sRate, false, nonCumulative, true, false);
         return body switch
         {
             "BR" => new UkTaxCode(norm, 0, basicRate, false, nonCumulative, scottish, welsh),
             "D0" => new UkTaxCode(norm, 0, higherRate, false, nonCumulative, scottish, welsh),
             "D1" => new UkTaxCode(norm, 0, additionalRate, false, nonCumulative, scottish, welsh),
-            "D2" => new UkTaxCode(norm, 0, additionalRate, false, nonCumulative, scottish, welsh),
+            "D2" or "D3" => new UkTaxCode(norm, 0, additionalRate, false, nonCumulative, scottish, welsh),
             "NT" => new UkTaxCode(norm, 0, null, true, nonCumulative, scottish, welsh),
             "0T" => new UkTaxCode(norm, 0, null, false, nonCumulative, scottish, welsh),
             _ when body[0] == 'K' => new UkTaxCode(norm, -(decimal.Parse(body[1..]) * 10m + 9m), null, false, nonCumulative, scottish, welsh),

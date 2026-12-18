@@ -21,6 +21,13 @@ public sealed class UkPayrollRule : IPayrollCountryRule
 
     private const decimal Periods = 12m;
 
+    /// <summary>
+    /// Scottish bands for 2025/26 on income above the personal allowance: starter 19%, basic 20%, intermediate 21%, higher 42%,
+    /// advanced 45% (to 125,140) and top 48%. Override with the statutory key <c>scottishTaxBands</c> as rates change.
+    /// </summary>
+    private static readonly (decimal, decimal)[] ScottishBands =
+        [(2827m, 0.19m), (14921m, 0.20m), (31092m, 0.21m), (62430m, 0.42m), (125140m, 0.45m), (decimal.MaxValue, 0.48m)];
+
     public IReadOnlyList<StatutoryLine> CalculateStatutory(PayrollCalculationContext ctx)
     {
         using var s = Parse(ctx.StatutoryJson);
@@ -30,7 +37,8 @@ public sealed class UkPayrollRule : IPayrollCountryRule
         // PAYE. The employee's tax code (tax profile) or, without one, 1257L with the allowance tapered above 100,000.
         // Cumulative: tax due on pay to date against allowance and bands to date, less tax already deducted. With no pay history in the
         // tax year, or a W1/M1 code, use the month 1 basis: one month's allowance and bands, nothing carried forward.
-        var code = UkTaxCodes.Parse(ctx.TaxData.UkTaxCode, s.Decimal("higherRate", 0.40m), s.Decimal("additionalRate", 0.45m), s.Decimal("basicRate", 0.20m));
+        var code = UkTaxCodes.Parse(ctx.TaxData.UkTaxCode, s.Decimal("higherRate", 0.40m), s.Decimal("additionalRate", 0.45m), s.Decimal("basicRate", 0.20m),
+            s.Map("scottishFlatRates", new Dictionary<string, decimal>(UkTaxCodes.ScottishFlatRates)));
         var codeLabel = code?.Code ?? "1257L";
         var month1 = code?.NonCumulative == true || (ctx.YearToDateTaxableEarnings == 0 && ctx.YearToDateTaxPaid == 0);
         var month = month1 ? 1 : Math.Clamp(ctx.PeriodMonthIndex, 1, 12);
@@ -49,7 +57,11 @@ public sealed class UkPayrollRule : IPayrollCountryRule
                 var taper = s.Decimal("allowanceTaperThreshold", 100000m);
                 if (projected > taper) allowance = Math.Max(0, allowance - (projected - taper) / 2m);
             }
-            var bands = s.Bands("taxBands", [(37700m, 0.20m), (125140m, 0.40m), (decimal.MaxValue, 0.45m)])
+            // Scottish taxpayers (S codes) have their own bands; Welsh (C codes) follow the rest of the UK unless set otherwise.
+            (decimal, decimal)[] ruk = [(37700m, 0.20m), (125140m, 0.40m), (decimal.MaxValue, 0.45m)];
+            var bands = (code?.Scottish == true ? s.Bands("scottishTaxBands", ScottishBands)
+                    : code?.Welsh == true ? s.Bands("welshTaxBands", s.Bands("taxBands", ruk))
+                    : s.Bands("taxBands", ruk))
                 .Select(b => (b.UpTo == decimal.MaxValue ? b.UpTo : b.UpTo * fraction, b.Rate)).ToArray();
             var taxableToDate = Math.Max(0, payToDate - allowance * fraction);
             taxDue = Math.Floor(Progressive(taxableToDate, bands) * 100m) / 100m;
@@ -60,7 +72,8 @@ public sealed class UkPayrollRule : IPayrollCountryRule
         if (paye > 0)
         {
             var note = month1 ? $"Tax code {codeLabel}, month 1 basis" : $"Tax code {codeLabel}, month {month}: pay to date {payToDate:N2}";
-            if (code?.Scottish == true) note += "; Scottish rates are not modelled, UK rates applied";
+            if (code?.Scottish == true) note += "; Scottish rates";
+            else if (code?.Welsh == true) note += "; Welsh rates";
             lines.Add(new("PAYE", "Income tax (PAYE)", PayComponentType.Deduction, Money(paye), note));
         }
 

@@ -253,6 +253,18 @@ export const resources: Record<string, ResourceConfig> = {
     ],
     remove: { path: r => `/payroll/gl-mappings/${r.id}` }
   },
+  statutoryRules: {
+    title: 'payroll.statutoryRules', subtitle: 'payroll.statutoryRulesHint', icon: 'pi pi-percentage', manage: [P.Payroll.ComponentManage],
+    list: { path: '/payroll/statutory-rules' },
+    columns: [{ key: 'countryCode' }, { key: 'legalEntityName', label: 'fields.legalEntityId', format: r => (r.legalEntityName as string) ?? '—' }, { key: 'effectiveFrom', type: 'date' }, { key: 'notes' }],
+    form: [
+      { key: 'countryCode', type: 'select', options: 'countries', required: true, disabledWhen: (_m, e) => e },
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.statutoryCompany', disabledWhen: (_m, e) => e },
+      { key: 'effectiveFrom', type: 'date', required: true }, { key: 'notes' },
+      { key: 'json', label: 'fields.statutoryRulesJson', type: 'json', default: '{}', span: 2, hint: 'hints.statutoryJson' }
+    ],
+    remove: { path: r => `/payroll/statutory-rules/${r.id}` }
+  },
   loans: {
     title: 'payroll.loans', icon: 'pi pi-money-bill', manage: [P.Payroll.LoanManage],
     list: { path: '/payroll/loans' },
