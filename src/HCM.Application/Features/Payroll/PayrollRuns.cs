@@ -345,7 +345,8 @@ internal sealed class CancelPayrollRunHandler(IRepository<PayrollRun> runs) : IR
 [RequirePermission(Permissions.Payroll.Lock), RequireModule(Modules.Payroll)]
 public sealed record LockPayrollRunCommand(Guid RunId) : ICommand, IPayrollRunRequest;
 
-internal sealed class LockPayrollRunHandler(IRepository<PayrollRun> runs, IRepository<Loan> loans, IRepository<PayrollAdjustment> adjustments, IRepository<Employee> employees, IClock clock)
+internal sealed class LockPayrollRunHandler(IRepository<PayrollRun> runs, IRepository<Loan> loans, IRepository<PayrollAdjustment> adjustments, IRepository<Employee> employees, IClock clock,
+    Leave.ILeaveBalanceService balances, IRepository<Domain.Leave.LeaveLedgerEntry> ledger)
     : IRequestHandler<LockPayrollRunCommand>
 {
     public async Task Handle(LockPayrollRunCommand c, CancellationToken ct)
@@ -376,7 +377,19 @@ internal sealed class LockPayrollRunHandler(IRepository<PayrollRun> runs, IRepos
         if (run.RunType == PayrollRunType.FinalSettlement)
         {
             var leavers = await employees.ListAsync(new AdHocSpecification<Employee>(e => paidIds.Contains(e.Id)), ct);
-            foreach (var e in leavers.Where(e => !e.IsFinalSettlementDone && e.LastWorkingDate is not null)) e.MarkFinalSettlementDone();
+            foreach (var e in leavers.Where(e => !e.IsFinalSettlementDone && e.LastWorkingDate is not null))
+            {
+                // Days paid out as leave encashment leave the balance, so a rehire or a rerun does not pay them again.
+                var slip = paid.First(p => p.EmployeeId == e.Id);
+                if (slip.Lines.Any(l => l.ComponentCode == "LEAVE_ENCASH"))
+                {
+                    var lwd = e.LastWorkingDate!.Value;
+                    foreach (var b in (await balances.GetBalancesAsync(e.Id, lwd.Year, "en", ct)).Where(b => b.IsPaid && b.IsBalanceTracked && b.EncashOnExit && b.Available > 0))
+                        await ledger.AddAsync(Domain.Leave.LeaveLedgerEntry.Create(run.TenantId, e.Id, b.LeaveTypeId, lwd.Year, lwd, Domain.Leave.LeaveLedgerEntryType.Encashment,
+                            -b.Available, run.Id, "Encashed in final settlement"), ct);
+                }
+                e.MarkFinalSettlementDone();
+            }
         }
     }
 }
@@ -407,7 +420,7 @@ internal sealed class EstimateEndOfServiceHandler(IReadStore db, IAccessService 
         var cfg = await settings.GetAsync<PayrollSettings>("payroll.general", new SettingContext(e.CountryCode, e.LegalEntityId), ct);
         var salary = e.CurrentSalary(q.AsOf);
         var dailyBasic = (salary?.AmountOf(cfg.OvertimeBaseComponent) ?? 0) * 12m / 365m;
-        var days = (await balances.GetBalancesAsync(e.Id, q.AsOf.Year, "en", ct)).Where(b => b.IsPaid && b.IsBalanceTracked && b.Available > 0).Sum(b => b.Available);
+        var days = (await balances.GetBalancesAsync(e.Id, q.AsOf.Year, "en", ct)).Where(b => b.IsPaid && b.IsBalanceTracked && b.EncashOnExit && b.Available > 0).Sum(b => b.Available);
         var encash = Math.Round(dailyBasic * days, cfg.RoundingDecimals);
         return new Employees.EndOfServiceEstimateDto(eos.Amount, salary?.Currency ?? "", eos.ServiceYears, eos.Breakdown, days, encash, eos.Amount + encash);
     }

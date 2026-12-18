@@ -91,6 +91,7 @@ public static class Routes
         g.Put<SetEmployeePhotoCommand>("/{employeeId:guid}/photo");
         g.Post<ChangeJobCommand>("/{employeeId:guid}/job");
         g.Post<ApplyScheduledJobChangesCommand>("/scheduled-job-changes/apply");
+        g.Put<CorrectEmployeeDimensionsCommand>("/{employeeId:guid}/dimensions");
         g.Post<ChangeSalaryCommand>("/{employeeId:guid}/salary");
         g.Post<AddContractCommand>("/{employeeId:guid}/contracts");
         g.Post<AddDependentCommand>("/{employeeId:guid}/dependents");

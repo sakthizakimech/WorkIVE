@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HCM.Application.Features.Employees;
 
 public sealed record EmployeeFilter(Guid? LegalEntityId = null, Guid? DepartmentId = null, Guid? BranchId = null, EmploymentStatus? Status = null,
-    bool IncludeTerminated = false, Guid? ManagerId = null, string? CountryCode = null);
+    bool IncludeTerminated = false, Guid? ManagerId = null, string? CountryCode = null, Guid? RegionId = null, Guid? DimensionValueId = null);
 
 [RequirePermission(Permissions.Employees.View, Permissions.Ess.ProfileView), RequireModule(Modules.Employees)]
 public sealed record ListEmployeesQuery(PageRequest Page, EmployeeFilter Filter) : IQuery<PagedResult<EmployeeListItemDto>>;
@@ -41,6 +41,16 @@ internal static class EmployeeQueryExtensions
         return q;
     }
 
+    /// <summary>Region (with its sub-regions) and dimension value (with the values below it), resolved the same way as access scopes.</summary>
+    public static async Task<IQueryable<Employee>> ApplyOrgFiltersAsync(this IQueryable<Employee> q, EmployeeFilter f, IScopeResolver scopes, CancellationToken ct)
+    {
+        if (f.RegionId is { } region && (await scopes.ResolveAsync(DataScope.Region, region.ToString(), null, ct)).Filter() is { } byRegion) q = q.Where(byRegion);
+        else if (f.RegionId is not null) q = q.Where(_ => false);
+        if (f.DimensionValueId is { } value && (await scopes.ResolveAsync(DataScope.Dimension, value.ToString(), null, ct)).Filter() is { } byValue) q = q.Where(byValue);
+        else if (f.DimensionValueId is not null) q = q.Where(_ => false);
+        return q;
+    }
+
     public static IQueryable<EmployeeListItemDto> ToListItem(this IQueryable<Employee> q, IReadStore db) =>
         q.Select(e => new EmployeeListItemDto(e.Id, e.EmployeeNumber, e.DisplayName, e.JobTitle, e.WorkEmail, e.MobilePhone, e.PhotoUrl, e.Status, e.HireDate,
             e.LegalEntityId, db.Query<LegalEntity>().Where(x => x.Id == e.LegalEntityId).Select(x => x.Name).FirstOrDefault(),
@@ -50,12 +60,12 @@ internal static class EmployeeQueryExtensions
             e.CountryCode, e.UserId));
 }
 
-internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access) : IRequestHandler<ListEmployeesQuery, PagedResult<EmployeeListItemDto>>
+internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access, IScopeResolver scopes) : IRequestHandler<ListEmployeesQuery, PagedResult<EmployeeListItemDto>>
 {
     public async Task<PagedResult<EmployeeListItemDto>> Handle(ListEmployeesQuery q, CancellationToken ct)
     {
         var scope = await access.EmployeeFilterAsync(Permissions.Employees.View, ct);
-        var query = db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Page.Search);
+        var query = await db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Page.Search).ApplyOrgFiltersAsync(q.Filter, scopes, ct);
         var total = await query.CountAsync(ct);
         query = q.Page.Sort switch
         {
@@ -64,6 +74,8 @@ internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access)
             "hireDate" => query.OrderBy(e => e.HireDate),
             "-hireDate" => query.OrderByDescending(e => e.HireDate),
             "-name" => query.OrderByDescending(e => e.DisplayName),
+            "jobTitle" => query.OrderBy(e => e.JobTitle),
+            "-jobTitle" => query.OrderByDescending(e => e.JobTitle),
             _ => query.OrderBy(e => e.DisplayName)
         };
         var items = await query.Skip(q.Page.Skip).Take(q.Page.SafePageSize).ToListItem(db).ToListAsync(ct);
@@ -71,13 +83,13 @@ internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access)
     }
 }
 
-internal sealed class ListEmployeesCursorHandler(IReadStore db, IAccessService access) : IRequestHandler<ListEmployeesCursorQuery, CursorPage<EmployeeListItemDto>>
+internal sealed class ListEmployeesCursorHandler(IReadStore db, IAccessService access, IScopeResolver scopes) : IRequestHandler<ListEmployeesCursorQuery, CursorPage<EmployeeListItemDto>>
 {
     public async Task<CursorPage<EmployeeListItemDto>> Handle(ListEmployeesCursorQuery q, CancellationToken ct)
     {
         var take = Math.Clamp(q.Take, 1, 100);
         var scope = await access.EmployeeFilterAsync(Permissions.Employees.View, ct);
-        var query = db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Search);
+        var query = await db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Search).ApplyOrgFiltersAsync(q.Filter, scopes, ct);
         if (Cursor.Decode(q.Cursor) is { } c) query = query.Where(e => e.CreatedAt < c.SortKey || (e.CreatedAt == c.SortKey && e.Id.CompareTo(c.Id) < 0));
         var rows = await query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).Take(take + 1).Select(e => new { e.Id, e.CreatedAt }).ToListAsync(ct);
         var ids = rows.Take(take).Select(r => r.Id).ToList();

@@ -215,7 +215,8 @@ public sealed class PayrollCalculator(
                 var eos = await EndOfServiceAsync(e, e.LastWorkingDate.Value, e.TerminationType ?? TerminationType.Resignation, ct);
                 if (eos.Amount > 0) lines.Add(new PayslipLineInput("EOS", "End of service benefit", PayComponentType.Earning, eos.Amount, false, 800, null, eos.Breakdown));
                 var balances = await leaveBalances.GetBalancesAsync(e.Id, e.LastWorkingDate.Value.Year, "en", ct);
-                var encashable = balances.Where(b => b.IsPaid && b.IsBalanceTracked && b.Available > 0).Sum(b => b.Available);
+                // Only leave types whose policy pays out unused days on exit.
+                var encashable = balances.Where(b => b.IsPaid && b.IsBalanceTracked && b.EncashOnExit && b.Available > 0).Sum(b => b.Available);
                 if (encashable > 0)
                 {
                     var dailyBasic = monthly.GetValueOrDefault(settings.OvertimeBaseComponent) * 12m / 365m;

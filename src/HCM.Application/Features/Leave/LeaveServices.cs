@@ -39,7 +39,7 @@ public sealed class WorkCalendarService(IReadStore db) : IWorkCalendarService
 }
 
 public sealed record LeaveBalanceDto(Guid LeaveTypeId, string Code, string Name, string Color, bool IsPaid, LeaveUnit Unit, decimal Opening, decimal Accrued, decimal Taken,
-    decimal Adjusted, decimal Pending, decimal Available, decimal Entitlement, bool IsBalanceTracked);
+    decimal Adjusted, decimal Pending, decimal Available, decimal Entitlement, bool IsBalanceTracked, bool EncashOnExit = false);
 
 public interface ILeaveBalanceService
 {
@@ -73,7 +73,7 @@ public sealed class LeaveBalanceService(IReadStore db) : ILeaveBalanceService
             var policy = await ResolvePolicyAsync(employee, t.Id, asOf, ct);
             var entitlement = policy?.EntitlementFor(employee.YearsOfService(asOf)) ?? 0;
             result.Add(new LeaveBalanceDto(t.Id, t.Code, t.Name.Resolve(culture), t.Color, t.IsPaid, t.Unit, opening, accrued, taken, adjusted, pend,
-                opening + accrued - taken + adjusted - pend, entitlement, t.IsBalanceTracked));
+                opening + accrued - taken + adjusted - pend, entitlement, t.IsBalanceTracked, policy?.EncashOnExit ?? false));
         }
         return result;
     }

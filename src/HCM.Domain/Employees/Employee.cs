@@ -304,6 +304,16 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         _jobHistory.Where(j => PendingJobFrom is not { } p || j.EffectiveFrom < p).MaxBy(j => j.EffectiveFrom)?.SetDimensionValues(values.Values);
     }
 
+    /// <summary>
+    /// Replaces the dimension values of the record in force now (a data correction: no new job history entry).
+    /// Dimensions left out are cleared.
+    /// </summary>
+    public void CorrectDimensions(IReadOnlyDictionary<Guid, Guid> values)
+    {
+        SetDimensions(values);
+        _jobHistory.Where(j => PendingJobFrom is not { } p || j.EffectiveFrom < p).MaxBy(j => j.EffectiveFrom)?.SetDimensionValues(values.Values);
+    }
+
     private void SetDimensions(IReadOnlyDictionary<Guid, Guid> values)
     {
         _dimensions.RemoveAll(d => !values.ContainsKey(d.DimensionId));

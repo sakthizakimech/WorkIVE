@@ -240,4 +240,41 @@ public class OrgModelTests(ApiFactory factory)
             .ResolveAsync(ApproverType.PositionManager, null, member.GetProperty("id").GetGuid(), Guid.NewGuid(), CancellationToken.None);
         Assert.Equal(me.GetProperty("userId").GetGuid(), Assert.Single(approvers).UserId);
     }
+
+    [Fact]
+    public async Task Employees_filter_by_region_tree_and_dimension_and_sort_by_name()
+    {
+        var admin = await factory.SignInAsync(Tenant, User("admin"));
+        var regions = (await Json(await admin.GetAsync("/api/v1/organization/regions"))).EnumerateArray().ToList();
+        Guid Region(string code) => regions.Single(r => r.GetProperty("code").GetString() == code).GetProperty("id").GetGuid();
+        async Task<List<JsonElement>> Employees(string query) =>
+            (await Json(await admin.GetAsync($"/api/v1/employees?pageSize=200&{query}"))).GetProperty("items").EnumerateArray().ToList();
+
+        var gcc = await Employees($"regionId={Region("GCC")}");
+        Assert.NotEmpty(gcc);
+        Assert.All(gcc, e => Assert.Contains(e.GetProperty("countryCode").GetString(), new[] { "AE", "SA" }));
+        // EMEA has no countries of its own: it reaches GCC and Europe through its sub-regions.
+        var emea = await Employees($"regionId={Region("EMEA")}");
+        Assert.Contains(emea, e => e.GetProperty("countryCode").GetString() == "GB");
+        Assert.True(emea.Count > gcc.Count);
+
+        var bu = (await Json(await admin.GetAsync("/api/v1/organization/dimensions"))).EnumerateArray().Single(d => d.GetProperty("code").GetString() == "BU");
+        var tech = bu.GetProperty("values").EnumerateArray().Single(v => v.GetProperty("code").GetString() == "TECH");
+        var techPeople = await Employees($"dimensionValueId={tech.GetProperty("id").GetGuid()}");
+        Assert.Equal(tech.GetProperty("employeeCount").GetInt32(), techPeople.Count);
+
+        var desc = (await Employees("sort=-name")).Select(e => e.GetProperty("displayName").GetString()).ToList();
+        Assert.Equal(desc.OrderByDescending(n => n, StringComparer.Ordinal).ToList(), desc, StringComparer.Ordinal);
+
+        // A wrong value is corrected without a new job record.
+        var id = techPeople[0].GetProperty("id").GetGuid();
+        var before = await Json(await admin.GetAsync($"/api/v1/employees/{id}"));
+        var ops = bu.GetProperty("values").EnumerateArray().Single(v => v.GetProperty("code").GetString() == "OPS").GetProperty("id").GetGuid();
+        var body = new { employeeId = id, dimensions = new Dictionary<Guid, Guid> { [bu.GetProperty("id").GetGuid()] = ops } };
+        var put = await admin.PutAsJsonAsync($"/api/v1/employees/{id}/dimensions", body);
+        Assert.True(put.IsSuccessStatusCode, await put.Content.ReadAsStringAsync());
+        var after = await Json(await admin.GetAsync($"/api/v1/employees/{id}"));
+        Assert.Equal(ops, after.GetProperty("dimensions").GetProperty(bu.GetProperty("id").GetString()!).GetGuid());
+        Assert.Equal(before.GetProperty("jobHistory").GetArrayLength(), after.GetProperty("jobHistory").GetArrayLength());
+    }
 }

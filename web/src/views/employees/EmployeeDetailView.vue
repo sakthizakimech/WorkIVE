@@ -88,6 +88,12 @@ async function changeJob() {
     })))
   }
 }
+function editDimensions() {
+  editor.value = {
+    title: t('employees.editDimensions'), fields: dimDefs.value, model: dimensionModel(e.value!.dimensions),
+    save: async m => (await notify.attempt(() => http.put(`/employees/${id.value}/dimensions`, { ...withDimensions(m), employeeId: id.value }), 'common.saved')) !== undefined && (load(), true)
+  }
+}
 function changeSalary() {
   const cur = e.value!.salaryHistory?.[0]
   salaryLines.value = cur ? cur.components.map((c: Model) => ({ componentCode: c.code, amount: c.amount })) : [{ componentCode: 'BASIC', amount: null }]
@@ -248,7 +254,7 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
           </TabPanel>
           <TabPanel value="job">
             <div class="hcm-card">
-              <div class="mb-3 flex justify-between"><h3 class="font-semibold">{{ $t('employees.jobHistory') }}</h3><Button v-if="can(P.Employees.Transfer, P.Employees.Promote)" :label="$t('employees.changeJob')" icon="pi pi-briefcase" size="small" @click="changeJob" /></div>
+              <div class="mb-3 flex justify-between"><h3 class="font-semibold">{{ $t('employees.jobHistory') }}</h3><span class="flex gap-2"><Button v-if="can(P.Employees.Edit) && dimDefs.length" :label="$t('employees.editDimensions')" icon="pi pi-th-large" size="small" outlined @click="editDimensions" /><Button v-if="can(P.Employees.Transfer, P.Employees.Promote)" :label="$t('employees.changeJob')" icon="pi pi-briefcase" size="small" @click="changeJob" /></span></div>
               <Timeline :value="e.jobHistory" class="customized-timeline">
                 <template #content="{ item }">
                   <div class="mb-4"><p class="font-medium">{{ item.jobTitle }} <Tag :value="$t(`enums.JobChangeReason.${item.reason}`)" severity="secondary" class="ms-1 !text-[10px]" /></p>

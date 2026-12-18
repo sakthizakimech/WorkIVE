@@ -389,6 +389,22 @@ internal static class JobChangeApplier
     }
 }
 
+/// <summary>Corrects an employee's current dimension values without recording a job change (a wrong value entered on hire or transfer).</summary>
+[RequirePermission(Permissions.Employees.Edit)]
+public sealed record CorrectEmployeeDimensionsCommand(Guid EmployeeId, Dictionary<Guid, Guid>? Dimensions) : ICommand;
+internal sealed class CorrectEmployeeDimensionsHandler(IRepository<Employee> repo, IReadStore db, IAccessService access) : IRequestHandler<CorrectEmployeeDimensionsCommand>
+{
+    public async Task Handle(CorrectEmployeeDimensionsCommand c, CancellationToken ct)
+    {
+        await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Employees.Edit, ct);
+        var e = await repo.FirstOrDefaultAsync(new EmployeeWithDetailsSpec(c.EmployeeId), ct) ?? throw new NotFoundException("Employee", c.EmployeeId);
+        var values = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct);
+        e.CorrectDimensions(values);
+        // A dimension scope may now cover the employee, or no longer.
+        await EmployeeScope.EnsureWithinAsync(access, e, Permissions.Employees.Edit, ct);
+    }
+}
+
 /// <summary>Applies job changes whose effective date has arrived (run daily by the scheduler, or on demand by HR).</summary>
 [RequirePermission(Permissions.Employees.Transfer, Permissions.Employees.Promote)]
 public sealed record ApplyScheduledJobChangesCommand(DateOnly? Today = null) : ICommand<int>;
