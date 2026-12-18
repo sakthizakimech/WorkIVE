@@ -44,10 +44,16 @@ async function load() {
 }
 const dimDefs = ref<FieldDef[]>([])
 onMounted(async () => {
-  load()
-  ;[cfDefs.value, dimDefs.value] = await Promise.all([http.get<CustomFieldDef[]>('/organization/custom-fields/Employee').catch(() => []), dimensionFieldDefs()])
+  await load()
+  await loadDefs()
 })
-watch(id, load)
+/** Custom fields and dimensions that apply to the employee's company. */
+async function loadDefs() {
+  const le = e.value?.legalEntityId as string | undefined
+  ;[cfDefs.value, dimDefs.value] = await Promise.all([
+    http.get<CustomFieldDef[]>('/organization/custom-fields/Employee', le ? { legalEntityId: le } : undefined).catch(() => []), dimensionFieldDefs(le)])
+}
+watch(id, async () => { await load(); await loadDefs() })
 const cfFields = computed(() => customFieldDefs(cfDefs.value, e.value?.countryCode))
 const cfValues = computed(() => customFieldValues(e.value?.customFieldsJson))
 const can = (...p: string[]) => session.can(...p)
@@ -79,7 +85,7 @@ function editPersonal() {
 async function changeJob() {
   const x = e.value!
   salaryLines.value = []
-  const dimFields = await dimensionFieldDefs()
+  const dimFields = await dimensionFieldDefs(x.legalEntityId)
   editor.value = {
     title: t('employees.changeJob'), width: '48rem', fields: [...jobFields, ...dimFields], extra: 'salary',
     model: { kind: 'Transfer', effectiveFrom: isoDate(new Date()), legalEntityId: x.legalEntityId, branchId: x.branchId, departmentId: x.departmentId, teamId: x.teamId, positionId: x.positionId, gradeId: x.gradeId, managerId: x.managerId, functionalManagerId: x.functionalManagerId, costCenterId: x.costCenterId, jobTitle: x.jobTitle, requireApproval: false, currency: x.salaryHistory?.[0]?.currency ?? 'AED', ...dimensionModel(x.dimensions) },

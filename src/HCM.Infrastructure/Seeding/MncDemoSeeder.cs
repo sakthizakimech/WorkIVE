@@ -165,6 +165,7 @@ public sealed class MncDemoSeeder(
     /// <summary>One-time update of an existing demo tenant: payer bank details and statutory identifiers that statutory returns and bank files need.</summary>
     public const string StatutoryDataUpgrade = "2026-12-mnc-demo-statutory-data";
 
+    public const string RegionalDimensionUpgrade = "2026-12-mnc-demo-project-dimension";
     public const string OrgModelUpgrade = "2026-12-mnc-demo-regions-dimensions";
 
     public async Task BackfillAsync(CancellationToken ct)
@@ -174,6 +175,26 @@ public sealed class MncDemoSeeder(
         using var scope = tenantContext.BeginScope(tenantId.Value);
         await BackfillStatutoryDataAsync(tenantId.Value, ct);
         await SeedOrgModelAsync(tenantId.Value, ct);
+        await SeedRegionalDimensionAsync(tenantId.Value, ct);
+    }
+
+    /// <summary>A Project dimension that applies only to Asia Pacific companies, to show "applies to".</summary>
+    private async Task SeedRegionalDimensionAsync(Guid tenantId, CancellationToken ct)
+    {
+        if (await db.Set<TenantUpgrade>().AnyAsync(u => u.TenantId == tenantId && u.Key == RegionalDimensionUpgrade, ct)) return;
+        var apac = await db.Set<Region>().FirstOrDefaultAsync(r => r.TenantId == tenantId && r.Code == "APAC", ct);
+        if (apac is not null && !await db.Set<Dimension>().AnyAsync(d => d.TenantId == tenantId && d.Code == "PROJECT", ct))
+        {
+            LocalizedText Text(string en, string ar) => new() { ["en"] = en, ["ar"] = ar };
+            var project = Dimension.Create(tenantId, "PROJECT", Text("Project", "المشروع"), "Client project the role is billed to (Asia Pacific only)", false, true, 2);
+            project.SetAppliesTo(null, [apac.Id], null);
+            db.Add(project);
+            db.AddRange(
+                DimensionValue.Create(tenantId, project.Id, "ALPHA", Text("Project Alpha", "مشروع ألفا"), null, "P-01"),
+                DimensionValue.Create(tenantId, project.Id, "BETA", Text("Project Beta", "مشروع بيتا"), null, "P-02"));
+        }
+        db.Add(TenantUpgrade.Applied(tenantId, RegionalDimensionUpgrade));
+        await uow.SaveChangesAsync(ct);
     }
 
     /// <summary>Regions (EMEA → GCC, Europe; APAC; Americas), a holding structure over the legal entities and a Business unit dimension.</summary>

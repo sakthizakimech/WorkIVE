@@ -277,4 +277,52 @@ public class OrgModelTests(ApiFactory factory)
         Assert.Equal(ops, after.GetProperty("dimensions").GetProperty(bu.GetProperty("id").GetString()!).GetGuid());
         Assert.Equal(before.GetProperty("jobHistory").GetArrayLength(), after.GetProperty("jobHistory").GetArrayLength());
     }
+
+    [Fact]
+    public async Task Dimensions_values_and_custom_fields_apply_only_where_configured()
+    {
+        var admin = await factory.SignInAsync(Tenant, User("admin"));
+        var entities = (await Json(await admin.GetAsync("/api/v1/organization/legal-entities"))).EnumerateArray().ToList();
+        Guid Company(string country) => entities.Single(e => e.GetProperty("countryCode").GetString() == country).GetProperty("id").GetGuid();
+        async Task<List<JsonElement>> Dimensions(Guid le) => (await Json(await admin.GetAsync($"/api/v1/organization/dimensions?legalEntityId={le}"))).EnumerateArray().ToList();
+
+        // The demo Project dimension applies to Asia Pacific only.
+        var sgDims = await Dimensions(Company("SG"));
+        var project = sgDims.Single(d => d.GetProperty("code").GetString() == "PROJECT");
+        Assert.DoesNotContain(await Dimensions(Company("AE")), d => d.GetProperty("code").GetString() == "PROJECT");
+        var projectId = project.GetProperty("id").GetGuid();
+        var alpha = project.GetProperty("values").EnumerateArray().Single(v => v.GetProperty("code").GetString() == "ALPHA").GetProperty("id").GetGuid();
+        var indiaOnly = (await Json(await admin.PostAsJsonAsync("/api/v1/organization/dimensions/values", new
+        {
+            dimensionId = projectId, code = "GAMMA_IN", name = new Dictionary<string, string> { ["en"] = "Gamma (India)" }, countryCodes = new[] { "IN" }
+        }))).GetGuid();
+        Assert.DoesNotContain((await Dimensions(Company("SG"))).Single(d => d.GetProperty("id").GetGuid() == projectId).GetProperty("values").EnumerateArray(),
+            v => v.GetProperty("id").GetGuid() == indiaOnly);
+
+        var people = (await Json(await admin.GetAsync("/api/v1/employees?pageSize=200"))).GetProperty("items").EnumerateArray().ToList();
+        Guid Person(string country) => people.First(e => e.GetProperty("countryCode").GetString() == country && e.GetProperty("status").GetString() == "Active").GetProperty("id").GetGuid();
+        Task<HttpResponseMessage> Correct(Guid id, Guid value) =>
+            admin.PutAsJsonAsync($"/api/v1/employees/{id}/dimensions", new { employeeId = id, dimensions = new Dictionary<Guid, Guid> { [projectId] = value } });
+
+        var sg = Person("SG");
+        Assert.Equal("invalid_dimension_value", await ErrorCode(await Correct(sg, indiaOnly)));
+        await Json(await Correct(sg, alpha));
+        Assert.Equal(alpha, (await Json(await admin.GetAsync($"/api/v1/employees/{sg}"))).GetProperty("dimensions").GetProperty(projectId.ToString()).GetGuid());
+
+        // A UAE employee is outside Asia Pacific: the Project value is not kept.
+        var ae = Person("AE");
+        await Json(await Correct(ae, alpha));
+        Assert.False((await Json(await admin.GetAsync($"/api/v1/employees/{ae}"))).GetProperty("dimensions").TryGetProperty(projectId.ToString(), out _));
+
+        // A custom field limited to the Singapore company is listed for it only.
+        await Json(await admin.PostAsJsonAsync("/api/v1/organization/custom-fields", new
+        {
+            entityType = "Employee", key = "sg_pass_type", label = new Dictionary<string, string> { ["en"] = "Pass type" }, fieldType = "Text", isRequired = false,
+            isSensitive = false, order = 1, legalEntityIds = new[] { Company("SG") }
+        }));
+        async Task<bool> Listed(string country) => (await Json(await admin.GetAsync($"/api/v1/organization/custom-fields/Employee?legalEntityId={Company(country)}")))
+            .EnumerateArray().Any(f => f.GetProperty("key").GetString() == "sg_pass_type");
+        Assert.True(await Listed("SG"));
+        Assert.False(await Listed("AE"));
+    }
 }

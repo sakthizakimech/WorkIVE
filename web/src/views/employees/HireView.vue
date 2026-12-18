@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Stepper from 'primevue/stepper'
@@ -44,7 +44,17 @@ const steps = ref<{ value: string; label: string; fields: FieldDef[] }[]>([
   ] },
   { value: '4', label: 'employees.stepSalary', fields: [{ key: 'currency', type: 'select', options: 'currencies', required: true }] }
 ])
-onMounted(async () => { steps.value[1].fields.splice(steps.value[1].fields.length - 1, 0, ...(await dimensionFieldDefs())) })
+/** The dimension fields follow the chosen company: only dimensions that apply to it are shown. */
+async function loadDimensions() {
+  const fields = steps.value[1].fields.filter(f => !f.key.startsWith('dim:'))
+  const dims = await dimensionFieldDefs(m.value.legalEntityId)
+  fields.splice(fields.length - 1, 0, ...dims)
+  steps.value[1].fields = fields
+  const keys = new Set(dims.map(d => d.key))
+  for (const k of Object.keys(m.value)) if (k.startsWith('dim:') && !keys.has(k)) delete m.value[k]
+}
+onMounted(loadDimensions)
+watch(() => m.value.legalEntityId, loadDimensions)
 const current = computed(() => steps.value.find(s => s.value === step.value)!)
 function valid(s: (typeof steps.value)[number]) {
   return s.fields.every(f => !f.required || (f.showWhen && !f.showWhen(m.value)) || (m.value[f.key] !== null && m.value[f.key] !== undefined && m.value[f.key] !== ''))

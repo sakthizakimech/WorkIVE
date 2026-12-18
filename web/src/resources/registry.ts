@@ -10,6 +10,8 @@ const parseJson = (v: unknown, fallback: unknown = null) => {
   try { return JSON.parse(v) } catch { return fallback }
 }
 const active: FieldDef = { key: 'isActive', type: 'bool', default: true }
+/** Empty "applies to" lists mean everywhere. */
+const appliesTo = (m: Model): Model => ({ ...m, legalEntityIds: m.legalEntityIds ?? [], regionIds: m.regionIds ?? [], countryCodes: m.countryCodes ?? [] })
 const orgDelete = (type: string) => ({ path: (r: Model) => `/organization/${type}/${r.id}` })
 const address = (m: Model) => ({ line1: m.addressLine1 ?? null, line2: null, city: m.addressCity ?? null, state: null, postalCode: null, countryCode: m.addressCountry ?? null })
 const addressFields: FieldDef[] = [
@@ -101,8 +103,10 @@ export const resources: Record<string, ResourceConfig> = {
     columns: [{ key: 'code' }, { key: 'name', type: 'localized' }, { key: 'order', type: 'number' }, { key: 'isRequired', type: 'bool' }, { key: 'inJournal', type: 'bool' }, { key: 'isActive', type: 'bool' }],
     form: [
       { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', type: 'localized', required: true }, { key: 'description', type: 'textarea', span: 2 },
-      { key: 'order', type: 'number', min: 0, default: 0 }, { key: 'isRequired', type: 'bool', hint: 'hints.dimensionRequired' }, { key: 'inJournal', type: 'bool', default: true, hint: 'hints.dimensionInJournal' }, active
+      { key: 'order', type: 'number', min: 0, default: 0 }, { key: 'isRequired', type: 'bool', hint: 'hints.dimensionRequired' }, { key: 'inJournal', type: 'bool', default: true, hint: 'hints.dimensionInJournal' },
+      { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, active
     ],
+    create: { toBody: appliesTo },
     remove: { path: r => `/organization/dimension-items/Dimension/${r.id}` }
   },
   dimensionValues: {
@@ -115,8 +119,10 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'dimensionId', type: 'select', options: 'dimensions', required: true, disabledWhen: (_m, e) => e }, { key: 'code', required: true, disabledWhen: (_m, e) => e },
       { key: 'name', type: 'localized', required: true },
       { key: 'parentId', type: 'select', dependsOn: 'dimensionId', options: async (m?: Model) => (m?.dimensionId ? (await http.get<Model[]>('/organization/dimensions/values', { dimensionId: m.dimensionId })).filter(v => v.id !== m.id).map(v => ({ value: v.id, label: `${loc(v.name)} (${v.code})` })) : []) },
-      { key: 'externalCode', hint: 'hints.externalCode' }, active
+      { key: 'externalCode', hint: 'hints.externalCode' },
+      { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, active
     ],
+    create: { toBody: appliesTo },
     remove: { path: r => `/organization/dimension-items/Value/${r.id}` }
   },
   regions: {
@@ -151,9 +157,9 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'entityType', type: 'select', options: [{ value: 'Employee', label: 'Employee' }, { value: 'Asset', label: 'Asset' }], default: 'Employee', required: true },
       { key: 'key', required: true }, { key: 'label', type: 'localized', required: true }, { key: 'fieldType', type: 'select', options: 'enum:CustomFieldType', default: 'Text', required: true },
       { key: 'section', default: 'Additional' }, { key: 'order', type: 'number', default: 0 }, { key: 'lookupTypeCode', type: 'select', options: 'lookupTypes', showWhen: m => m.fieldType === 'Lookup' || m.fieldType === 'MultiSelect' },
-      { key: 'validationRegex' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, { key: 'isRequired', type: 'bool' }, { key: 'isSensitive', type: 'bool' }, active
+      { key: 'validationRegex' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'isRequired', type: 'bool' }, { key: 'isSensitive', type: 'bool' }, active
     ],
-    create: { toBody: m => ({ ...m, options: [] }) },
+    create: { toBody: m => ({ ...appliesTo(m), options: [] }) },
     update: { toBody: (m, r) => ({ ...m, id: r.id, options: r.options ?? [] }) },
     remove: { path: r => `/organization/custom-fields/${r.id}` }
   },

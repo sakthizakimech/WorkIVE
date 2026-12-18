@@ -84,12 +84,12 @@ internal sealed class HireEmployeeHandler(
 
         if (c.FunctionalManagerId is not null && !await db.Query<Employee>().AnyAsync(e => e.Id == c.FunctionalManagerId && e.Status != EmploymentStatus.Terminated, ct))
             throw new DomainException("Functional manager not found or inactive.", "invalid_manager");
-        var dimensions = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct);
+        var dimensions = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct, c.LegalEntityId);
         var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle,
             c.FunctionalManagerId, dimensions);
         var employee = Employee.Hire(tenantId, number, new PersonName(c.FirstName, c.MiddleName, c.LastName, c.NativeFullName), c.WorkEmail, c.HireDate,
             c.EmploymentType, job, le.CountryCode, c.ProbationMonths, c.Gender, c.DateOfBirth, c.Nationality, c.MobilePhone);
-        employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", le.CountryCode, c.CustomFieldsJson, ct));
+        employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", le.CountryCode, c.CustomFieldsJson, ct, le.Id));
         employee.AddContract(await sequences.NextAsync("CONTRACT", ct, le.Code), c.ContractType, c.EmploymentType, c.HireDate, c.ContractEndDate,
             c.NoticePeriodDays, c.ProbationMonths, c.WeeklyHours, null);
         employee.ChangeSalary(c.Currency, c.HireDate, SalaryChangeReason.Hire, c.Salary.Select(s => (s.ComponentCode, s.Amount)));
@@ -170,7 +170,7 @@ internal static class PersonalInfoApplier
             c.MaritalStatus, c.Nationality, c.Religion, c.HomeAddress, c.EmergencyContactName, c.EmergencyContactPhone);
         employee.SetIdentifiers(c.NationalIdNumber ?? employee.NationalIdNumber, c.TaxIdNumber ?? employee.TaxIdNumber, c.SocialSecurityNumber ?? employee.SocialSecurityNumber);
         if (c.CustomFieldsJson is not null)
-            employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", employee.CountryCode, c.CustomFieldsJson, ct));
+            employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", employee.CountryCode, c.CustomFieldsJson, ct, employee.LegalEntityId));
     }
 }
 
@@ -377,7 +377,9 @@ internal static class JobChangeApplier
             await PositionControl.EnsureVacancyAsync(db, await settings.GetAsync(new SettingContext(le.CountryCode, le.Id), ct), c.PositionId, e.Id, ct);
         if (c.FunctionalManagerId == e.Id) throw new DomainException("An employee cannot be their own functional manager.", "self_manager");
         // Dimensions left out keep their current values.
-        var dimensions = c.Dimensions is null ? null : await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct);
+        // Left out, dimensions carry over; those that do not apply to a new company are dropped (and required ones must then be given).
+        var carried = c.Dimensions ?? (c.LegalEntityId != e.LegalEntityId ? e.Dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId) : null);
+        var dimensions = carried is null ? null : await DimensionRules.ValidateAsync(db, carried, true, ct, c.LegalEntityId);
         var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle,
             c.FunctionalManagerId, dimensions);
         if (c.Kind == JobChangeKind.Transfer) e.Transfer(job, c.EffectiveFrom, c.Notes, le.CountryCode, today);
@@ -398,7 +400,7 @@ internal sealed class CorrectEmployeeDimensionsHandler(IRepository<Employee> rep
     {
         await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Employees.Edit, ct);
         var e = await repo.FirstOrDefaultAsync(new EmployeeWithDetailsSpec(c.EmployeeId), ct) ?? throw new NotFoundException("Employee", c.EmployeeId);
-        var values = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct);
+        var values = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct, e.LegalEntityId);
         e.CorrectDimensions(values);
         // A dimension scope may now cover the employee, or no longer.
         await EmployeeScope.EnsureWithinAsync(access, e, Permissions.Employees.Edit, ct);

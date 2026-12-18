@@ -3,12 +3,41 @@ using HCM.Domain.Common;
 namespace HCM.Domain.Organization;
 
 /// <summary>
+/// Where a dimension, dimension value or custom field applies: any of the listed companies (and those below them), regions (and their
+/// sub-regions) or countries. All three empty means everywhere.
+/// </summary>
+public interface IAppliesTo
+{
+    List<Guid> LegalEntityIds { get; }
+    List<Guid> RegionIds { get; }
+    List<string> CountryCodes { get; }
+}
+
+public static class AppliesTo
+{
+    public static bool Everywhere(this IAppliesTo a) => a.LegalEntityIds.Count == 0 && a.RegionIds.Count == 0 && a.CountryCodes.Count == 0;
+    internal static List<string> Countries(IEnumerable<string>? codes) =>
+        (codes ?? []).Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim().ToUpperInvariant()).Distinct().ToList();
+}
+
+/// <summary>
 /// An analysis dimension the tenant defines (business unit, division, function, project, product line…).
 /// Values form a hierarchy; employees carry one value per dimension on their job record.
 /// </summary>
-public sealed class Dimension : TenantEntity, IAggregateRoot
+public sealed class Dimension : TenantEntity, IAggregateRoot, IAppliesTo
 {
     private Dimension() { }
+
+    public List<Guid> LegalEntityIds { get; private set; } = [];
+    public List<Guid> RegionIds { get; private set; } = [];
+    public List<string> CountryCodes { get; private set; } = [];
+
+    public void SetAppliesTo(IEnumerable<Guid>? legalEntities, IEnumerable<Guid>? regions, IEnumerable<string>? countries)
+    {
+        LegalEntityIds = legalEntities?.Distinct().ToList() ?? [];
+        RegionIds = regions?.Distinct().ToList() ?? [];
+        CountryCodes = AppliesTo.Countries(countries);
+    }
 
     public string Code { get; private set; } = default!;
     public LocalizedText Name { get; private set; } = new();
@@ -42,9 +71,20 @@ public sealed class Dimension : TenantEntity, IAggregateRoot
     }
 }
 
-public sealed class DimensionValue : TenantEntity, IAggregateRoot
+public sealed class DimensionValue : TenantEntity, IAggregateRoot, IAppliesTo
 {
     private DimensionValue() { }
+
+    public List<Guid> LegalEntityIds { get; private set; } = [];
+    public List<Guid> RegionIds { get; private set; } = [];
+    public List<string> CountryCodes { get; private set; } = [];
+
+    public void SetAppliesTo(IEnumerable<Guid>? legalEntities, IEnumerable<Guid>? regions, IEnumerable<string>? countries)
+    {
+        LegalEntityIds = legalEntities?.Distinct().ToList() ?? [];
+        RegionIds = regions?.Distinct().ToList() ?? [];
+        CountryCodes = AppliesTo.Countries(countries);
+    }
 
     public Guid DimensionId { get; private set; }
     public string Code { get; private set; } = default!;

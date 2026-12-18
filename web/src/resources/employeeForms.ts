@@ -49,8 +49,9 @@ export const jobFields: FieldDef[] = [
 interface DimensionDef { id: string; code: string; name: Record<string, string>; isRequired: boolean; values: { id: string; code: string; name: Record<string, string> }[] }
 
 /** One select per active dimension, keyed `dim:<dimensionId>`. */
-export async function dimensionFieldDefs(): Promise<FieldDef[]> {
-  const dims = await http.get<DimensionDef[]>('/organization/dimensions').catch(() => [] as DimensionDef[])
+/** The dimensions (and values) that apply to a company; all of them when no company is given. */
+export async function dimensionFieldDefs(legalEntityId?: string | null): Promise<FieldDef[]> {
+  const dims = await http.get<DimensionDef[]>('/organization/dimensions', legalEntityId ? { legalEntityId } : undefined).catch(() => [] as DimensionDef[])
   return dims.map(d => ({
     key: `dim:${d.id}`, label: loc(d.name), type: 'select' as const, required: d.isRequired,
     options: d.values.map(v => ({ value: v.id, label: `${loc(v.name)} (${v.code})` }))

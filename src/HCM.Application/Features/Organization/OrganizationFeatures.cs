@@ -28,7 +28,8 @@ public sealed record PositionDto(Guid Id, string Code, LocalizedText Title, Guid
 public sealed record CountryDto(Guid Id, string Code, LocalizedText Name, string CurrencyCode, string DefaultCulture, string DefaultTimeZone, string DateFormat, string PhoneCode,
     List<DayOfWeek> WeekendDays, List<string> IdDocumentTypes, List<string> AddressFormat, string? PayrollRuleCode, string StatutoryRulesJson, bool IsActive);
 public sealed record CustomFieldDto(Guid Id, string EntityType, string Key, LocalizedText Label, CustomFieldType FieldType, string? Section, bool IsRequired, bool IsSensitive,
-    int Order, string? LookupTypeCode, List<CustomFieldOption> Options, string? ValidationRegex, List<string> CountryCodes, bool IsActive);
+    int Order, string? LookupTypeCode, List<CustomFieldOption> Options, string? ValidationRegex, List<string> CountryCodes, bool IsActive,
+    List<Guid> LegalEntityIds, List<Guid> RegionIds);
 public sealed record OrgChartNode(Guid EmployeeId, string Name, string JobTitle, string? PhotoUrl, Guid? ManagerId, string? DepartmentName, int DirectReports);
 
 // ======================= Legal entities =======================
@@ -450,21 +451,24 @@ internal sealed class SaveCountryHandler(IRepository<Country> repo) : IRequestHa
 
 // ======================= Custom fields (metadata engine) =======================
 [Authenticated]
-public sealed record ListCustomFieldsQuery(string EntityType, string? CountryCode = null) : IQuery<IReadOnlyList<CustomFieldDto>>;
+/// <param name="LegalEntityId">Only the fields that apply to this company (by company, region or country); takes precedence over <paramref name="CountryCode"/>.</param>
+public sealed record ListCustomFieldsQuery(string EntityType, string? CountryCode = null, Guid? LegalEntityId = null) : IQuery<IReadOnlyList<CustomFieldDto>>;
 internal sealed class ListCustomFieldsHandler(IReadStore db) : IRequestHandler<ListCustomFieldsQuery, IReadOnlyList<CustomFieldDto>>
 {
     public async Task<IReadOnlyList<CustomFieldDto>> Handle(ListCustomFieldsQuery q, CancellationToken ct)
     {
         var list = await db.Query<CustomFieldDefinition>().Where(f => f.EntityType == q.EntityType).OrderBy(f => f.Section).ThenBy(f => f.Order).ToListAsync(ct);
-        return list.Where(f => q.CountryCode is null || f.AppliesToCountry(q.CountryCode))
+        var scope = await CompanyApplicability.ForAsync(db, q.LegalEntityId, ct);
+        return list.Where(f => scope is not null ? scope.Covers(f) : q.CountryCode is null || f.AppliesToCountry(q.CountryCode))
             .Select(f => new CustomFieldDto(f.Id, f.EntityType, f.Key, f.Label, f.FieldType, f.Section, f.IsRequired, f.IsSensitive, f.Order, f.LookupTypeCode, f.Options,
-                f.ValidationRegex, f.CountryCodes, f.IsActive)).ToList();
+                f.ValidationRegex, f.CountryCodes, f.IsActive, f.LegalEntityIds, f.RegionIds)).ToList();
     }
 }
 
 [RequirePermission(Permissions.Organization.CustomFieldsManage)]
 public sealed record SaveCustomFieldCommand(Guid? Id, string EntityType, string Key, LocalizedText Label, CustomFieldType FieldType, string? Section, bool IsRequired,
-    bool IsSensitive, int Order, string? LookupTypeCode, List<CustomFieldOption>? Options, string? ValidationRegex, List<string>? CountryCodes, bool IsActive = true) : ICommand<Guid>;
+    bool IsSensitive, int Order, string? LookupTypeCode, List<CustomFieldOption>? Options, string? ValidationRegex, List<string>? CountryCodes, bool IsActive = true,
+    List<Guid>? LegalEntityIds = null, List<Guid>? RegionIds = null) : ICommand<Guid>;
 public sealed class SaveCustomFieldValidator : AbstractValidator<SaveCustomFieldCommand>
 {
     public static readonly string[] SupportedEntities = ["Employee", "Asset", "LegalEntity", "Department", "LeaveRequest", "ServiceRequest", "Dependent"];
@@ -486,11 +490,13 @@ internal sealed class SaveCustomFieldHandler(IRepository<CustomFieldDefinition> 
             if (await repo.AnyAsync(f => f.EntityType == c.EntityType && f.Key == c.Key, ct)) throw new ConflictException($"Field '{c.Key}' already exists on {c.EntityType}.");
             var f = CustomFieldDefinition.Create(tenant.RequireTenantId(), c.EntityType, c.Key, c.Label, c.FieldType, c.IsRequired, c.Order, c.Section, c.LookupTypeCode,
                 c.Options, c.ValidationRegex, c.CountryCodes, c.IsSensitive);
+            f.SetAppliesTo(c.LegalEntityIds, c.RegionIds);
             await repo.AddAsync(f, ct);
             return f.Id;
         }
         var e = await repo.GetRequiredAsync(c.Id.Value, ct);
         e.Update(c.Label, c.IsRequired, c.Order, c.Section, c.Options ?? [], c.ValidationRegex, c.CountryCodes ?? [], c.IsSensitive, c.IsActive);
+        e.SetAppliesTo(c.LegalEntityIds, c.RegionIds);
         return e.Id;
     }
 }
@@ -505,15 +511,17 @@ internal sealed class DeleteCustomFieldHandler(IRepository<CustomFieldDefinition
 /// <summary>Validates custom field values against definitions (required, type, regex, options).</summary>
 public interface ICustomFieldValidator
 {
-    Task<string> ValidateAndNormalizeAsync(string entityType, string? countryCode, string? json, CancellationToken ct);
+    /// <param name="legalEntityId">When given, the fields that apply to this company (by company, region or country) instead of by <paramref name="countryCode"/>.</param>
+    Task<string> ValidateAndNormalizeAsync(string entityType, string? countryCode, string? json, CancellationToken ct, Guid? legalEntityId = null);
 }
 
 internal sealed class CustomFieldValidator(IReadStore db) : ICustomFieldValidator
 {
-    public async Task<string> ValidateAndNormalizeAsync(string entityType, string? countryCode, string? json, CancellationToken ct)
+    public async Task<string> ValidateAndNormalizeAsync(string entityType, string? countryCode, string? json, CancellationToken ct, Guid? legalEntityId = null)
     {
+        var scope = await CompanyApplicability.ForAsync(db, legalEntityId, ct);
         var defs = (await db.Query<CustomFieldDefinition>().Where(f => f.EntityType == entityType && f.IsActive).ToListAsync(ct))
-            .Where(f => f.AppliesToCountry(countryCode)).ToList();
+            .Where(f => scope is not null ? scope.Covers(f) : f.AppliesToCountry(countryCode)).ToList();
         var input = string.IsNullOrWhiteSpace(json) ? new System.Text.Json.Nodes.JsonObject() : System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject
             ?? throw new DomainException("Custom fields must be a JSON object.");
         var output = new System.Text.Json.Nodes.JsonObject();

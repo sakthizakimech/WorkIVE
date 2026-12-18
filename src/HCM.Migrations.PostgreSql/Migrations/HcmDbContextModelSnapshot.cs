@@ -5611,6 +5611,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("text")
                         .HasColumnName("label");
 
+                    b.Property<string>("LegalEntityIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("legalentityids");
+
                     b.Property<string>("LookupTypeCode")
                         .HasColumnType("citext")
                         .HasColumnName("lookuptypecode");
@@ -5631,6 +5636,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Property<int>("Order")
                         .HasColumnType("integer")
                         .HasColumnName("order");
+
+                    b.Property<string>("RegionIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("regionids");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -5754,6 +5764,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("citext")
                         .HasColumnName("code");
 
+                    b.Property<string>("CountryCodes")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("countrycodes");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("createdat");
@@ -5791,6 +5806,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("isrequired");
 
+                    b.Property<string>("LegalEntityIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("legalentityids");
+
                     b.Property<DateTime?>("ModifiedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("modifiedat");
@@ -5807,6 +5827,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Property<int>("Order")
                         .HasColumnType("integer")
                         .HasColumnName("order");
+
+                    b.Property<string>("RegionIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("regionids");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -5841,6 +5866,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("citext")
                         .HasColumnName("code");
 
+                    b.Property<string>("CountryCodes")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("countrycodes");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("createdat");
@@ -5874,6 +5904,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("isdeleted");
 
+                    b.Property<string>("LegalEntityIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("legalentityids");
+
                     b.Property<DateTime?>("ModifiedAt")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("modifiedat");
@@ -5890,6 +5925,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Property<Guid?>("ParentId")
                         .HasColumnType("uuid")
                         .HasColumnName("parentid");
+
+                    b.Property<string>("RegionIds")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("regionids");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
