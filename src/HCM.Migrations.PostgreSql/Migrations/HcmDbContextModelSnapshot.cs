@@ -3974,6 +3974,122 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.ToTable("salaryrecords");
                 });
 
+            modelBuilder.Entity("HCM.Domain.Employees.SecondaryAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("createdby");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("deletedat");
+
+                    b.Property<string>("DeletedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("deletedby");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("departmentid");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("employeeid");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("enddate");
+
+                    b.Property<decimal>("Fte")
+                        .HasPrecision(6, 4)
+                        .HasColumnType("numeric(6,4)")
+                        .HasColumnName("fte");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isdeleted");
+
+                    b.Property<string>("JobTitle")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("citext")
+                        .HasColumnName("jobtitle");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("LegalEntityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("legalentityid");
+
+                    b.Property<Guid?>("ManagerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("managerid");
+
+                    b.Property<DateTime?>("ModifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("modifiedat");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("citext")
+                        .HasColumnName("modifiedby");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("citext")
+                        .HasColumnName("notes");
+
+                    b.Property<bool>("PaidByHost")
+                        .HasColumnType("boolean")
+                        .HasColumnName("paidbyhost");
+
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("positionid");
+
+                    b.Property<decimal>("RechargePercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("rechargepercent");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("rowversion");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("startdate");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenantid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "LegalEntityId");
+
+                    b.HasIndex("TenantId", "ManagerId");
+
+                    b.ToTable("secondaryassignments");
+                });
+
             modelBuilder.Entity("HCM.Domain.Files.StoredFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -11076,6 +11192,15 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("HCM.Domain.Employees.SecondaryAssignment", b =>
+                {
+                    b.HasOne("HCM.Domain.Employees.Employee", null)
+                        .WithMany("SecondaryAssignments")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HCM.Domain.Leave.Holiday", b =>
                 {
                     b.HasOne("HCM.Domain.Leave.HolidayCalendar", null)
@@ -11279,6 +11404,8 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Navigation("JobHistory");
 
                     b.Navigation("SalaryHistory");
+
+                    b.Navigation("SecondaryAssignments");
                 });
 
             modelBuilder.Entity("HCM.Domain.Employees.SalaryRecord", b =>

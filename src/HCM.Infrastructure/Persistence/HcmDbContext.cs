@@ -77,6 +77,7 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<EmployeeChangeRequest> EmployeeChangeRequests => Set<EmployeeChangeRequest>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
     public DbSet<EmploymentContract> EmploymentContracts => Set<EmploymentContract>();
+    public DbSet<SecondaryAssignment> SecondaryAssignments => Set<SecondaryAssignment>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<ExportJob> ExportJobs => Set<ExportJob>();
     public DbSet<FormLayout> FormLayouts => Set<FormLayout>();

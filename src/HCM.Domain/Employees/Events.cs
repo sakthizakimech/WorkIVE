@@ -13,4 +13,5 @@ public sealed record EmployeeProbationConfirmed(Guid TenantId, Guid EmployeeId, 
 public sealed record EmployeeSeparationInitiated(Guid TenantId, Guid EmployeeId, TerminationType Type, DateOnly LastWorkingDate) : DomainEvent, IIntegrationEvent;
 public sealed record EmployeeTerminated(Guid TenantId, Guid EmployeeId, TerminationType Type, DateOnly LastWorkingDate) : DomainEvent, IIntegrationEvent;
 public sealed record EmployeeRehired(Guid TenantId, Guid EmployeeId, DateOnly HireDate) : DomainEvent, IIntegrationEvent;
+public sealed record SecondaryAssignmentChanged(Guid TenantId, Guid EmployeeId, Guid LegalEntityId) : DomainEvent;
 public sealed record EmployeeOnboardingCompleted(Guid TenantId, Guid EmployeeId) : DomainEvent;

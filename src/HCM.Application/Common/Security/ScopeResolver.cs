@@ -22,14 +22,19 @@ public sealed record ScopeGrant(DataScope Scope, string? Value, Guid? Me = null,
         var me = Me;
         var ids = Ids ?? [];
         var codes = Codes ?? [];
+        // Second-company assignments active today also bring the employee into the host manager's team and the host company and department.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         return Scope switch
         {
             DataScope.All => _ => true,
             DataScope.Own when me is not null => e => e.Id == me,
-            DataScope.Team when me is not null => e => e.Id == me || e.ManagerId == me || e.FunctionalManagerId == me,
+            DataScope.Team when me is not null => e => e.Id == me || e.ManagerId == me || e.FunctionalManagerId == me
+                || e.SecondaryAssignments.Any(a => a.ManagerId == me && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)),
             DataScope.TeamAllLevels when ids.Count > 0 => e => ids.Contains(e.Id),
-            DataScope.Department when ids.Count > 0 => e => ids.Contains(e.DepartmentId),
-            DataScope.LegalEntity when ids.Count > 0 => e => ids.Contains(e.LegalEntityId),
+            DataScope.Department when ids.Count > 0 => e => ids.Contains(e.DepartmentId)
+                || e.SecondaryAssignments.Any(a => a.DepartmentId != null && ids.Contains(a.DepartmentId.Value) && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)),
+            DataScope.LegalEntity when ids.Count > 0 => e => ids.Contains(e.LegalEntityId)
+                || e.SecondaryAssignments.Any(a => ids.Contains(a.LegalEntityId) && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)),
             DataScope.Country or DataScope.Region when codes.Count > 0 => e => codes.Contains(e.CountryCode),
             DataScope.Dimension when ids.Count > 0 => e => e.Dimensions.Any(d => ids.Contains(d.DimensionValueId)),
             _ => null
@@ -120,7 +125,11 @@ public sealed class ScopeResolver(IReadStore db) : IScopeResolver
     {
         var links = await db.Query<Employee>().Where(e => e.Status != EmploymentStatus.Terminated && (e.ManagerId != null || e.FunctionalManagerId != null))
             .Select(e => new { e.Id, e.ManagerId, e.FunctionalManagerId }).ToListAsync(ct);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var secondary = await db.Query<SecondaryAssignment>().Where(a => a.ManagerId != null && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today))
+            .Select(a => new { a.ManagerId, a.EmployeeId }).ToListAsync(ct);
         var children = links.SelectMany(l => new[] { (Parent: l.ManagerId, l.Id), (Parent: l.FunctionalManagerId, l.Id) })
+            .Concat(secondary.Select(a => (Parent: a.ManagerId, Id: a.EmployeeId)))
             .Where(x => x.Parent is not null).ToLookup(x => x.Parent!.Value, x => x.Id);
         var result = new HashSet<Guid>();
         var stack = new Stack<Guid>([root]);

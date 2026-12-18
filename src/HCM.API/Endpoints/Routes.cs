@@ -105,6 +105,12 @@ public static class Routes
         g.Post<InitiateSeparationCommand>("/{employeeId:guid}/separation");
         g.Post<TransferToCompanyCommand>("/{employeeId:guid}/company-transfer");
         g.Get<ListCompanyTransfersQuery>("/{employeeId:guid}/company-transfers");
+        g.Get<ListSecondaryAssignmentsQuery>("/secondary-assignments");
+        g.Get<GetFteByCompanyQuery>("/fte-by-company");
+        g.Post<AddSecondaryAssignmentCommand>("/{employeeId:guid}/secondary-assignments");
+        g.Put<UpdateSecondaryAssignmentCommand>("/{employeeId:guid}/secondary-assignments/{assignmentId:guid}");
+        g.Post<EndSecondaryAssignmentCommand>("/{employeeId:guid}/secondary-assignments/{assignmentId:guid}/end");
+        g.Delete<DeleteSecondaryAssignmentCommand>("/{employeeId:guid}/secondary-assignments/{assignmentId:guid}");
         g.Post<RehireEmployeeCommand>("/{employeeId:guid}/rehire");
         g.Delete<WithdrawSeparationCommand>("/{employeeId:guid}/separation");
         g.Post<CompleteSeparationCommand>("/{employeeId:guid}/separation/complete");
@@ -222,6 +228,8 @@ public static class Routes
         g.Post<RunProvisionsCommand>("/provisions/run");
         g.Get<GetProvisionsQuery>("/provisions");
         g.Get<ExportProvisionsQuery>("/provisions/export");
+        g.Get<GetRechargeReportQuery>("/recharges");
+        g.Get<ExportRechargeReportQuery>("/recharges/export");
         g.Get<ListGlAccountMappingsQuery>("/gl-mappings");
         g.Post<SaveGlAccountMappingCommand>("/gl-mappings");
         g.Delete<DeleteGlAccountMappingCommand>("/gl-mappings/{id:guid}");

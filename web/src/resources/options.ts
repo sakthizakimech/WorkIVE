@@ -68,6 +68,7 @@ export const ENUMS: Record<string, string[]> = {
   GlAccountKind: ['Expense', 'Deduction', 'EmployerLiability', 'NetPayable'],
   GratuityDayBasis: ['Calendar365', 'Month30'],
   TransferServiceMode: ['ContinuousService', 'SettleAndRestart'],
+  AssignmentKind: ['Concurrent', 'Secondment'],
   TransferLeaveHandling: ['Carry', 'Encash', 'Forfeit'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }

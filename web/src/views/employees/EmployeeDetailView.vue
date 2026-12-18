@@ -182,6 +182,52 @@ function rehire() {
     }), 'employees.rehired')) !== undefined && (load(), true)
   }
 }
+// ---- Roles in a second company of the group ----
+const assignments = ref<Model[]>([])
+async function loadAssignments() {
+  assignments.value = await http.get<Model[]>('/employees/secondary-assignments', { employeeId: id.value }).catch(() => [])
+}
+onMounted(loadAssignments)
+watch(id, loadAssignments)
+const assignmentFields = (isNew: boolean): FieldDef[] => [
+  ...(isNew ? [{ key: 'legalEntityId', label: 'fields.hostLegalEntityId', type: 'select', options: 'legalEntities', required: true } as FieldDef,
+    { key: 'kind', type: 'select', options: 'enum:AssignmentKind', required: true, hint: 'hints.assignmentKind' } as FieldDef] : []),
+  { key: 'departmentId', type: 'select', options: 'departments' }, { key: 'positionId', type: 'select', options: 'positions' },
+  { key: 'managerId', label: 'fields.hostManagerId', type: 'employee' }, { key: 'jobTitle', required: true },
+  { key: 'startDate', type: 'date', required: true }, { key: 'endDate', type: 'date' },
+  { key: 'fte', type: 'decimal', min: 0.01, max: 1, required: true, hint: 'hints.assignmentFte' },
+  { key: 'paidByHost', type: 'bool', hint: 'hints.paidByHost' },
+  { key: 'rechargePercent', type: 'decimal', min: 0, max: 100, showWhen: m => !m.paidByHost, hint: 'hints.rechargePercent' },
+  { key: 'notes', type: 'textarea', span: 2 }
+]
+function editAssignment(a?: Model) {
+  editor.value = {
+    title: t('employees.secondaryAssignment'), width: '48rem', fields: assignmentFields(!a),
+    model: a ? { ...a } : { kind: 'Concurrent', startDate: isoDate(new Date()), fte: 0.5, paidByHost: false, rechargePercent: 0, jobTitle: e.value?.jobTitle },
+    save: async m => {
+      const body = { ...m, employeeId: id.value, assignmentId: a?.id, rechargePercent: m.paidByHost ? 0 : (m.rechargePercent ?? 0) }
+      const ok = (await notify.attempt(() => a
+        ? http.put(`/employees/${id.value}/secondary-assignments/${a.id}`, body)
+        : http.post(`/employees/${id.value}/secondary-assignments`, body), 'common.saved')) !== undefined
+      if (ok) loadAssignments()
+      return ok
+    }
+  }
+}
+function endAssignment(a: Model) {
+  editor.value = {
+    title: t('employees.endAssignment'), fields: [{ key: 'endDate', type: 'date', required: true }], model: { endDate: isoDate(new Date()) },
+    save: async m => {
+      const ok = (await notify.attempt(() => http.post(`/employees/${id.value}/secondary-assignments/${a.id}/end`, { employeeId: id.value, assignmentId: a.id, endDate: m.endDate }), 'common.saved')) !== undefined
+      if (ok) loadAssignments()
+      return ok
+    }
+  }
+}
+async function deleteAssignment(a: Model) {
+  if (!(await notify.ask('common.confirmDelete', { danger: true }))) return
+  if ((await notify.attempt(() => http.delete(`/employees/${id.value}/secondary-assignments/${a.id}`), 'common.deleted')) !== undefined) loadAssignments()
+}
 const separate = () => simple(t('employees.initiateSeparation'), '/separation', [
   { key: 'type', type: 'select', options: 'enum:TerminationType', required: true }, { key: 'noticeDate', type: 'date', required: true }, { key: 'lastWorkingDate', type: 'date', required: true }, { key: 'reason', type: 'textarea', required: true, span: 2 }
 ], { type: 'Resignation', noticeDate: isoDate(new Date()) })
@@ -316,6 +362,24 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
                     <p v-if="item.notes" class="text-xs italic text-surface-500">{{ item.notes }}</p></div>
                 </template>
               </Timeline>
+            </div>
+            <div v-if="assignments.length || (can(P.Employees.Transfer) && !['OnNotice', 'Terminated'].includes(e.status))" class="hcm-card mt-4">
+              <div class="mb-3 flex justify-between"><div><h3 class="font-semibold">{{ $t('employees.secondaryAssignments') }}</h3><p class="text-xs text-surface-500">{{ $t('hints.secondaryAssignments') }}</p></div>
+                <Button v-if="can(P.Employees.Transfer) && !['OnNotice', 'Terminated'].includes(e.status)" :label="$t('employees.addAssignment')" icon="pi pi-plus" size="small" @click="editAssignment()" /></div>
+              <DataTable :value="assignments" size="small">
+                <template #empty>{{ $t('common.nothingHere') }}</template>
+                <Column :header="$t('fields.hostLegalEntityId')"><template #body="{ data }">{{ data.legalEntityName }}<Tag v-if="!data.isActive" :value="$t('common.inactive')" severity="secondary" class="ms-1 !text-[10px]" /></template></Column>
+                <Column :header="$t('fields.kind')"><template #body="{ data }">{{ $t(`enums.AssignmentKind.${data.kind}`) }}</template></Column>
+                <Column :header="$t('fields.jobTitle')"><template #body="{ data }">{{ data.jobTitle }}<p v-if="data.departmentName || data.managerName" class="text-xs text-surface-500">{{ [data.departmentName, data.managerName].filter(Boolean).join(' · ') }}</p></template></Column>
+                <Column :header="$t('fields.startDate')"><template #body="{ data }">{{ fmtDate(data.startDate) }} – {{ data.endDate ? fmtDate(data.endDate) : $t('common.present') }}</template></Column>
+                <Column :header="$t('fields.fte')"><template #body="{ data }">{{ fmtNumber(data.fte) }}</template></Column>
+                <Column :header="$t('fields.paidBy')"><template #body="{ data }">{{ data.paidByHost ? $t('employees.paidByHost') : data.rechargePercent > 0 ? $t('employees.rechargedPercent', { n: fmtNumber(data.rechargePercent) }) : $t('employees.paidByHome') }}</template></Column>
+                <Column v-if="can(P.Employees.Transfer)" body-class="text-end whitespace-nowrap"><template #body="{ data }">
+                  <Button icon="pi pi-pencil" text rounded size="small" :aria-label="$t('common.edit')" @click="editAssignment(data)" />
+                  <Button v-if="data.isActive" icon="pi pi-stop-circle" text rounded size="small" :aria-label="$t('employees.endAssignment')" @click="endAssignment(data)" />
+                  <Button icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="$t('common.delete')" @click="deleteAssignment(data)" />
+                </template></Column>
+              </DataTable>
             </div>
             <CostAllocationCard v-if="session.can(P.Payroll.View) || session.can(P.Payroll.StructureManage)" :employee-id="id" :can-edit="session.can(P.Payroll.StructureManage)" class="mt-4" />
           </TabPanel>

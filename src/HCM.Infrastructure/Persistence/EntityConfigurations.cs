@@ -44,7 +44,21 @@ internal sealed class EmployeeConfig : IEntityTypeConfiguration<Employee>
         b.HasMany(e => e.Documents).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.BankAccounts).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.Dimensions).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(e => e.SecondaryAssignments).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(e => new { e.TenantId, e.FunctionalManagerId });
+    }
+}
+
+internal sealed class SecondaryAssignmentConfig : IEntityTypeConfiguration<SecondaryAssignment>
+{
+    public void Configure(EntityTypeBuilder<SecondaryAssignment> b)
+    {
+        b.Property(x => x.JobTitle).HasMaxLength(200);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.Property(x => x.Fte).HasPrecision(6, 4);
+        b.Property(x => x.RechargePercent).HasPrecision(5, 2);
+        b.HasIndex(x => new { x.TenantId, x.LegalEntityId });
+        b.HasIndex(x => new { x.TenantId, x.ManagerId });
     }
 }
 

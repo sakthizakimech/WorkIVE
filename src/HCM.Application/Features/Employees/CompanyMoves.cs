@@ -75,6 +75,10 @@ internal sealed class TransferToCompanyHandler(IRepository<Employee> employees, 
         var from = await db.Query<LegalEntity>().FirstAsync(l => l.Id == e.LegalEntityId, ct);
         var to = await db.Query<LegalEntity>().FirstOrDefaultAsync(l => l.Id == c.LegalEntityId, ct) ?? throw new NotFoundException("LegalEntity", c.LegalEntityId);
         if (from.Id == to.Id) throw new DomainException("The employee is already in this company.", "same_company");
+        // An assignment in the new company becomes the main job: it ends the day before the move (or goes, if it had not started yet).
+        foreach (var a in e.SecondaryAssignments.Where(a => a.LegalEntityId == to.Id && (a.EndDate is null || a.EndDate >= c.EffectiveDate)).ToList())
+            if (a.StartDate < c.EffectiveDate) e.EndSecondaryAssignment(a.Id, c.EffectiveDate.AddDays(-1));
+            else e.RemoveSecondaryAssignment(a.Id);
         if (!await db.Query<Department>().AnyAsync(d => d.Id == c.DepartmentId && d.LegalEntityId == to.Id, ct))
             throw new DomainException("Department does not belong to the new company.", "invalid_department");
         // The old company must also be within the user's reach.

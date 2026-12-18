@@ -28,10 +28,15 @@ internal static class EmployeeQueryExtensions
     {
         if (!f.IncludeTerminated && f.Status is null) q = q.Where(e => e.Status != EmploymentStatus.Terminated);
         if (f.Status is not null) q = q.Where(e => e.Status == f.Status);
-        if (f.LegalEntityId is not null) q = q.Where(e => e.LegalEntityId == f.LegalEntityId);
-        if (f.DepartmentId is not null) q = q.Where(e => e.DepartmentId == f.DepartmentId);
+        // A company, department or manager filter also lists people assigned there from another company of the group today.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (f.LegalEntityId is not null) q = q.Where(e => e.LegalEntityId == f.LegalEntityId
+            || e.SecondaryAssignments.Any(a => a.LegalEntityId == f.LegalEntityId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
+        if (f.DepartmentId is not null) q = q.Where(e => e.DepartmentId == f.DepartmentId
+            || e.SecondaryAssignments.Any(a => a.DepartmentId == f.DepartmentId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
         if (f.BranchId is not null) q = q.Where(e => e.BranchId == f.BranchId);
-        if (f.ManagerId is not null) q = q.Where(e => e.ManagerId == f.ManagerId);
+        if (f.ManagerId is not null) q = q.Where(e => e.ManagerId == f.ManagerId
+            || e.SecondaryAssignments.Any(a => a.ManagerId == f.ManagerId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
         if (!string.IsNullOrWhiteSpace(f.CountryCode)) q = q.Where(e => e.CountryCode == f.CountryCode);
         if (!string.IsNullOrWhiteSpace(search))
         {

@@ -37,9 +37,13 @@ public sealed class PayrollCalculator(
 
         var query = db.Query<Employee>()
             .Include(e => e.SalaryHistory).ThenInclude(s => s.Components).Include(e => e.BankAccounts).Include(e => e.Dimensions).Include(e => e.JobHistory)
-            // Everyone who worked for this company during the period: those moving in or out mid-month are paid by each company for its own days.
+            .Include(e => e.SecondaryAssignments)
+            // Everyone who worked for this company during the period: those moving in or out mid-month are paid by each company for its own days,
+            // and people on a host-paid assignment here are paid their share of time.
             .Where(e => (e.LegalEntityId == run.LegalEntityId || e.JobHistory.Any(j => j.LegalEntityId == run.LegalEntityId && j.EffectiveFrom <= run.PeriodEnd
-                    && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart)))
+                    && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart))
+                    || e.SecondaryAssignments.Any(a => a.PaidByHost && a.LegalEntityId == run.LegalEntityId && a.StartDate <= run.PeriodEnd
+                        && (a.EndDate == null || a.EndDate >= run.PeriodStart)))
                 && e.HireDate <= run.PeriodEnd && (e.LastWorkingDate == null || e.LastWorkingDate >= run.PeriodStart));
         if (run.RunType != PayrollRunType.FinalSettlement) query = query.Where(e => e.Status != EmploymentStatus.Terminated || e.LastWorkingDate >= run.PeriodStart);
         if (employeeIds is { Count: > 0 }) query = query.Where(e => employeeIds.Contains(e.Id));
@@ -100,10 +104,25 @@ public sealed class PayrollCalculator(
             var employedFrom = e.HireDate > run.PeriodStart ? e.HireDate : run.PeriodStart;
             var employedTo = e.LastWorkingDate is not null && e.LastWorkingDate < run.PeriodEnd ? e.LastWorkingDate.Value : run.PeriodEnd;
             // Only the days spent with this company (job records in it) are paid by it.
-            if (e.JobHistory.Count > 0)
+            var hosted = e.SecondaryAssignments.Where(a => a.PaidByHost && a.LegalEntityId == run.LegalEntityId && a.Overlaps(run.PeriodStart, run.PeriodEnd)).ToList();
+            var isHome = e.JobHistory.Count > 0
+                ? e.JobHistory.Any(j => j.LegalEntityId == run.LegalEntityId && j.EffectiveFrom <= run.PeriodEnd && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart))
+                : e.LegalEntityId == run.LegalEntityId;
+            // Share of a full-time salary this company pays, averaged over the window: the host its assignments' FTE, the home company the rest.
+            Func<DateOnly, decimal> share = d => 1m - e.HostPaidFte(d);
+            if (!isHome)
+            {
+                if (hosted.Count == 0) continue;
+                var hostFrom = hosted.Min(a => a.StartDate);
+                var hostTo = hosted.Any(a => a.EndDate is null) ? run.PeriodEnd : hosted.Max(a => a.EndDate!.Value);
+                if (hostFrom > employedFrom) employedFrom = hostFrom;
+                if (hostTo < employedTo) employedTo = hostTo;
+                if (employedTo < employedFrom) continue;
+                share = d => hosted.Where(a => a.IsActiveOn(d)).Sum(a => a.Fte);
+            }
+            else if (e.JobHistory.Count > 0)
             {
                 var here = e.JobHistory.Where(j => j.LegalEntityId == run.LegalEntityId && j.EffectiveFrom <= run.PeriodEnd && (j.EffectiveTo == null || j.EffectiveTo >= run.PeriodStart)).ToList();
-                if (here.Count == 0) continue;
                 var segFrom = here.Min(j => j.EffectiveFrom);
                 var segTo = here.Any(j => j.EffectiveTo == null) ? run.PeriodEnd : here.Max(j => j.EffectiveTo!.Value);
                 if (segFrom > employedFrom) employedFrom = segFrom;
@@ -154,6 +173,17 @@ public sealed class PayrollCalculator(
                 var weight = (decimal)(segTo.DayNumber - segFrom.DayNumber + 1) / employedDays;
                 if (salarySegments.Count == 1) weight = 1;
                 foreach (var c in seg.Components) monthly[c.ComponentCode] = monthly.GetValueOrDefault(c.ComponentCode) + c.Amount * weight;
+            }
+            // Second-company assignments paid by the host: scale the monthly amounts to this company's share of the employee's time.
+            if (!isHome || e.SecondaryAssignments.Any(a => a.PaidByHost && a.Overlaps(employedFrom, employedTo)))
+            {
+                decimal totalShare = 0;
+                for (var d = employedFrom; d <= employedTo; d = d.AddDays(1)) totalShare += share(d);
+                var factor = Math.Clamp(totalShare / employedDays, 0, 1);
+                foreach (var k in monthly.Keys.ToList()) monthly[k] *= factor;
+                warnings.Add(isHome
+                    ? $"Second-company assignment: {(1 - factor):P0} of salary is paid by the host company."
+                    : $"Host company for a second-company assignment: pays {factor:P0} of salary for {employedFrom:dd MMM}–{employedTo:dd MMM}.");
             }
             var currency = salarySegments[^1].Currency;
             if (!string.Equals(currency, run.Currency, StringComparison.OrdinalIgnoreCase)) warnings.Add($"Salary currency {currency} differs from run currency {run.Currency}.");
@@ -216,7 +246,8 @@ public sealed class PayrollCalculator(
             }
 
             // One-off adjustments.
-            foreach (var adj in adjustments.Where(a => a.EmployeeId == e.Id))
+            // A host company pays only the adjustments raised for it; loans and the final settlement stay with the home company.
+            foreach (var adj in adjustments.Where(a => a.EmployeeId == e.Id && (isHome || a.LegalEntityId == run.LegalEntityId)))
             {
                 var comp = components.FirstOrDefault(c => c.Code == adj.ComponentCode);
                 var type = comp?.Type ?? (adj.Amount >= 0 ? PayComponentType.Earning : PayComponentType.Deduction);
@@ -227,14 +258,14 @@ public sealed class PayrollCalculator(
             }
 
             // Loan installments.
-            foreach (var loan in loans.Where(l => l.EmployeeId == e.Id))
+            foreach (var loan in loans.Where(l => l.EmployeeId == e.Id && isHome))
             {
                 var due = loan.InstallmentDue(run.Year, run.Month);
                 if (due > 0) lines.Add(new PayslipLineInput("LOAN", $"{loan.LoanType} installment", PayComponentType.Deduction, due, false, 900, null, $"Outstanding {loan.Outstanding - due:N2}"));
             }
 
             // Final settlement: end-of-service benefit and leave encashment.
-            if (run.RunType == PayrollRunType.FinalSettlement && e.LastWorkingDate is not null)
+            if (run.RunType == PayrollRunType.FinalSettlement && e.LastWorkingDate is not null && isHome)
             {
                 var eos = await EndOfServiceAsync(e, e.LastWorkingDate.Value, e.TerminationType ?? TerminationType.Resignation, ct);
                 if (eos.Amount > 0) lines.Add(new PayslipLineInput("EOS", "End of service benefit", PayComponentType.Earning, eos.Amount, false, 800, null, eos.Breakdown));

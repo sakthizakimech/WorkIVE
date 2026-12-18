@@ -13,6 +13,7 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     private readonly List<JobAssignment> _jobHistory = [];
     private readonly List<SalaryRecord> _salaryHistory = [];
     private readonly List<ChecklistItem> _checklist = [];
+    private readonly List<SecondaryAssignment> _secondaryAssignments = [];
 
     private Employee() { }
 
@@ -73,6 +74,7 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     public IReadOnlyCollection<EmployeeDimensionValue> Dimensions => _dimensions.AsReadOnly();
     public IReadOnlyCollection<SalaryRecord> SalaryHistory => _salaryHistory.AsReadOnly();
     public IReadOnlyCollection<ChecklistItem> Checklist => _checklist.AsReadOnly();
+    public IReadOnlyCollection<SecondaryAssignment> SecondaryAssignments => _secondaryAssignments.AsReadOnly();
 
     public bool IsActiveEmployee => Status is EmploymentStatus.Probation or EmploymentStatus.Active or EmploymentStatus.OnNotice;
 
@@ -229,6 +231,60 @@ public sealed class Employee : TenantEntity, IAggregateRoot
     }
 
     public EmploymentContract? CurrentContract(DateOnly asOf) => _contracts.EffectiveOn(asOf);
+
+    // ---------- Second-company assignments ----------
+    public SecondaryAssignment AddSecondaryAssignment(Guid legalEntityId, Guid? departmentId, Guid? positionId, Guid? managerId, string jobTitle,
+        AssignmentKind kind, DateOnly start, DateOnly? end, decimal fte, decimal rechargePercent, bool paidByHost, string? notes)
+    {
+        Rule.Ensure(IsActiveEmployee, "not_active", "Only a current employee can take a role in another company.");
+        Rule.Ensure(legalEntityId != LegalEntityId, "same_company", "The assignment must be in a company other than the employee’s own.");
+        Rule.Ensure(managerId != Id, "self_manager", "An employee cannot manage themselves.");
+        var assignment = new SecondaryAssignment(TenantId, legalEntityId, departmentId, positionId, managerId, jobTitle, kind, start, end, fte,
+            rechargePercent, paidByHost, notes);
+        EnsureFte(assignment, null);
+        _secondaryAssignments.Add(assignment);
+        Raise(new SecondaryAssignmentChanged(TenantId, Id, legalEntityId));
+        return assignment;
+    }
+
+    public void UpdateSecondaryAssignment(Guid assignmentId, Guid? departmentId, Guid? positionId, Guid? managerId, string jobTitle, DateOnly start,
+        DateOnly? end, decimal fte, decimal rechargePercent, bool paidByHost, string? notes)
+    {
+        var a = _secondaryAssignments.SingleOrDefault(x => x.Id == assignmentId) ?? throw new NotFoundException("SecondaryAssignment", assignmentId);
+        Rule.Ensure(managerId != Id, "self_manager", "An employee cannot manage themselves.");
+        a.Update(departmentId, positionId, managerId, jobTitle, start, end, fte, rechargePercent, paidByHost, notes);
+        EnsureFte(a, a.Id);
+        Raise(new SecondaryAssignmentChanged(TenantId, Id, a.LegalEntityId));
+    }
+
+    public void EndSecondaryAssignment(Guid assignmentId, DateOnly end)
+    {
+        var a = _secondaryAssignments.SingleOrDefault(x => x.Id == assignmentId) ?? throw new NotFoundException("SecondaryAssignment", assignmentId);
+        a.End(end);
+        Raise(new SecondaryAssignmentChanged(TenantId, Id, a.LegalEntityId));
+    }
+
+    public void RemoveSecondaryAssignment(Guid assignmentId)
+    {
+        var a = _secondaryAssignments.SingleOrDefault(x => x.Id == assignmentId) ?? throw new NotFoundException("SecondaryAssignment", assignmentId);
+        _secondaryAssignments.Remove(a);
+        Raise(new SecondaryAssignmentChanged(TenantId, Id, a.LegalEntityId));
+    }
+
+    /// <summary>The host-paid share of the employee’s time on a date (0 when no host pays).</summary>
+    public decimal HostPaidFte(DateOnly date) => _secondaryAssignments.Where(a => a.PaidByHost && a.IsActiveOn(date)).Sum(a => a.Fte);
+
+    // Overlapping assignments may not add up to more than a full-time role (a full-time secondment leaves the home job at 0).
+    private void EnsureFte(SecondaryAssignment candidate, Guid? self)
+    {
+        var others = _secondaryAssignments.Where(a => a.Id != self && a.Id != candidate.Id).ToList();
+        var points = others.Select(a => a.StartDate).Append(candidate.StartDate).Where(d => candidate.IsActiveOn(d)).Distinct();
+        foreach (var d in points)
+        {
+            var total = candidate.Fte + others.Where(a => a.IsActiveOn(d)).Sum(a => a.Fte);
+            Rule.Ensure(total <= 1, "fte_exceeded", $"Assignments on {d:yyyy-MM-dd} would add up to {total:0.##} FTE; together they may not exceed a full-time role.");
+        }
+    }
 
     // ---------- Job ----------
     public JobAssignment? CurrentJob(DateOnly asOf) => _jobHistory.EffectiveOn(asOf);
@@ -428,6 +484,9 @@ public sealed class Employee : TenantEntity, IAggregateRoot
         foreach (var job in _jobHistory.Where(j => j.EffectiveTo is null)) job.Close(LastWorkingDate!.Value);
         foreach (var sal in _salaryHistory.Where(s => s.EffectiveTo is null)) sal.Close(LastWorkingDate!.Value);
         foreach (var c in _contracts.Where(c => c.EffectiveTo is null || c.EffectiveTo > LastWorkingDate)) c.Close(LastWorkingDate!.Value);
+        foreach (var a in _secondaryAssignments.Where(a => a.EndDate is null || a.EndDate > LastWorkingDate))
+            if (a.StartDate <= LastWorkingDate) a.End(LastWorkingDate!.Value);
+        _secondaryAssignments.RemoveAll(a => a.StartDate > LastWorkingDate);
         Raise(new EmployeeTerminated(TenantId, Id, TerminationType!.Value, LastWorkingDate!.Value));
     }
 

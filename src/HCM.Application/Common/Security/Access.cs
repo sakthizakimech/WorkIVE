@@ -98,7 +98,10 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
             deptId = emp?.DepartmentId;
             leId = emp?.LegalEntityId;
             country = emp?.CountryCode;
-            hasReports = await db.Query<Employee>().AnyAsync(e => (e.ManagerId == empId || e.FunctionalManagerId == empId) && e.Status != EmploymentStatus.Terminated, ct);
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            hasReports = await db.Query<Employee>().AnyAsync(e => (e.ManagerId == empId || e.FunctionalManagerId == empId
+                || e.SecondaryAssignments.Any(a => a.ManagerId == empId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)))
+                && e.Status != EmploymentStatus.Terminated, ct);
         }
 
         // Managers get the line-manager group's permissions over their team without having to be added to it.
@@ -150,7 +153,10 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
         var filter = await EmployeeAccessFilterAsync(permission, ct);
         if (await SelectedLegalEntitiesAsync(ct) is not { } selected) return filter;
         var ids = selected.ToList();
-        return And(filter, e => ids.Contains(e.LegalEntityId));
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // People assigned into the picked company from another one of the group count as its people too while the assignment runs.
+        return And(filter, e => ids.Contains(e.LegalEntityId)
+            || e.SecondaryAssignments.Any(a => ids.Contains(a.LegalEntityId) && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
     }
 
     private IReadOnlyCollection<Guid>? _selected;

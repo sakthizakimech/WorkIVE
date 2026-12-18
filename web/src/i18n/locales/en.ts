@@ -451,6 +451,19 @@ export default {
     subtitle: 'Contracts, IDs and files linked to your record'
   },
   employees: {
+    secondaryAssignment: 'Second-company role',
+    secondaryAssignments: 'Roles in other companies',
+    addAssignment: 'Add role',
+    endAssignment: 'End role',
+    paidByHost: 'Host pays its share',
+    paidByHome: 'Home company pays',
+    rechargedPercent: 'Home pays, {n}% recharged',
+    fteHint: 'People employed by each company, less the time they give to other companies, plus people assigned in from elsewhere.',
+    headcount: 'Headcount',
+    homeFte: 'Own FTE',
+    assignedIn: 'Assigned in',
+    assignedInFte: 'Assigned-in FTE',
+    totalFte: 'Total FTE',
     companyTransfer: 'Move to another company',
     companyTransferDone: 'Company transfer recorded.',
     rehire: 'Rehire',
@@ -535,6 +548,7 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    AssignmentKind: { Concurrent: 'Concurrent role', Secondment: 'Secondment' },
     TransferServiceMode: { ContinuousService: 'Continuous service', SettleAndRestart: 'Settle and restart' },
     TransferLeaveHandling: { Carry: 'Carry over', Encash: 'Encash', Forfeit: 'Forfeit' },
     GratuityDayBasis: { Calendar365: 'Monthly pay × 12 ÷ 365', Month30: 'Monthly pay ÷ 30' },
@@ -1228,6 +1242,12 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    hostLegalEntityId: 'Host company',
+    hostManagerId: 'Manager in host company',
+    fte: 'FTE',
+    paidByHost: 'Paid by host company',
+    rechargePercent: 'Recharge %',
+    paidBy: 'Paid by',
     newLegalEntityId: 'New company',
     effectiveDate: 'Effective date',
     mode: 'Service',
@@ -1682,6 +1702,11 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    assignmentKind: 'Concurrent: a part-time second role. Secondment: a temporary posting, usually paid at home and recharged.',
+    assignmentFte: 'Share of a full-time role spent with the host (0.01 to 1). Roles running at the same time may not add up to more than 1.',
+    paidByHost: 'The host pays this share of salary in its own payroll; the home payroll pays the rest.',
+    rechargePercent: 'Share of the home company’s cost (gross pay and employer contributions) charged to the host each month.',
+    secondaryAssignments: 'The host manager and host-company HR see the employee while the role runs.',
     transferDate: 'First day with the new company',
     transferMode: 'Settle: the old company pays gratuity now and service restarts. Continuous: service carries on',
     keepNumber: 'Leave empty to keep the current number',
@@ -1834,6 +1859,8 @@ export default {
     countries: { GB: 'United Kingdom', IN: 'India', US: 'United States' }
   },
   nav: {
+    fteByCompany: 'FTE by company',
+    recharges: 'Inter-company recharges',
     gratuityRules: 'Gratuity rules',
     gratuityOpenings: 'Gratuity openings',
     provisions: 'Provisions',
@@ -1949,6 +1976,12 @@ export default {
     teams: 'Teams'
   },
   payroll: {
+    rechargesHint: 'What home companies charge host companies for people on secondment or a second role, from the month’s home payslips.',
+    allCompanies: 'All companies',
+    noRecharges: 'No recharges for this month.',
+    assignedDays: 'Days',
+    homeCost: 'Home cost',
+    recharge: 'Recharge',
     gratuityAdvance: 'Gratuity advance',
     gratuityAdvanceHelp: 'Pays part of the accrued gratuity in the chosen month’s payroll; the final award is reduced by it.',
     gratuityAdvancePaid: 'Advance added to payroll. Gratuity still accrued: {remaining}.',

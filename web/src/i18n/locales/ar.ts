@@ -451,6 +451,19 @@ export default {
     subtitle: 'العقود والهويات والملفات المرتبطة بسجلك'
   },
   employees: {
+    secondaryAssignment: 'دور في شركة ثانية',
+    secondaryAssignments: 'أدوار في شركات أخرى',
+    addAssignment: 'إضافة دور',
+    endAssignment: 'إنهاء الدور',
+    paidByHost: 'الشركة المضيفة تدفع حصتها',
+    paidByHome: 'الشركة الأصلية تدفع',
+    rechargedPercent: 'تدفع الشركة الأصلية، ويُعاد تحميل {n}%',
+    fteHint: 'موظفو كل شركة مطروحاً منهم الوقت الذي يقدمونه لشركات أخرى، مضافاً إليهم المكلفون من شركات أخرى.',
+    headcount: 'عدد الموظفين',
+    homeFte: 'المكافئ الذاتي بدوام كامل',
+    assignedIn: 'المكلفون الواردون',
+    assignedInFte: 'المكافئ الوارد بدوام كامل',
+    totalFte: 'إجمالي المكافئ بدوام كامل',
     companyTransfer: 'النقل إلى شركة أخرى',
     companyTransferDone: 'تم تسجيل النقل بين الشركات.',
     rehire: 'إعادة التعيين',
@@ -535,6 +548,7 @@ export default {
     withdrawSeparation: 'سحب إنهاء الخدمة'
   },
   enums: {
+    AssignmentKind: { Concurrent: 'دور متزامن', Secondment: 'إعارة' },
     TransferServiceMode: { ContinuousService: 'خدمة متصلة', SettleAndRestart: 'تسوية وبدء جديد' },
     TransferLeaveHandling: { Carry: 'ترحيل', Encash: 'صرف نقدي', Forfeit: 'إسقاط' },
     GratuityDayBasis: { Calendar365: 'الأجر الشهري × 12 ÷ 365', Month30: 'الأجر الشهري ÷ 30' },
@@ -1228,6 +1242,12 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    hostLegalEntityId: 'الشركة المضيفة',
+    hostManagerId: 'المدير في الشركة المضيفة',
+    fte: 'المكافئ بدوام كامل',
+    paidByHost: 'تدفعه الشركة المضيفة',
+    rechargePercent: 'نسبة إعادة التحميل %',
+    paidBy: 'الجهة الدافعة',
     newLegalEntityId: 'الشركة الجديدة',
     effectiveDate: 'تاريخ السريان',
     mode: 'الخدمة',
@@ -1682,6 +1702,11 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    assignmentKind: 'متزامن: دور ثانٍ بدوام جزئي. إعارة: انتداب مؤقت يُدفع عادة من الشركة الأصلية ويُعاد تحميله.',
+    assignmentFte: 'حصة الدوام الكامل لدى الشركة المضيفة (من 0.01 إلى 1). لا يجوز أن يتجاوز مجموع الأدوار المتزامنة 1.',
+    paidByHost: 'تدفع الشركة المضيفة هذه الحصة من الراتب في رواتبها، وتدفع الشركة الأصلية الباقي.',
+    rechargePercent: 'حصة تكلفة الشركة الأصلية (إجمالي الأجر واشتراكات صاحب العمل) التي تُحمَّل على الشركة المضيفة شهرياً.',
+    secondaryAssignments: 'يرى مدير الشركة المضيفة وموارده البشرية الموظف طوال مدة الدور.',
     transferDate: 'أول يوم في الشركة الجديدة',
     transferMode: 'التسوية: تدفع الشركة القديمة المكافأة الآن وتبدأ الخدمة من جديد. المتصلة: تستمر الخدمة',
     keepNumber: 'اتركه فارغاً للإبقاء على الرقم الحالي',
@@ -1834,6 +1859,8 @@ export default {
     countries: { GB: 'المملكة المتحدة', IN: 'الهند', US: 'الولايات المتحدة' }
   },
   nav: {
+    fteByCompany: 'المكافئ بدوام كامل حسب الشركة',
+    recharges: 'إعادة التحميل بين الشركات',
     gratuityRules: 'قواعد المكافأة',
     gratuityOpenings: 'أرصدة المكافأة الافتتاحية',
     provisions: 'المخصصات',
@@ -1949,6 +1976,12 @@ export default {
     teams: 'الفرق'
   },
   payroll: {
+    rechargesHint: 'ما تحمّله الشركات الأصلية على الشركات المضيفة للموظفين المعارين أو ذوي الأدوار الثانية، من قسائم رواتب الشهر.',
+    allCompanies: 'كل الشركات',
+    noRecharges: 'لا توجد مبالغ لإعادة التحميل لهذا الشهر.',
+    assignedDays: 'الأيام',
+    homeCost: 'تكلفة الشركة الأصلية',
+    recharge: 'إعادة التحميل',
     gratuityAdvance: 'سلفة المكافأة',
     gratuityAdvanceHelp: 'تدفع جزءاً من المكافأة المستحقة في رواتب الشهر المحدد، وتُخصم من المكافأة النهائية.',
     gratuityAdvancePaid: 'أُضيفت السلفة إلى الرواتب. المكافأة المستحقة المتبقية: {remaining}.',

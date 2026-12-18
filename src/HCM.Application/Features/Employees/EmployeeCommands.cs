@@ -21,7 +21,7 @@ internal sealed class EmployeeWithDetailsSpec : Specification<Employee>
     public EmployeeWithDetailsSpec(Guid id) : base(e => e.Id == id)
     {
         Include(nameof(Employee.Dependents)); Include(nameof(Employee.Documents)); Include(nameof(Employee.BankAccounts)); Include(nameof(Employee.Contracts));
-        Include(nameof(Employee.JobHistory)); Include(nameof(Employee.Dimensions)); Include($"{nameof(Employee.SalaryHistory)}.{nameof(SalaryRecord.Components)}"); Include(nameof(Employee.Checklist));
+        Include(nameof(Employee.JobHistory)); Include(nameof(Employee.Dimensions)); Include($"{nameof(Employee.SalaryHistory)}.{nameof(SalaryRecord.Components)}"); Include(nameof(Employee.Checklist)); Include(nameof(Employee.SecondaryAssignments));
         SplitQuery();
     }
 }
