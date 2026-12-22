@@ -11,7 +11,7 @@ namespace HCM.Application.Features.Workflow;
 public interface IWorkflowEngine
 {
     /// <summary>Selects the matching definition, resolves approvers and starts the instance. <paramref name="subjectEmployeeId"/> drives manager resolution.</summary>
-    Task<WorkflowInstance> SubmitAsync(IWorkflowSubject subject, string title, string? summary, Guid? subjectEmployeeId, CancellationToken ct);
+    Task<WorkflowInstance> SubmitAsync(IWorkflowSubject subject, string title, string? summary, Guid? subjectEmployeeId, CancellationToken ct, Guid? subjectLegalEntityId = null);
     Task ApproveAsync(Guid instanceId, string? comment, List<Guid>? attachments, CancellationToken ct);
     Task RejectAsync(Guid instanceId, string comment, CancellationToken ct);
     Task ReturnAsync(Guid instanceId, string comment, CancellationToken ct);
@@ -38,7 +38,7 @@ public sealed class WorkflowEngine(
     INotificationService notifications,
     ILogger<WorkflowEngine> logger) : IWorkflowEngine
 {
-    public async Task<WorkflowInstance> SubmitAsync(IWorkflowSubject subject, string title, string? summary, Guid? subjectEmployeeId, CancellationToken ct)
+    public async Task<WorkflowInstance> SubmitAsync(IWorkflowSubject subject, string title, string? summary, Guid? subjectEmployeeId, CancellationToken ct, Guid? subjectLegalEntityId = null)
     {
         var tenantId = tenant.RequireTenantId();
         var initiator = user.RequireUserId();
@@ -59,7 +59,7 @@ public sealed class WorkflowEngine(
             foreach (var step in group)
             {
                 if (!string.IsNullOrWhiteSpace(step.Condition) && !SafeBool(step.Condition!, context)) continue;
-                var approvers = (await resolver.ResolveAsync(step.ApproverType, step.ApproverValue, subjectEmployeeId, initiator, ct)).ToList();
+                var approvers = (await resolver.ResolveAsync(step.ApproverType, step.ApproverValue, subjectEmployeeId, initiator, ct, subjectLegalEntityId)).ToList();
                 if (step.SkipIfApproverIsInitiator) approvers.RemoveAll(a => a.UserId == initiator);
                 // Apply out-of-office delegation.
                 approvers = approvers.Select(a =>
@@ -73,6 +73,7 @@ public sealed class WorkflowEngine(
         }
 
         var instance = WorkflowInstance.Start(tenantId, definition, subject, title, summary, initiator, user.EmployeeId, user.UserName, steps, clock.UtcNow);
+        instance.SetSubject(subjectEmployeeId, subjectLegalEntityId);
         await instances.AddAsync(instance, ct);
         logger.LogInformation("Workflow {Definition} v{Version} started for {SubjectType} {SubjectId} with {Steps} step(s)",
             definition.Code, definition.Version, subject.SubjectType, subject.Id, instance.TotalSequences);
@@ -164,7 +165,7 @@ public sealed class WorkflowEngine(
                         }
                         case SlaBreachAction.Escalate when stepDef?.EscalateToType is not null:
                         {
-                            var targets = await resolver.ResolveAsync(stepDef.EscalateToType.Value, stepDef.EscalateToValue, instance.InitiatorEmployeeId, instance.InitiatorUserId, ct);
+                            var targets = await resolver.ResolveAsync(stepDef.EscalateToType.Value, stepDef.EscalateToValue, instance.SubjectEmployeeId ?? instance.InitiatorEmployeeId, instance.InitiatorUserId, ct, instance.SubjectLegalEntityId);
                             var target = targets.FirstOrDefault(t => t.UserId != task.AssigneeUserId);
                             if (target is not null) instance.Escalate(task.Id, target.UserId, now, stepDef.SlaHours);
                             else instance.MarkSlaNotified(task.Id);

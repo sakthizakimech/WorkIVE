@@ -251,22 +251,58 @@ internal sealed class DeleteUserGroupHandler(IRepository<UserGroup> repo, ICache
 
 public sealed record GroupMemberInput(Guid UserId, DataScope? Scope, string? ScopeValue);
 
+/// <summary>Checks a membership scope: the values exist, and users without an employee record get a scope that does not depend on one.</summary>
+internal static class ScopeValueRules
+{
+    public static async Task ValidateAsync(IReadStore db, DataScope scope, string? value, bool hasEmployee, CancellationToken ct)
+    {
+        var values = UserGroupMember.Split(value);
+        if (!hasEmployee && scope is DataScope.Own or DataScope.Team or DataScope.TeamAllLevels)
+            throw new DomainException($"This user has no employee record, so the {scope} scope would give them nothing. Choose All, or a scope with explicit values.", "scope_needs_employee");
+        if (values.Count == 0)
+        {
+            if (scope == DataScope.Region) throw new DomainException("Choose at least one region.", "scope_value");
+            if (!hasEmployee && scope is DataScope.Department or DataScope.LegalEntity or DataScope.Country or DataScope.Dimension)
+                throw new DomainException($"This user has no employee record: choose the {scope} values explicitly (empty means the member's own).", "scope_needs_employee");
+            return;
+        }
+        var ids = values.Select(v => Guid.TryParse(v, out var id) ? id : (Guid?)null).ToList();
+        int found = scope switch
+        {
+            DataScope.Department when ids.All(i => i is not null) => await db.Query<Domain.Organization.Department>().CountAsync(d => ids.Contains(d.Id), ct),
+            DataScope.LegalEntity when ids.All(i => i is not null) => await db.Query<Domain.Organization.LegalEntity>().CountAsync(l => ids.Contains(l.Id), ct),
+            DataScope.Dimension when ids.All(i => i is not null) => await db.Query<Domain.Organization.DimensionValue>().CountAsync(v => ids.Contains(v.Id), ct),
+            DataScope.Region => await RegionCountAsync(),
+            DataScope.Country => values.All(v => v.Length == 2) ? values.Count : -1,
+            DataScope.All or DataScope.Own or DataScope.Team or DataScope.TeamAllLevels => values.Count,
+            _ => -1
+        };
+        if (found != values.Count) throw new DomainException($"Some {scope} scope values are not valid: {value}.", "scope_value");
+
+        async Task<int> RegionCountAsync()
+        {
+            var codes = values.Select(v => v.ToUpperInvariant()).ToList();
+            return await db.Query<Domain.Organization.Region>().CountAsync(r => ids.Contains(r.Id) || codes.Contains(r.Code), ct);
+        }
+    }
+}
+
 [RequirePermission(Permissions.Security.GroupsManage)]
 public sealed record SetGroupMembersCommand(Guid GroupId, IReadOnlyList<GroupMemberInput> Add, IReadOnlyList<Guid> Remove) : ICommand;
 
-internal sealed class SetGroupMembersHandler(IRepository<UserGroup> repo, IUserDirectory directory, IAccessService access, ITenantContext tenant, ICurrentUser current)
+internal sealed class SetGroupMembersHandler(IRepository<UserGroup> repo, IUserDirectory directory, IAccessService access, ITenantContext tenant, ICurrentUser current, IReadStore db)
     : IRequestHandler<SetGroupMembersCommand>
 {
     public async Task Handle(SetGroupMembersCommand c, CancellationToken ct)
     {
         var g = await repo.FirstOrDefaultAsync(new AdHocSpecification<UserGroup>(x => x.Id == c.GroupId, false, nameof(UserGroup.Members)), ct) ?? throw new NotFoundException("UserGroup", c.GroupId);
-        var known = (await directory.GetManyAsync(c.Add.Select(a => a.UserId), ct)).Select(u => u.UserId).ToHashSet();
+        var known = (await directory.GetManyAsync(c.Add.Select(a => a.UserId), ct)).ToDictionary(u => u.UserId);
         foreach (var a in c.Add)
         {
-            if (!known.Contains(a.UserId)) throw new NotFoundException("User", a.UserId);
-            if (a.Scope is DataScope.Department or DataScope.LegalEntity or DataScope.Country && string.IsNullOrWhiteSpace(a.ScopeValue) && a.Scope != g.DefaultScope)
-                throw new DomainException($"Scope {a.Scope} requires a value (or leave empty to use the member's own {a.Scope}).", "scope_value");
-            g.AddMember(a.UserId, a.Scope, a.ScopeValue);
+            if (!known.TryGetValue(a.UserId, out var member)) throw new NotFoundException("User", a.UserId);
+            var scope = a.Scope ?? g.DefaultScope;
+            await ScopeValueRules.ValidateAsync(db, scope, a.ScopeValue, member.EmployeeId is not null, ct);
+            g.AddMember(a.UserId, scope, a.ScopeValue);
         }
         if (g.Code == "ADMIN" && current.UserId is { } me && c.Remove.Contains(me)) throw new DomainException("You cannot remove yourself from the administrators group.", "admin_lockout");
         foreach (var r in c.Remove) g.RemoveMember(r);

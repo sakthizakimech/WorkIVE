@@ -29,6 +29,9 @@ internal static class ValueConventions
         AsJson<List<Guid>>(b, jsonColumnType);
         AsJson<List<DayOfWeek>>(b, jsonColumnType);
         AsJson<List<ResolvedStep>>(b, jsonColumnType);
+        AsJson<List<HCM.Domain.Payroll.CostSplit>>(b, jsonColumnType);
+        AsJson<List<HCM.Domain.Payroll.GratuitySlab>>(b, jsonColumnType);
+        AsJson<List<HCM.Domain.Payroll.GratuityFactor>>(b, jsonColumnType);
         AsJson<List<CustomFieldOption>>(b, jsonColumnType);
         AsJson<Dictionary<int, decimal>>(b, jsonColumnType);
     }
@@ -39,7 +42,16 @@ internal static class ValueConventions
 
 internal sealed class JsonValueConverter<T>() : ValueConverter<T, string>(
     v => JsonSerializer.Serialize(v, ValueConventions.Json),
-    s => JsonSerializer.Deserialize<T>(s, ValueConventions.Json)!) where T : class;
+    s => JsonValueConverter.Read<T>(s)) where T : class;
+
+internal static class JsonValueConverter
+{
+    /// <summary>An empty cell (e.g. a column added to existing rows) reads as an empty value instead of failing the whole query.</summary>
+    public static T Read<T>(string? s) where T : class =>
+        string.IsNullOrWhiteSpace(s)
+            ? (typeof(T).GetConstructor(Type.EmptyTypes) is not null ? (T)Activator.CreateInstance(typeof(T))! : null!)
+            : JsonSerializer.Deserialize<T>(s, ValueConventions.Json)!;
+}
 
 /// <summary>Compares by serialized form so in-place mutation of lists/dictionaries is detected as a change.</summary>
 internal sealed class JsonValueComparer<T>() : ValueComparer<T>(

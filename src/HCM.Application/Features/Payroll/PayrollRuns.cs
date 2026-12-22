@@ -63,11 +63,13 @@ internal static class PayrollMapping
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
 public sealed record ListPayrollRunsQuery(Guid? LegalEntityId, int? Year, PayrollRunStatus? Status) : IQuery<IReadOnlyList<PayrollRunDto>>;
 
-internal sealed class ListPayrollRunsHandler(IReadStore db) : IRequestHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>
+internal sealed class ListPayrollRunsHandler(IReadStore db, IAccessService access) : IRequestHandler<ListPayrollRunsQuery, IReadOnlyList<PayrollRunDto>>
 {
     public async Task<IReadOnlyList<PayrollRunDto>> Handle(ListPayrollRunsQuery q, CancellationToken ct)
     {
         var runs = db.Query<PayrollRun>();
+        // Only runs of legal entities the user's payroll access reaches.
+        if (await access.LegalEntityScopeAsync([Permissions.Payroll.View], ct) is { } allowed) runs = runs.Where(r => allowed.Contains(r.LegalEntityId));
         if (q.LegalEntityId is not null) runs = runs.Where(r => r.LegalEntityId == q.LegalEntityId);
         if (q.Year is not null) runs = runs.Where(r => r.Year == q.Year);
         if (q.Status is not null) runs = runs.Where(r => r.RunStatus == q.Status);
@@ -78,7 +80,10 @@ internal sealed class ListPayrollRunsHandler(IReadStore db) : IRequestHandler<Li
 }
 
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record GetPayrollRunQuery(Guid Id) : IQuery<PayrollRunDto>;
+public sealed record GetPayrollRunQuery(Guid Id) : IQuery<PayrollRunDto>, IPayrollRunRequest
+{
+    Guid IPayrollRunRequest.RunId => Id;
+}
 
 internal sealed class GetPayrollRunHandler(IReadStore db) : IRequestHandler<GetPayrollRunQuery, PayrollRunDto>
 {
@@ -91,7 +96,7 @@ internal sealed class GetPayrollRunHandler(IReadStore db) : IRequestHandler<GetP
 }
 
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record GetRunPayslipsQuery(Guid RunId, string? Search, bool? WithWarningsOnly, int Page = 1, int PageSize = 50) : IQuery<PagedResult<PayslipSummaryDto>>;
+public sealed record GetRunPayslipsQuery(Guid RunId, string? Search, bool? WithWarningsOnly, int Page = 1, int PageSize = 50) : IQuery<PagedResult<PayslipSummaryDto>>, IPayrollRunRequest;
 
 internal sealed class GetRunPayslipsHandler(IReadStore db, IAccessService access) : IRequestHandler<GetRunPayslipsQuery, PagedResult<PayslipSummaryDto>>
 {
@@ -112,7 +117,7 @@ internal sealed class GetRunPayslipsHandler(IReadStore db, IAccessService access
 
 /// <summary>Month-over-month net pay variance against the previous locked/published run of the same entity.</summary>
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record GetPayrollVarianceQuery(Guid RunId, decimal ThresholdPercent = 10) : IQuery<IReadOnlyList<PayrollVarianceDto>>;
+public sealed record GetPayrollVarianceQuery(Guid RunId, decimal ThresholdPercent = 10) : IQuery<IReadOnlyList<PayrollVarianceDto>>, IPayrollRunRequest;
 
 internal sealed class GetPayrollVarianceHandler(IReadStore db) : IRequestHandler<GetPayrollVarianceQuery, IReadOnlyList<PayrollVarianceDto>>
 {
@@ -225,7 +230,10 @@ internal static class PayslipPdfBuilder
 
 [RequirePermission(Permissions.Payroll.Run), RequireModule(Modules.Payroll)]
 public sealed record CreatePayrollRunCommand(Guid LegalEntityId, int Year, int Month, PayrollRunType RunType, DateOnly? PayDate, DateOnly? PeriodStart, DateOnly? PeriodEnd, string? Notes)
-    : ICommand<Guid>;
+    : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 
 public sealed class CreatePayrollRunValidator : AbstractValidator<CreatePayrollRunCommand>
 {
@@ -257,7 +265,7 @@ internal sealed class CreatePayrollRunHandler(IRepository<PayrollRun> runs, IRea
 
 /// <summary>Calculates (or recalculates) the run. Optionally limited to specific employees (off-cycle / final settlement).</summary>
 [RequirePermission(Permissions.Payroll.Run), RequireModule(Modules.Payroll)]
-public sealed record CalculatePayrollRunCommand(Guid RunId, IReadOnlyCollection<Guid>? EmployeeIds) : ICommand<PayrollRunDto>;
+public sealed record CalculatePayrollRunCommand(Guid RunId, IReadOnlyCollection<Guid>? EmployeeIds) : ICommand<PayrollRunDto>, IPayrollRunRequest;
 
 internal sealed class CalculatePayrollRunHandler(IRepository<PayrollRun> runs, IPayrollCalculator calculator, IClock clock, IReadStore db)
     : IRequestHandler<CalculatePayrollRunCommand, PayrollRunDto>
@@ -275,7 +283,7 @@ internal sealed class CalculatePayrollRunHandler(IRepository<PayrollRun> runs, I
 }
 
 [RequirePermission(Permissions.Payroll.Run), RequireModule(Modules.Payroll)]
-public sealed record HoldPayslipCommand(Guid RunId, Guid EmployeeId, bool Hold) : ICommand;
+public sealed record HoldPayslipCommand(Guid RunId, Guid EmployeeId, bool Hold) : ICommand, IPayrollRunRequest;
 
 internal sealed class HoldPayslipHandler(IRepository<PayrollRun> runs) : IRequestHandler<HoldPayslipCommand>
 {
@@ -288,7 +296,7 @@ internal sealed class HoldPayslipHandler(IRepository<PayrollRun> runs) : IReques
 
 /// <summary>Submits the calculated run into the approval workflow (or approves directly when no workflow is configured).</summary>
 [RequirePermission(Permissions.Payroll.Run), RequireModule(Modules.Payroll)]
-public sealed record SubmitPayrollRunCommand(Guid RunId, string? Notes) : ICommand;
+public sealed record SubmitPayrollRunCommand(Guid RunId, string? Notes) : ICommand, IPayrollRunRequest;
 
 internal sealed class SubmitPayrollRunHandler(IRepository<PayrollRun> runs, IWorkflowEngine workflow, IReadStore db) : IRequestHandler<SubmitPayrollRunCommand>
 {
@@ -299,12 +307,12 @@ internal sealed class SubmitPayrollRunHandler(IRepository<PayrollRun> runs, IWor
             throw new DomainException("Resolve or hold payslips with negative net pay before submitting.", "negative_net");
         run.SubmitForReview(c.Notes);
         var le = await db.Query<LegalEntity>().Where(l => l.Id == run.LegalEntityId).Select(l => l.Name).FirstAsync(ct);
-        await workflow.SubmitAsync(run, $"Payroll {le} {run.Year}-{run.Month:00}", $"{run.EmployeeCount} employees · net {run.TotalNet:N2} {run.Currency}", null, ct);
+        await workflow.SubmitAsync(run, $"Payroll {le} {run.Year}-{run.Month:00}", $"{run.EmployeeCount} employees · net {run.TotalNet:N2} {run.Currency}", null, ct, run.LegalEntityId);
     }
 }
 
 [RequirePermission(Permissions.Payroll.Run), RequireModule(Modules.Payroll)]
-public sealed record ReopenPayrollRunCommand(Guid RunId, string Reason) : ICommand;
+public sealed record ReopenPayrollRunCommand(Guid RunId, string Reason) : ICommand, IPayrollRunRequest;
 
 internal sealed class ReopenPayrollRunHandler(IRepository<PayrollRun> runs, IRepository<WorkflowInstance> instances, ICurrentUser user, IClock clock) : IRequestHandler<ReopenPayrollRunCommand>
 {
@@ -326,7 +334,7 @@ internal sealed class ReopenPayrollRunHandler(IRepository<PayrollRun> runs, IRep
 }
 
 [RequirePermission(Permissions.Payroll.Run), RequireModule(Modules.Payroll)]
-public sealed record CancelPayrollRunCommand(Guid RunId) : ICommand;
+public sealed record CancelPayrollRunCommand(Guid RunId) : ICommand, IPayrollRunRequest;
 
 internal sealed class CancelPayrollRunHandler(IRepository<PayrollRun> runs) : IRequestHandler<CancelPayrollRunCommand>
 {
@@ -335,9 +343,10 @@ internal sealed class CancelPayrollRunHandler(IRepository<PayrollRun> runs) : IR
 
 /// <summary>Locks an approved run: records loan installments, marks adjustments processed, final-settlement flags; attendance locks via event.</summary>
 [RequirePermission(Permissions.Payroll.Lock), RequireModule(Modules.Payroll)]
-public sealed record LockPayrollRunCommand(Guid RunId) : ICommand;
+public sealed record LockPayrollRunCommand(Guid RunId) : ICommand, IPayrollRunRequest;
 
-internal sealed class LockPayrollRunHandler(IRepository<PayrollRun> runs, IRepository<Loan> loans, IRepository<PayrollAdjustment> adjustments, IRepository<Employee> employees, IClock clock)
+internal sealed class LockPayrollRunHandler(IRepository<PayrollRun> runs, IRepository<Loan> loans, IRepository<PayrollAdjustment> adjustments, IRepository<Employee> employees, IClock clock,
+    Leave.ILeaveBalanceService balances, IRepository<Domain.Leave.LeaveLedgerEntry> ledger)
     : IRequestHandler<LockPayrollRunCommand>
 {
     public async Task Handle(LockPayrollRunCommand c, CancellationToken ct)
@@ -368,13 +377,25 @@ internal sealed class LockPayrollRunHandler(IRepository<PayrollRun> runs, IRepos
         if (run.RunType == PayrollRunType.FinalSettlement)
         {
             var leavers = await employees.ListAsync(new AdHocSpecification<Employee>(e => paidIds.Contains(e.Id)), ct);
-            foreach (var e in leavers.Where(e => !e.IsFinalSettlementDone && e.LastWorkingDate is not null)) e.MarkFinalSettlementDone();
+            foreach (var e in leavers.Where(e => !e.IsFinalSettlementDone && e.LastWorkingDate is not null))
+            {
+                // Days paid out as leave encashment leave the balance, so a rehire or a rerun does not pay them again.
+                var slip = paid.First(p => p.EmployeeId == e.Id);
+                if (slip.Lines.Any(l => l.ComponentCode == "LEAVE_ENCASH"))
+                {
+                    var lwd = e.LastWorkingDate!.Value;
+                    foreach (var b in (await balances.GetBalancesAsync(e.Id, lwd.Year, "en", ct)).Where(b => b.IsPaid && b.IsBalanceTracked && b.EncashOnExit && b.Available > 0))
+                        await ledger.AddAsync(Domain.Leave.LeaveLedgerEntry.Create(run.TenantId, e.Id, b.LeaveTypeId, lwd.Year, lwd, Domain.Leave.LeaveLedgerEntryType.Encashment,
+                            -b.Available, run.Id, "Encashed in final settlement"), ct);
+                }
+                e.MarkFinalSettlementDone();
+            }
         }
     }
 }
 
 [RequirePermission(Permissions.Payroll.Publish), RequireModule(Modules.Payroll)]
-public sealed record PublishPayrollRunCommand(Guid RunId) : ICommand;
+public sealed record PublishPayrollRunCommand(Guid RunId) : ICommand, IPayrollRunRequest;
 
 internal sealed class PublishPayrollRunHandler(IRepository<PayrollRun> runs, IClock clock) : IRequestHandler<PublishPayrollRunCommand>
 {
@@ -399,7 +420,7 @@ internal sealed class EstimateEndOfServiceHandler(IReadStore db, IAccessService 
         var cfg = await settings.GetAsync<PayrollSettings>("payroll.general", new SettingContext(e.CountryCode, e.LegalEntityId), ct);
         var salary = e.CurrentSalary(q.AsOf);
         var dailyBasic = (salary?.AmountOf(cfg.OvertimeBaseComponent) ?? 0) * 12m / 365m;
-        var days = (await balances.GetBalancesAsync(e.Id, q.AsOf.Year, "en", ct)).Where(b => b.IsPaid && b.IsBalanceTracked && b.Available > 0).Sum(b => b.Available);
+        var days = (await balances.GetBalancesAsync(e.Id, q.AsOf.Year, "en", ct)).Where(b => b.IsPaid && b.IsBalanceTracked && b.EncashOnExit && b.Available > 0).Sum(b => b.Available);
         var encash = Math.Round(dailyBasic * days, cfg.RoundingDecimals);
         return new Employees.EndOfServiceEstimateDto(eos.Amount, salary?.Currency ?? "", eos.ServiceYears, eos.Breakdown, days, encash, eos.Amount + encash);
     }

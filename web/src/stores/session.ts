@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { auth, http, refreshSession, ApiError } from '@/api/http'
 import type { LoginResult, Me, MenuNode, TenantChoice } from '@/api/types'
+
+export interface MyCompany { id: string; code: string; name: string; countryCode: string; parentId: string | null; depth: number }
 import { i18n, setLanguage, type Lang } from '@/i18n'
 
 export type LoginOutcome =
@@ -44,8 +46,24 @@ export const useSession = defineStore('session', () => {
   const hasModule = (m: string) => modules.value.has(m)
   const hasFeature = (f: string) => !!me.value?.features.includes(f)
 
+  /** Companies offered in the top-bar switcher, parent first. */
+  const companies = ref<MyCompany[]>([])
+  const company = ref<string | null>(null)
+  async function loadCompanies() {
+    if (!me.value?.tenantId) { companies.value = []; company.value = auth.company = null; return }
+    companies.value = await http.get<MyCompany[]>('/me/companies').catch(() => [])
+    const stored = localStorage.getItem(auth.companyKey(me.value.userId))
+    company.value = auth.company = stored && companies.value.some(c => c.id === stored) ? stored : null
+  }
+  function setCompany(id: string | null) {
+    company.value = auth.company = id
+    const key = auth.companyKey(me.value?.userId)
+    if (id) localStorage.setItem(key, id); else localStorage.removeItem(key)
+  }
+
   async function loadMe() {
     me.value = await http.get<Me>('/me')
+    await loadCompanies()
     if (me.value.culture === 'ar' || me.value.culture === 'en') {
       const stored = localStorage.getItem('hcm.lang')
       if (!stored) setLanguage(me.value.culture as Lang)
@@ -105,14 +123,18 @@ export const useSession = defineStore('session', () => {
   async function logout() {
     try { await http.post('/auth/logout') } catch { /* already signed out */ }
     auth.set(null)
+    auth.company = null
+    company.value = null
     me.value = null
   }
 
   /** Called by the HTTP layer when a refresh fails mid-session. */
   function expire() {
     auth.set(null)
+    auth.company = null
+    company.value = null
     me.value = null
   }
 
-  return { me, ready, mustChangePassword, isAuthenticated, platformOnly, menu, flatMenu, can, hasModule, hasFeature, loadMe, bootstrap, login, verifyMfa, externalLogin, switchTenant, logout, expire }
+  return { me, ready, companies, company, setCompany, mustChangePassword, isAuthenticated, platformOnly, menu, flatMenu, can, hasModule, hasFeature, loadMe, bootstrap, login, verifyMfa, externalLogin, switchTenant, logout, expire }
 })

@@ -53,6 +53,9 @@ public sealed class Country : Entity, IAggregateRoot
     }
 
     /// <summary>Links the country to a built-in payroll rule; statutory settings are kept when they were already customised.</summary>
+    /// <summary>Replaces the statutory settings, e.g. when shipped defaults change and the country still has the previous ones unedited.</summary>
+    public void ReplaceStatutoryRules(string statutoryJson) => StatutoryRulesJson = string.IsNullOrWhiteSpace(statutoryJson) ? "{}" : statutoryJson;
+
     public void UsePayrollRule(string ruleCode, string defaultStatutoryJson)
     {
         PayrollRuleCode = ruleCode.ToUpperInvariant();

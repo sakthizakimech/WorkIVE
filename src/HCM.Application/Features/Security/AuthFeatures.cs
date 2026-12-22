@@ -162,6 +162,8 @@ public sealed record GetMeQuery : IQuery<MeDto>;
 
 internal sealed class GetMeHandler(ICurrentUser user, ITenantContext tenant, IAccessService access, IFeatureGate features, IReadStore db) : IRequestHandler<GetMeQuery, MeDto>
 {
+    private const string SelfServiceMenu = "me";
+
     public async Task<MeDto> Handle(GetMeQuery q, CancellationToken ct)
     {
         var userId = user.RequireUserId();
@@ -178,7 +180,9 @@ internal sealed class GetMeHandler(ICurrentUser user, ITenantContext tenant, IAc
         bool Allowed(MenuItem m) => m.IsVisible
             && (m.RequiredPermission is null || acc.IsTenantAdmin || perms.Contains(m.RequiredPermission))
             && (m.RequiredModule is null || modules.Contains(m.RequiredModule))
-            && (m.CountryCodes.Count == 0 || acc.CountryCode is null || m.CountryCodes.Contains(acc.CountryCode));
+            && (m.CountryCodes.Count == 0 || acc.CountryCode is null || m.CountryCodes.Contains(acc.CountryCode))
+            // Self-service needs an employee record: administrators and service users without one do not see it.
+            && !(acc.EmployeeId is null && (m.Key == SelfServiceMenu || m.ParentKey == SelfServiceMenu));
         // Tenant overrides (TenantId set) replace system rows (TenantId null) with the same key.
         var effective = items.GroupBy(m => m.Key).Select(g => g.OrderByDescending(m => m.TenantId.HasValue).First()).Where(Allowed).ToList();
         List<MenuNode> Build(string? parent) => effective.Where(m => m.ParentKey == parent).OrderBy(m => m.Order)

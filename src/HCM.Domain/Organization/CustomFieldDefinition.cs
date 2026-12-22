@@ -7,7 +7,7 @@ public enum CustomFieldType { Text = 0, TextArea = 1, Number = 2, Decimal = 3, D
 public sealed record CustomFieldOption(string Value, LocalizedText Label);
 
 /// <summary>Tenant-defined field attached to an entity type. Values are stored as JSON on the owning entity.</summary>
-public sealed class CustomFieldDefinition : TenantEntity, IAggregateRoot
+public sealed class CustomFieldDefinition : TenantEntity, IAggregateRoot, IAppliesTo
 {
     private CustomFieldDefinition() { }
 
@@ -23,6 +23,15 @@ public sealed class CustomFieldDefinition : TenantEntity, IAggregateRoot
     public List<CustomFieldOption> Options { get; private set; } = [];
     public string? ValidationRegex { get; private set; }
     public List<string> CountryCodes { get; private set; } = [];
+    public List<Guid> LegalEntityIds { get; private set; } = [];
+    public List<Guid> RegionIds { get; private set; } = [];
+
+    /// <summary>Limits the field to companies and regions (countries are set with the field itself).</summary>
+    public void SetAppliesTo(IEnumerable<Guid>? legalEntities, IEnumerable<Guid>? regions)
+    {
+        LegalEntityIds = legalEntities?.Distinct().ToList() ?? [];
+        RegionIds = regions?.Distinct().ToList() ?? [];
+    }
     public bool IsActive { get; private set; } = true;
 
     public static CustomFieldDefinition Create(Guid tenantId, string entityType, string key, LocalizedText label, CustomFieldType type,

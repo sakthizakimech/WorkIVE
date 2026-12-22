@@ -80,6 +80,8 @@ public sealed class EmployeeSettings
     public bool RequireApprovalForProfileChanges { get; set; } = true;
     public bool RequireApprovalForBankChanges { get; set; } = true;
     public bool AutoCreateUserOnHire { get; set; } = true;
+    /// <summary>Refuse a hire, transfer or promotion into a position that already has its budgeted headcount.</summary>
+    public bool EnforcePositionHeadcount { get; set; }
     public List<string> DefaultOnboardingTasks { get; set; } = ["Sign employment contract", "Collect ID documents", "Create email account", "Assign laptop", "Orientation session"];
     public List<string> DefaultOffboardingTasks { get; set; } = ["Return company assets", "Revoke system access", "Exit interview", "Knowledge handover", "Final settlement"];
 }

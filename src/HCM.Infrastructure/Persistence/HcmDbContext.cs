@@ -54,6 +54,17 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<ChecklistItem> ChecklistItems => Set<ChecklistItem>();
     public DbSet<ConsentRecord> ConsentRecords => Set<ConsentRecord>();
     public DbSet<CostCenter> CostCenters => Set<CostCenter>();
+    public DbSet<Dimension> Dimensions => Set<Dimension>();
+    public DbSet<DimensionValue> DimensionValues => Set<DimensionValue>();
+    public DbSet<Region> Regions => Set<Region>();
+    public DbSet<CostAllocation> CostAllocations => Set<CostAllocation>();
+    public DbSet<GlAccountMapping> GlAccountMappings => Set<GlAccountMapping>();
+    public DbSet<StatutoryRuleSet> StatutoryRuleSets => Set<StatutoryRuleSet>();
+    public DbSet<GratuityRule> GratuityRules => Set<GratuityRule>();
+    public DbSet<InterCompanyTransfer> InterCompanyTransfers => Set<InterCompanyTransfer>();
+    public DbSet<GratuityOpening> GratuityOpenings => Set<GratuityOpening>();
+    public DbSet<ProvisionEntry> ProvisionEntries => Set<ProvisionEntry>();
+    public DbSet<EmployeeDimensionValue> EmployeeDimensionValues => Set<EmployeeDimensionValue>();
     public DbSet<Country> Countries => Set<Country>();
     public DbSet<CustomFieldDefinition> CustomFieldDefinitions => Set<CustomFieldDefinition>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
@@ -66,6 +77,7 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<EmployeeChangeRequest> EmployeeChangeRequests => Set<EmployeeChangeRequest>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
     public DbSet<EmploymentContract> EmploymentContracts => Set<EmploymentContract>();
+    public DbSet<SecondaryAssignment> SecondaryAssignments => Set<SecondaryAssignment>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<ExportJob> ExportJobs => Set<ExportJob>();
     public DbSet<FormLayout> FormLayouts => Set<FormLayout>();

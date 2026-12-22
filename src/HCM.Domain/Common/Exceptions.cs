@@ -64,6 +64,9 @@ public static class Guard
         return value;
     }
 
+    public static T NotNull<T>(T? value, string name) where T : class =>
+        value ?? throw new DomainException($"{name} is required.", "required");
+
     public static int Positive(int value, string name)
     {
         if (value <= 0) throw new DomainException($"{name} must be positive.", "not_positive");

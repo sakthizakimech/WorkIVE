@@ -7,6 +7,7 @@ import Button from 'primevue/button'
 import Menu from 'primevue/menu'
 import Avatar from 'primevue/avatar'
 import Drawer from 'primevue/drawer'
+import Select from 'primevue/select'
 import OverlayBadge from 'primevue/overlaybadge'
 import Message from 'primevue/message'
 import NavTree from '@/components/NavTree.vue'
@@ -41,6 +42,17 @@ const userItems = computed(() => [
   { separator: true },
   { label: t('auth.signOut'), icon: 'pi pi-sign-out', command: signOut }
 ])
+
+// Company switcher: narrows lists, dashboards and reports to one company and those below it. Only shown with a choice to make.
+const companyOptions = computed(() => [
+  { value: null, label: t('company.all'), depth: 0 },
+  ...session.companies.map(c => ({ value: c.id, label: `${c.name} (${c.countryCode})`, depth: c.depth }))
+])
+function pickCompany(id: string | null) {
+  session.setCompany(id)
+  // Every page reads the company from the request header: reload the current page's data from scratch.
+  window.location.reload()
+}
 
 async function signOut() {
   await notifications.disconnect()
@@ -103,6 +115,11 @@ watch(jump, id => { if (id) { router.push(`/employees/${id}`); jump.value = null
           <EmployeePicker v-model="jump" :placeholder="$t('common.searchPeople')" />
         </div>
         <div class="ms-auto flex items-center gap-1">
+          <Select v-if="session.companies.length > 1" :model-value="session.company" :options="companyOptions" option-label="label" option-value="value"
+            :aria-label="$t('company.switch')" size="small" class="me-1 max-w-56" :class="{ '!border-primary-500': session.company }" @update:model-value="pickCompany">
+            <template #value="{ value }"><span class="flex items-center gap-2"><i class="pi pi-building text-surface-500" /><span class="truncate">{{ companyOptions.find(o => o.value === value)?.label ?? $t('company.all') }}</span></span></template>
+            <template #option="{ option }"><span :style="{ paddingInlineStart: `${option.depth * 1}rem` }">{{ option.label }}</span></template>
+          </Select>
           <RouterLink v-if="notifications.inboxCount" v-slot="{ navigate }" to="/approvals" custom>
             <OverlayBadge :value="notifications.inboxCount" severity="warn" size="small">
               <Button icon="pi pi-check-square" text rounded severity="secondary" :aria-label="$t('nav.approvals')" @click="navigate" />

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
+import MultiSelect from 'primevue/multiselect'
 import Message from 'primevue/message'
 import Tabs from 'primevue/tabs'
 import TabList from 'primevue/tablist'
@@ -18,7 +19,7 @@ import DynamicForm from '@/components/DynamicForm.vue'
 import EmployeePicker from '@/components/EmployeePicker.vue'
 import { http } from '@/api/http'
 import type { FieldDef, Model } from '@/resources/types'
-import { enumOptions, invalidateOptions } from '@/resources/options'
+import { enumOptions, invalidateOptions, resolveOptions, type Option } from '@/resources/options'
 import { loc } from '@/utils/format'
 import { useNotify } from '@/composables/useNotify'
 import { useI18n } from 'vue-i18n'
@@ -75,11 +76,22 @@ async function remove() {
 // Members (picked via the user search)
 const newMember = ref<string | null>(null)
 const newScope = ref<string | null>(null)
-const newScopeValue = ref('')
+const newScopeValues = ref<string[]>([])
+/** Where each scope's values come from; scopes not listed take no values. */
+const SCOPE_SOURCES: Record<string, string> = { Department: 'departments', LegalEntity: 'legalEntities', Country: 'countries', Region: 'regions', Dimension: 'dimensionValues' }
+const valueOptions = ref<Option[]>([])
+const labels = ref(new Map<string, string>())
+watch(newScope, async s => { newScopeValues.value = []; valueOptions.value = s && SCOPE_SOURCES[s] ? await resolveOptions(SCOPE_SOURCES[s]).catch(() => []) : [] })
 async function addMember() {
-  const ok = await notify.attempt(() => http.post(`/security/groups/${id.value}/members`, { add: [{ userId: newMember.value, scope: newScope.value, scopeValue: newScopeValue.value || null }], remove: [] }), 'common.saved')
-  if (ok !== undefined) { newMember.value = null; newScope.value = null; newScopeValue.value = ''; load() }
+  const ok = await notify.attempt(() => http.post(`/security/groups/${id.value}/members`, { add: [{ userId: newMember.value, scope: newScope.value, scopeValue: newScopeValues.value.join(',') || null }], remove: [] }), 'common.saved')
+  if (ok !== undefined) { newMember.value = null; newScope.value = null; newScopeValues.value = []; load() }
 }
+// Member scope values are ids (or country codes): show their names.
+onMounted(async () => {
+  const lists = await Promise.all(Object.values(SCOPE_SOURCES).map(s => resolveOptions(s).catch(() => [] as Option[])))
+  labels.value = new Map(lists.flat().map(o => [String(o.value), o.label]))
+})
+const scopeLabel = (value: string) => value.split(',').map(v => labels.value.get(v) ?? v).join(', ')
 async function removeMember(m: Model) {
   if ((await notify.attempt(() => http.post(`/security/groups/${id.value}/members`, { add: [], remove: [m.userId] }), 'common.saved')) !== undefined) load()
 }
@@ -122,15 +134,16 @@ const scopeOptions = enumOptions('DataScope')
           <div class="hcm-card mb-4 flex flex-wrap items-end gap-2">
             <div class="w-72"><label class="hcm-label">{{ $t('fields.user') }}</label><EmployeePicker v-model="newMember" mode="user" /></div>
             <div class="w-44"><label class="hcm-label">{{ $t('admin.scopeOverride') }}</label><Select v-model="newScope" :options="scopeOptions" option-label="label" option-value="value" show-clear class="w-full" :placeholder="t('admin.groupDefault')" /></div>
-            <div v-if="newScope && !['Own', 'Team', 'All'].includes(newScope)" class="w-52"><label class="hcm-label">{{ $t('admin.scopeValue') }}</label><InputText v-model="newScopeValue" class="w-full" :placeholder="newScope === 'Country' ? 'AE' : 'id'" /></div>
+            <div v-if="newScope && SCOPE_SOURCES[newScope]" class="w-72"><label class="hcm-label">{{ $t('admin.scopeValue') }}</label><MultiSelect v-model="newScopeValues" :options="valueOptions" option-label="label" option-value="value" filter display="chip" class="w-full" :placeholder="$t('admin.scopeOwnUnit')" /></div>
             <Button :label="$t('common.add')" icon="pi pi-plus" :disabled="!newMember" @click="addMember" />
+            <p class="w-full text-xs text-surface-500">{{ $t('admin.scopeHelp') }}</p>
           </div>
           <div class="hcm-card">
             <DataTable :value="members" size="small">
               <template #empty>{{ $t('common.nothingHere') }}</template>
               <Column field="displayName" :header="$t('fields.user')" />
               <Column field="email" :header="$t('fields.email')" />
-              <Column :header="$t('admin.scope')"><template #body="{ data }">{{ $t(`enums.DataScope.${data.scope}`) }}<span v-if="data.scopeValue" class="text-xs text-surface-500"> ({{ data.scopeValue }})</span></template></Column>
+              <Column :header="$t('admin.scope')"><template #body="{ data }">{{ $t(`enums.DataScope.${data.scope}`) }}<span v-if="data.scopeValue" class="text-xs text-surface-500"> ({{ scopeLabel(data.scopeValue) }})</span></template></Column>
               <Column body-class="text-end"><template #body="{ data }"><Button icon="pi pi-times" text rounded severity="danger" :aria-label="$t('common.remove')" @click="removeMember(data)" /></template></Column>
             </DataTable>
           </div>

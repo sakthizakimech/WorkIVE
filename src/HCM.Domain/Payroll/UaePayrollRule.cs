@@ -1,10 +1,10 @@
-using System.Text.Json;
 using HCM.Domain.Employees;
 
 namespace HCM.Domain.Payroll;
 
 /// <summary>
-/// UAE: no personal income tax. GPSSA pension for UAE (and GCC) nationals on contribution salary.
+/// UAE: no personal income tax. GPSSA pension for UAE nationals on contribution salary, at the rates of the law they were registered under
+/// (old or 2023 law) and the sector; other GCC nationals through the GCC extension.
 /// Gratuity per Federal Decree-Law 33/2021: 21 days basic per year for the first 5 years, 30 days thereafter,
 /// total capped at 2 years' wage; nothing under 1 year of continuous service. Unpaid leave days are excluded from service.
 /// </summary>
@@ -12,36 +12,41 @@ public sealed class UaePayrollRule : IPayrollCountryRule
 {
     public string CountryCode => "AE";
 
-    private sealed record Settings(decimal EmployeePensionRate, decimal EmployerPensionRate, decimal PensionSalaryCap, decimal PensionSalaryFloor, string[] PensionNationalities)
+    // Federal Decree-Law 57/2023 applies to Emiratis first registered from 31 October 2023: employee 11%, employer 12.5% in the private
+    // sector (15% in government; the state adds 2.5% for the private sector), contribution salary 3,000–70,000. Members registered earlier
+    // keep Federal Law 7/1999 rates: employee 5%, employer 12.5% (15% in government), salary 1,000–50,000. Explicit rates in the settings
+    // (employeePensionRate, employerPensionRate, pensionSalaryCap, pensionSalaryFloor) override both.
+    private sealed record Rates(decimal Employee, decimal Employer, decimal Cap, decimal Floor, string Note);
+
+    private static Rates RatesFor(PayrollCalculationContext ctx, StatutorySettings s)
     {
-        public static Settings From(string json)
-        {
-            var defaults = new Settings(0.11m, 0.15m, 50000m, 3000m, ["AE"]);
-            if (string.IsNullOrWhiteSpace(json)) return defaults;
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            decimal Get(string name, decimal fallback) => root.TryGetProperty(name, out var v) && v.TryGetDecimal(out var d) ? d : fallback;
-            var nats = root.TryGetProperty("pensionNationalities", out var n) && n.ValueKind == JsonValueKind.Array
-                ? n.EnumerateArray().Select(x => x.GetString()!).ToArray() : defaults.PensionNationalities;
-            return new Settings(Get("employeePensionRate", defaults.EmployeePensionRate), Get("employerPensionRate", defaults.EmployerPensionRate),
-                Get("pensionSalaryCap", defaults.PensionSalaryCap), Get("pensionSalaryFloor", defaults.PensionSalaryFloor), nats);
-        }
+        var government = string.Equals(s.String("sector", "private"), "government", StringComparison.OrdinalIgnoreCase);
+        var cutover = s.Date("newLawDate", new DateOnly(2023, 10, 31))!.Value;
+        var newLaw = ctx.SchemeRegistrationDate >= cutover;
+        var d = newLaw
+            ? new Rates(0.11m, government ? 0.15m : 0.125m, 70000m, 3000m, "Decree-Law 57/2023")
+            : new Rates(0.05m, government ? 0.15m : 0.125m, 50000m, 1000m, "Law 7/1999 (registered before 31 Oct 2023)");
+        return new Rates(s.Decimal("employeePensionRate", d.Employee), s.Decimal("employerPensionRate", d.Employer), s.Decimal("pensionSalaryCap", d.Cap),
+            s.Decimal("pensionSalaryFloor", d.Floor), d.Note + (government ? ", government sector" : ""));
     }
 
     public IReadOnlyList<StatutoryLine> CalculateStatutory(PayrollCalculationContext ctx)
     {
-        var settings = Settings.From(ctx.StatutoryJson);
-        if (ctx.Nationality is null || !settings.PensionNationalities.Contains(ctx.Nationality, StringComparer.OrdinalIgnoreCase)) return [];
-
+        using var s = StatutorySettings.Parse(ctx.StatutoryJson);
+        if (ctx.Nationality is null) return [];
         var contributionSalary = ctx.Components.Where(c => c.CountsForSocialSecurity)
             .Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code));
         if (contributionSalary <= 0) return [];
-        contributionSalary = Math.Clamp(contributionSalary, settings.PensionSalaryFloor, settings.PensionSalaryCap);
+        var rates = RatesFor(ctx, s);
+        // Other GCC nationals stay in their home scheme (GCC extension), paid through GPSSA.
+        if (!s.Strings("pensionNationalities", ["AE"]).Contains(ctx.Nationality, StringComparer.OrdinalIgnoreCase))
+            return GccPensionExtension.Lines(CountryCode, ctx.Nationality, contributionSalary, rates.Cap, ctx.StatutoryJson);
+        contributionSalary = Math.Clamp(contributionSalary, rates.Floor, rates.Cap);
 
         return
         [
-            new StatutoryLine("GPSSA_EE", "Pension (Employee)", PayComponentType.Deduction, Math.Round(contributionSalary * settings.EmployeePensionRate, 2, MidpointRounding.AwayFromZero)),
-            new StatutoryLine("GPSSA_ER", "Pension (Employer)", PayComponentType.EmployerContribution, Math.Round(contributionSalary * settings.EmployerPensionRate, 2, MidpointRounding.AwayFromZero))
+            new StatutoryLine("GPSSA_EE", "Pension (Employee)", PayComponentType.Deduction, Math.Round(contributionSalary * rates.Employee, 2, MidpointRounding.AwayFromZero), rates.Note),
+            new StatutoryLine("GPSSA_ER", "Pension (Employer)", PayComponentType.EmployerContribution, Math.Round(contributionSalary * rates.Employer, 2, MidpointRounding.AwayFromZero), rates.Note)
         ];
     }
 

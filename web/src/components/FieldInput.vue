@@ -28,7 +28,7 @@ const loadingOptions = ref(false)
 async function loadOptions() {
   if (!props.field.options) return
   loadingOptions.value = true
-  try { options.value = await resolveOptions(props.field.options) } finally { loadingOptions.value = false }
+  try { options.value = await resolveOptions(props.field.options, props.model) } finally { loadingOptions.value = false }
 }
 onMounted(loadOptions)
 if (props.field.dependsOn) watch(() => props.model?.[props.field.dependsOn!], loadOptions)

@@ -7,7 +7,8 @@ namespace HCM.Domain.Payroll;
 /// federal income tax withheld by annualising the period's taxable pay, deducting the standard deduction and applying the brackets for the
 /// employee's W-4 filing status, with other income, extra deductions, the dependents credit and extra withholding; Social Security 6.2% each side up to the annual wage base; Medicare 1.45% each side plus
 /// 0.9% additional employee Medicare on wages above 200,000 in the year; FUTA 0.6% on the first 7,000 (after the full state credit).
-/// State income tax only where a flat rate is configured for the employee's state in <c>stateTaxRates</c>.
+/// State income tax by the employee's state (brackets for CA and NY, flat rates elsewhere, none in no-income-tax states), state
+/// unemployment insurance (SUTA) up to each state's wage base, and California SDI; all overridable in the statutory settings.
 /// Employment is at will: there is no statutory severance.
 /// </summary>
 public sealed class UsPayrollRule : IPayrollCountryRule
@@ -66,10 +67,62 @@ public sealed class UsPayrollRule : IPayrollCountryRule
         var futaWages = Math.Max(0, Math.Min(wages, s.Decimal("futaWageBase", 7000m) - ytd));
         if (futaWages > 0) lines.Add(new("FUTA_ER", "Federal unemployment (FUTA)", PayComponentType.EmployerContribution, Money(futaWages * s.Decimal("futaRate", 0.006m))));
 
-        if (ctx.StateCode is not null && s.Map("stateTaxRates", []).TryGetValue(ctx.StateCode, out var stateRate) && stateRate > 0)
-            lines.Add(new("SIT", $"State income tax ({ctx.StateCode.ToUpperInvariant()})", PayComponentType.Deduction, Money(wages * stateRate)));
+        if (ctx.StateCode is { } state)
+        {
+            var st = state.ToUpperInvariant();
+            // State income tax: a flat rate set in stateTaxRates wins; otherwise the state's brackets on annualised wages, else its flat rate.
+            decimal sit = 0;
+            string basis = "";
+            if (s.Map("stateTaxRates", []).TryGetValue(st, out var flat)) { sit = wages * flat; basis = $"{flat:P2} flat"; }
+            else if (s.BandMap("stateTaxBrackets", StateBrackets).TryGetValue(st, out var bands) && bands.Length > 0)
+            {
+                sit = Progressive(wages * Periods, bands) / Periods;
+                basis = $"state brackets on annualised {wages * Periods:N0}";
+            }
+            else if (StateFlatRates.TryGetValue(st, out var rate)) { sit = wages * rate; basis = $"{rate:P2} flat"; }
+            if (sit > 0) lines.Add(new("SIT", $"State income tax ({st})", PayComponentType.Deduction, Money(sit), basis));
+
+            // State unemployment insurance (employer): the employer's assigned rate on wages up to the state's wage base.
+            if (s.Table("suta", DefaultSuta).TryGetValue(st, out var suta))
+            {
+                var baseCap = suta.GetValueOrDefault("wageBase", [0]).FirstOrDefault();
+                var sutaRate = suta.GetValueOrDefault("rate", [0]).FirstOrDefault();
+                var sutaWages = Math.Max(0, Math.Min(wages, baseCap - ytd));
+                if (sutaWages > 0 && sutaRate > 0)
+                    lines.Add(new("SUTA_ER", $"State unemployment ({st})", PayComponentType.EmployerContribution, Money(sutaWages * sutaRate), $"{sutaRate:P2} up to {baseCap:N0}"));
+            }
+
+            // California State Disability Insurance (employee, no wage ceiling).
+            if (st == "CA")
+            {
+                var sdi = Money(wages * s.Decimal("caSdiRate", 0.013m));
+                if (sdi > 0) lines.Add(new("CA_SDI", "State Disability Insurance (CA)", PayComponentType.Deduction, sdi));
+            }
+        }
         return lines;
     }
+
+    // Indicative single-filer tables; override per state with "stateTaxBrackets", "stateTaxRates" and "suta".
+    private static readonly Dictionary<string, (decimal UpTo, decimal Rate)[]> StateBrackets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CA"] = [(11079m, 0.01m), (26264m, 0.02m), (41452m, 0.04m), (57542m, 0.06m), (72724m, 0.08m), (371479m, 0.093m), (445771m, 0.103m), (742953m, 0.113m), (1000000m, 0.123m), (decimal.MaxValue, 0.133m)],
+        ["NY"] = [(8500m, 0.04m), (11700m, 0.045m), (13900m, 0.0525m), (80650m, 0.055m), (215400m, 0.06m), (1077550m, 0.0685m), (5000000m, 0.0965m), (25000000m, 0.103m), (decimal.MaxValue, 0.109m)]
+    };
+
+    private static readonly Dictionary<string, decimal> StateFlatRates = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["AK"] = 0, ["FL"] = 0, ["NV"] = 0, ["NH"] = 0, ["SD"] = 0, ["TN"] = 0, ["TX"] = 0, ["WA"] = 0, ["WY"] = 0,
+        ["AZ"] = 0.025m, ["CO"] = 0.044m, ["GA"] = 0.0519m, ["IA"] = 0.038m, ["ID"] = 0.053m, ["IL"] = 0.0495m, ["IN"] = 0.03m, ["KY"] = 0.035m,
+        ["LA"] = 0.03m, ["MA"] = 0.05m, ["MI"] = 0.0425m, ["MS"] = 0.044m, ["NC"] = 0.0399m, ["PA"] = 0.0307m, ["UT"] = 0.045m
+    };
+
+    private static readonly Dictionary<string, Dictionary<string, decimal[]>> DefaultSuta = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["CA"] = Suta(7000m, 0.034m), ["NY"] = Suta(12800m, 0.041m), ["TX"] = Suta(9000m, 0.027m), ["FL"] = Suta(7000m, 0.027m),
+        ["IL"] = Suta(13916m, 0.0395m), ["NJ"] = Suta(43300m, 0.028m), ["MA"] = Suta(15000m, 0.0242m), ["WA"] = Suta(72800m, 0.0122m)
+    };
+
+    private static Dictionary<string, decimal[]> Suta(decimal wageBase, decimal rate) => new(StringComparer.OrdinalIgnoreCase) { ["wageBase"] = [wageBase], ["rate"] = [rate] };
 
     public EndOfServiceResult CalculateEndOfService(EndOfServiceContext ctx)
     {

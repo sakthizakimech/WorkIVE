@@ -43,6 +43,61 @@ internal sealed class EmployeeConfig : IEntityTypeConfiguration<Employee>
         b.HasMany(e => e.Dependents).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.Documents).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
         b.HasMany(e => e.BankAccounts).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(e => e.Dimensions).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasMany(e => e.SecondaryAssignments).WithOne().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(e => new { e.TenantId, e.FunctionalManagerId });
+        b.Ignore(e => e.StatutoryProfile);
+    }
+}
+
+internal sealed class SecondaryAssignmentConfig : IEntityTypeConfiguration<SecondaryAssignment>
+{
+    public void Configure(EntityTypeBuilder<SecondaryAssignment> b)
+    {
+        b.Property(x => x.JobTitle).HasMaxLength(200);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.Property(x => x.Fte).HasPrecision(6, 4);
+        b.Property(x => x.RechargePercent).HasPrecision(5, 2);
+        b.HasIndex(x => new { x.TenantId, x.LegalEntityId });
+        b.HasIndex(x => new { x.TenantId, x.ManagerId });
+    }
+}
+
+internal sealed class EmployeeDimensionValueConfig : IEntityTypeConfiguration<EmployeeDimensionValue>
+{
+    public void Configure(EntityTypeBuilder<EmployeeDimensionValue> b)
+    {
+        b.HasIndex(x => new { x.TenantId, x.DimensionId, x.DimensionValueId });
+        b.HasIndex(x => new { x.EmployeeId, x.DimensionId }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class DimensionConfig : IEntityTypeConfiguration<Dimension>
+{
+    public void Configure(EntityTypeBuilder<Dimension> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(30);
+        b.Property(x => x.Description).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class DimensionValueConfig : IEntityTypeConfiguration<DimensionValue>
+{
+    public void Configure(EntityTypeBuilder<DimensionValue> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(50);
+        b.Property(x => x.ExternalCode).HasMaxLength(50);
+        b.HasIndex(x => new { x.TenantId, x.DimensionId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class RegionConfig : IEntityTypeConfiguration<Region>
+{
+    public void Configure(EntityTypeBuilder<Region> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(30);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
     }
 }
 
@@ -357,4 +412,83 @@ internal sealed class UserGroupConfig : IEntityTypeConfiguration<UserGroup>
 internal sealed class UserGroupMemberConfig : IEntityTypeConfiguration<UserGroupMember>
 {
     public void Configure(EntityTypeBuilder<UserGroupMember> b) => b.HasIndex(x => new { x.TenantId, x.UserId });
+}
+
+internal sealed class CostAllocationConfig : IEntityTypeConfiguration<CostAllocation>
+{
+    public void Configure(EntityTypeBuilder<CostAllocation> b)
+    {
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.EffectiveFrom });
+        b.Property(x => x.Note).HasMaxLength(500);
+    }
+}
+
+internal sealed class StatutoryRuleSetConfig : IEntityTypeConfiguration<StatutoryRuleSet>
+{
+    public void Configure(EntityTypeBuilder<StatutoryRuleSet> b)
+    {
+        b.Property(x => x.CountryCode).HasMaxLength(2);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.CountryCode, x.LegalEntityId, x.EffectiveFrom }).IsUnique();
+    }
+}
+
+internal sealed class InterCompanyTransferConfig : IEntityTypeConfiguration<InterCompanyTransfer>
+{
+    public void Configure(EntityTypeBuilder<InterCompanyTransfer> b)
+    {
+        b.Property(x => x.PreviousEmployeeNumber).HasMaxLength(30);
+        b.Property(x => x.NewEmployeeNumber).HasMaxLength(30);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.Property(x => x.SettledGratuity).HasPrecision(18, 2);
+        b.Property(x => x.EncashedLeaveAmount).HasPrecision(18, 2);
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.EffectiveDate });
+    }
+}
+
+internal sealed class GratuityRuleConfig : IEntityTypeConfiguration<GratuityRule>
+{
+    public void Configure(EntityTypeBuilder<GratuityRule> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(30);
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.Property(x => x.CountryCode).HasMaxLength(2);
+        b.Property(x => x.MinServiceYears).HasPrecision(9, 4);
+        b.Property(x => x.CapMonths).HasPrecision(9, 4);
+        b.HasIndex(x => new { x.TenantId, x.CountryCode, x.LegalEntityId, x.EffectiveFrom });
+    }
+}
+
+internal sealed class GratuityOpeningConfig : IEntityTypeConfiguration<GratuityOpening>
+{
+    public void Configure(EntityTypeBuilder<GratuityOpening> b)
+    {
+        b.Property(x => x.AccruedAmount).HasPrecision(18, 2);
+        b.Property(x => x.AlreadyPaid).HasPrecision(18, 2);
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId }).IsUnique();
+    }
+}
+
+internal sealed class ProvisionEntryConfig : IEntityTypeConfiguration<ProvisionEntry>
+{
+    public void Configure(EntityTypeBuilder<ProvisionEntry> b)
+    {
+        b.Property(x => x.Closing).HasPrecision(18, 2);
+        b.Property(x => x.Movement).HasPrecision(18, 2);
+        b.Property(x => x.Currency).HasMaxLength(3);
+        b.Property(x => x.Basis).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.Year, x.Month });
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.Kind, x.Year, x.Month });
+    }
+}
+
+internal sealed class GlAccountMappingConfig : IEntityTypeConfiguration<GlAccountMapping>
+{
+    public void Configure(EntityTypeBuilder<GlAccountMapping> b)
+    {
+        b.Property(x => x.ComponentCode).HasMaxLength(50);
+        b.Property(x => x.Account).HasMaxLength(50);
+        b.HasIndex(x => new { x.TenantId, x.LegalEntityId, x.ComponentCode, x.Kind });
+    }
 }

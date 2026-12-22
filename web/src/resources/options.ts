@@ -3,7 +3,7 @@ import { loc } from '@/utils/format'
 import { i18n } from '@/i18n'
 
 export interface Option { label: string; value: unknown; color?: string }
-export type OptionSource = Option[] | string | (() => Promise<Option[]>)
+export type OptionSource = Option[] | string | ((model?: Record<string, any>) => Promise<Option[]>) // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Enumerations exposed by the API (serialized as strings). */
 export const ENUMS: Record<string, string[]> = {
@@ -20,7 +20,7 @@ export const ENUMS: Record<string, string[]> = {
   ChecklistKind: ['Onboarding', 'Offboarding'],
   WorkflowStatus: ['Draft', 'Submitted', 'InProgress', 'Approved', 'Rejected', 'Returned', 'Cancelled'],
   WorkflowDecision: ['Approve', 'Reject', 'Return', 'Resubmit', 'Cancel'],
-  ApproverType: ['LineManager', 'NthLevelManager', 'Role', 'UserGroup', 'SpecificUser', 'DepartmentHead', 'Initiator'],
+  ApproverType: ['LineManager', 'NthLevelManager', 'FunctionalManager', 'Role', 'UserGroup', 'SpecificUser', 'DepartmentHead', 'PositionManager', 'Initiator'],
   ApprovalMode: ['AnyOne', 'All'],
   SlaBreachAction: ['Notify', 'Escalate', 'AutoApprove', 'AutoReject'],
   LeaveUnit: ['Day', 'Hour'],
@@ -41,7 +41,7 @@ export const ENUMS: Record<string, string[]> = {
   DepreciationMethod: ['None', 'StraightLine', 'DecliningBalance'],
   DisposalMethod: ['Sold', 'Scrapped', 'Donated', 'WrittenOff'],
   AssetMaintenanceAction: ['Start', 'Complete'],
-  DataScope: ['Own', 'Team', 'Department', 'LegalEntity', 'Country', 'All'],
+  DataScope: ['Own', 'Team', 'TeamAllLevels', 'Department', 'LegalEntity', 'Country', 'Region', 'Dimension', 'All'],
   CustomFieldType: ['Text', 'TextArea', 'Number', 'Decimal', 'Date', 'Boolean', 'Lookup', 'MultiSelect', 'File', 'Email', 'Phone'],
   NotificationChannel: ['InApp', 'Email', 'Sms', 'Push', 'WhatsApp'],
   SequenceReset: ['Never', 'Yearly', 'Monthly'],
@@ -60,10 +60,18 @@ export const ENUMS: Record<string, string[]> = {
   BillingCycle: ['Monthly', 'Annual'],
   UserAdminAction: ['Activate', 'Deactivate', 'ResetPassword', 'RevokeSessions', 'Unlock', 'ResetMfa', 'GrantAdmin', 'RevokeAdmin'],
   WorkflowSubjectType: ['LeaveRequest', 'AttendanceRegularization', 'PayrollRun', 'EmployeeChange', 'AssetRequest', 'AssetAssignment', 'Onboarding', 'Offboarding', 'LetterRequest', 'ServiceRequest', 'OvertimeRequest', 'LeaveEncashment', 'Loan'],
-  JobChangeReason: ['Hire', 'Transfer', 'Promotion', 'Demotion', 'Reorganization', 'Correction'],
+  JobChangeReason: ['Hire', 'Transfer', 'Promotion', 'Demotion', 'Reorganization', 'Correction', 'Rehire', 'CompanyTransfer'],
   ExportJobStatus: ['Queued', 'Running', 'Completed', 'Failed'],
   SubscriptionStatus: ['Trialing', 'Active', 'PastDue', 'Cancelled', 'Expired'],
   InvoiceStatus: ['Draft', 'Open', 'Paid', 'Void', 'Uncollectible'],
+  DimensionItemType: ['Dimension', 'Value', 'Region'],
+  GlAccountKind: ['Expense', 'Deduction', 'EmployerLiability', 'NetPayable'],
+  GratuityDayBasis: ['Calendar365', 'Month30'],
+  TransferServiceMode: ['ContinuousService', 'SettleAndRestart'],
+  AssignmentKind: ['Concurrent', 'Secondment'],
+  SgShgFund: ['None', 'Cdac', 'Mbmf', 'Sinda', 'Ecf'],
+  SgPassType: ['None', 'EmploymentPass', 'SPass', 'WorkPermit'],
+  TransferLeaveHandling: ['Carry', 'Encash', 'Forfeit'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }
 
@@ -90,6 +98,9 @@ const loaders: Record<string, Loader> = {
   grades: pick<Named>('/organization/grades', byName),
   positions: pick<{ id: string; code: string; title: Record<string, string> }>('/organization/positions', x => ({ value: x.id, label: `${loc(x.title)} (${x.code})` })),
   costCenters: pick<Named>('/organization/cost-centers', byName),
+  dimensions: pick<Named>('/organization/dimensions', byName),
+  dimensionValues: pick<Named & { dimensionName: Record<string, string> }>('/organization/dimensions/values', x => ({ value: x.id, label: `${loc(x.dimensionName)}: ${loc(x.name)} (${x.code})` })),
+  regions: pick<Named>('/organization/regions', byName),
   countries: pick<{ code: string; name: Record<string, string> }>('/organization/countries', x => ({ value: x.code, label: `${loc(x.name)} (${x.code})` })),
   leaveTypes: pick<{ id: string; code: string; name: Record<string, string>; color: string }>('/leave/types', x => ({ value: x.id, label: loc(x.name), color: x.color })),
   myLeaveTypes: pick<{ id: string; code: string; name: Record<string, string>; color: string }>('/leave/types', x => ({ value: x.id, label: loc(x.name), color: x.color }), { forCurrentEmployee: true }),
@@ -112,10 +123,10 @@ const loaders: Record<string, Loader> = {
 }
 
 /** Resolves an option source: inline list, "enum:Name", a named loader (cached per session) or a function. */
-export async function resolveOptions(source: OptionSource | undefined): Promise<Option[]> {
+export async function resolveOptions(source: OptionSource | undefined, model?: Record<string, unknown>): Promise<Option[]> {
   if (!source) return []
   if (Array.isArray(source)) return source
-  if (typeof source === 'function') return source()
+  if (typeof source === 'function') return source(model)
   if (source.startsWith('enum:')) return enumOptions(source.slice(5))
   const loader = source.startsWith('lookup:')
     ? () => http.get<{ code: string; label: string }[]>(`/config/lookups/${source.slice(7)}`).then(r => r.map(o => ({ value: o.code, label: o.label })))

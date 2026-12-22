@@ -38,7 +38,8 @@ const sort = ref<string | null>(null)
 const filters = reactive<Model>({ legalEntityId: null, departmentId: null, branchId: null, status: null, countryCode: null, includeTerminated: false })
 const filterFields: FieldDef[] = [
   { key: 'legalEntityId', type: 'select', options: 'legalEntities' }, { key: 'departmentId', type: 'select', options: 'departments' },
-  { key: 'branchId', type: 'select', options: 'branches' }, { key: 'status', type: 'select', options: 'enum:EmploymentStatus' },
+  { key: 'branchId', type: 'select', options: 'branches' }, { key: 'regionId', type: 'select', options: 'regions' },
+  { key: 'dimensionValueId', type: 'select', options: 'dimensionValues' }, { key: 'status', type: 'select', options: 'enum:EmploymentStatus' },
   { key: 'includeTerminated', type: 'bool' }
 ]
 const showFilters = ref(false)
@@ -52,7 +53,13 @@ async function load() {
 onMounted(load)
 let timer: ReturnType<typeof setTimeout> | undefined
 function onSearch() { clearTimeout(timer); timer = setTimeout(() => { page.value = 1; load() }, 300) }
-function onSort(e: { sortField?: unknown; sortOrder?: number | null }) { sort.value = e.sortField ? `${e.sortField}${e.sortOrder === -1 ? ' desc' : ''}` : null; load() }
+// The API sorts by name, number, hireDate or jobTitle; '-' in front for descending.
+const sortKeys: Record<string, string> = { displayName: 'name', employeeNumber: 'number', hireDate: 'hireDate', jobTitle: 'jobTitle' }
+function onSort(e: { sortField?: unknown; sortOrder?: number | null }) {
+  const key = typeof e.sortField === 'string' ? sortKeys[e.sortField] : undefined
+  sort.value = key ? `${e.sortOrder === -1 ? '-' : ''}${key}` : null
+  page.value = 1; load()
+}
 function setView(v: 'table' | 'cards') { view.value = v; localStorage.setItem('hcm.employees.view', v) }
 async function exportAll() {
   const r = await notify.attempt(() => http.get<PagedResult<EmployeeListItem>>('/employees', { ...filters, page: 1, pageSize: 200, search: search.value || null }))

@@ -22,12 +22,13 @@ import DynamicForm from '@/components/DynamicForm.vue'
 import SalaryLines, { type SalaryLine } from '@/components/SalaryLines.vue'
 import { http } from '@/api/http'
 import type { FieldDef, Model } from '@/resources/types'
-import { customFieldDefs, customFieldJson, customFieldValues, jobFields, personalBody, personalFields, personalModel, type CustomFieldDef } from '@/resources/employeeForms'
+import { customFieldDefs, customFieldJson, customFieldValues, dimensionFieldDefs, dimensionModel, jobFields, withDimensions, personalBody, personalFields, personalModel, type CustomFieldDef } from '@/resources/employeeForms'
 import { fmtDate, fmtMoney, fmtNumber, initials, isoDate } from '@/utils/format'
 import { useNotify } from '@/composables/useNotify'
 import { useSession } from '@/stores/session'
 import { P } from '@/utils/permissions'
 import { useI18n } from 'vue-i18n'
+import CostAllocationCard from '@/components/CostAllocationCard.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -41,8 +42,18 @@ const cfDefs = ref<CustomFieldDef[]>([])
 async function load() {
   e.value = (await notify.attempt(() => http.get<Model>(`/employees/${id.value}`))) ?? null
 }
-onMounted(async () => { load(); cfDefs.value = await http.get<CustomFieldDef[]>('/organization/custom-fields/Employee').catch(() => []) })
-watch(id, load)
+const dimDefs = ref<FieldDef[]>([])
+onMounted(async () => {
+  await load()
+  await loadDefs()
+})
+/** Custom fields and dimensions that apply to the employee's company. */
+async function loadDefs() {
+  const le = e.value?.legalEntityId as string | undefined
+  ;[cfDefs.value, dimDefs.value] = await Promise.all([
+    http.get<CustomFieldDef[]>('/organization/custom-fields/Employee', le ? { legalEntityId: le } : undefined).catch(() => []), dimensionFieldDefs(le)])
+}
+watch(id, async () => { await load(); await loadDefs() })
 const cfFields = computed(() => customFieldDefs(cfDefs.value, e.value?.countryCode))
 const cfValues = computed(() => customFieldValues(e.value?.customFieldsJson))
 const can = (...p: string[]) => session.can(...p)
@@ -71,15 +82,22 @@ function editPersonal() {
     save: async m => applied(await notify.attempt(() => http.put<{ applied: boolean; changeRequestId: string | null }>(`/employees/${id.value}/personal`, personalBody(id.value, m, cfFields.value.length ? customFieldJson(m) : e.value!.customFieldsJson))))
   }
 }
-function changeJob() {
+async function changeJob() {
   const x = e.value!
   salaryLines.value = []
+  const dimFields = await dimensionFieldDefs(x.legalEntityId)
   editor.value = {
-    title: t('employees.changeJob'), width: '48rem', fields: jobFields, extra: 'salary',
-    model: { kind: 'Transfer', effectiveFrom: isoDate(new Date()), legalEntityId: x.legalEntityId, branchId: x.branchId, departmentId: x.departmentId, teamId: x.teamId, positionId: x.positionId, gradeId: x.gradeId, managerId: x.managerId, costCenterId: x.costCenterId, jobTitle: x.jobTitle, requireApproval: false, currency: x.salaryHistory?.[0]?.currency ?? 'AED' },
+    title: t('employees.changeJob'), width: '48rem', fields: [...jobFields, ...dimFields], extra: 'salary',
+    model: { kind: 'Transfer', effectiveFrom: isoDate(new Date()), legalEntityId: x.legalEntityId, branchId: x.branchId, departmentId: x.departmentId, teamId: x.teamId, positionId: x.positionId, gradeId: x.gradeId, managerId: x.managerId, functionalManagerId: x.functionalManagerId, costCenterId: x.costCenterId, jobTitle: x.jobTitle, requireApproval: false, currency: x.salaryHistory?.[0]?.currency ?? 'AED', ...dimensionModel(x.dimensions) },
     save: async m => applied(await notify.attempt(() => http.post<{ applied: boolean; changeRequestId: string | null }>(`/employees/${id.value}/job`, {
-      ...m, employeeId: id.value, newSalary: salaryLines.value.some(l => l.componentCode && l.amount) ? salaryLines.value.filter(l => l.componentCode && l.amount) : null
+      ...withDimensions(m), employeeId: id.value, newSalary: salaryLines.value.some(l => l.componentCode && l.amount) ? salaryLines.value.filter(l => l.componentCode && l.amount) : null
     })))
+  }
+}
+function editDimensions() {
+  editor.value = {
+    title: t('employees.editDimensions'), fields: dimDefs.value, model: dimensionModel(e.value!.dimensions),
+    save: async m => (await notify.attempt(() => http.put(`/employees/${id.value}/dimensions`, { ...withDimensions(m), employeeId: id.value }), 'common.saved')) !== undefined && (load(), true)
   }
 }
 function changeSalary() {
@@ -119,6 +137,112 @@ const addChecklist = () => simple(t('employees.checklistItem'), '/checklist', [
   { key: 'kind', type: 'select', options: 'enum:ChecklistKind', required: true }, { key: 'title', required: true }, { key: 'ownerRole' }, { key: 'dueDate', type: 'date' }, { key: 'isBlocking', type: 'bool' }
 ], { kind: e.value?.status === 'OnNotice' ? 'Offboarding' : 'Onboarding', isBlocking: false })
 const probation = (action: 'Confirm' | 'Extend') => simple(action === 'Confirm' ? t('employees.confirmProbation') : t('employees.extendProbation'), '/probation', [{ key: 'date', type: 'date', required: true, label: action === 'Confirm' ? 'fields.confirmationDate' : 'fields.probationEndDate' }], { action, date: isoDate(new Date()) })
+// Move to another company of the group: settlement or continuous service, leave handling, new number, contract and salary.
+function companyTransfer() {
+  const x = e.value!
+  salaryLines.value = []
+  editor.value = {
+    title: t('employees.companyTransfer'), width: '50rem', extra: 'salary',
+    fields: [
+      { key: 'legalEntityId', label: 'fields.newLegalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'effectiveDate', type: 'date', required: true, hint: 'hints.transferDate' },
+      { key: 'mode', label: 'fields.transferMode', type: 'select', options: 'enum:TransferServiceMode', required: true, hint: 'hints.transferMode' },
+      { key: 'leaveHandling', type: 'select', options: 'enum:TransferLeaveHandling', required: true },
+      { key: 'departmentId', type: 'select', options: 'departments', required: true }, { key: 'branchId', type: 'select', options: 'branches' },
+      { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
+      { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
+      { key: 'jobTitle', required: true }, { key: 'newEmployeeNumber', hint: 'hints.keepNumber' },
+      { key: 'contractType', type: 'select', options: 'enum:ContractType', hint: 'hints.newContract' }, { key: 'contractEndDate', type: 'date', showWhen: m => !!m.contractType && m.contractType !== 'Unlimited' },
+      { key: 'currency', type: 'select', options: 'currencies' }, { key: 'notes', type: 'textarea' }
+    ],
+    model: { mode: 'ContinuousService', leaveHandling: 'Carry', jobTitle: x.jobTitle, currency: x.salaryHistory?.[0]?.currency },
+    save: async m => (await notify.attempt(() => http.post(`/employees/${id.value}/company-transfer`, {
+      ...m, employeeId: id.value, salary: salaryLines.value.some(l => l.componentCode && l.amount) ? salaryLines.value.filter(l => l.componentCode && l.amount) : null
+    }), 'employees.companyTransferDone')) !== undefined && (load(), true)
+  }
+}
+function rehire() {
+  const x = e.value!
+  salaryLines.value = x.salaryHistory?.[0]?.components?.map((c: Model) => ({ componentCode: c.code, amount: c.amount })) ?? [{ componentCode: 'BASIC', amount: null }]
+  editor.value = {
+    title: t('employees.rehire'), width: '50rem', extra: 'salary',
+    fields: [
+      { key: 'hireDate', type: 'date', required: true }, { key: 'employmentType', type: 'select', options: 'enum:EmploymentType', required: true },
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'departmentId', type: 'select', options: 'departments', required: true },
+      { key: 'branchId', type: 'select', options: 'branches' }, { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
+      { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' }, { key: 'jobTitle', required: true },
+      { key: 'contractType', type: 'select', options: 'enum:ContractType', required: true }, { key: 'contractEndDate', type: 'date', showWhen: m => m.contractType !== 'Unlimited' },
+      { key: 'probationMonths', type: 'number', min: 0, max: 12 }, { key: 'noticePeriodDays', type: 'number', min: 0 }, { key: 'weeklyHours', type: 'decimal', min: 1, max: 80 },
+      { key: 'currency', type: 'select', options: 'currencies', required: true }, { key: 'newEmployeeNumber', hint: 'hints.keepNumber' },
+      { key: 'continuousService', type: 'bool', hint: 'hints.continuousService' }
+    ],
+    model: { hireDate: isoDate(new Date()), employmentType: 'FullTime', legalEntityId: x.legalEntityId, departmentId: x.departmentId, jobTitle: x.jobTitle, contractType: 'Unlimited',
+      probationMonths: 3, noticePeriodDays: 30, weeklyHours: 40, currency: x.salaryHistory?.[0]?.currency ?? 'AED', continuousService: false },
+    save: async m => (await notify.attempt(() => http.post(`/employees/${id.value}/rehire`, {
+      ...m, employeeId: id.value, salary: salaryLines.value.filter(l => l.componentCode && l.amount)
+    }), 'employees.rehired')) !== undefined && (load(), true)
+  }
+}
+// ---- Roles in a second company of the group ----
+const assignments = ref<Model[]>([])
+async function loadAssignments() {
+  assignments.value = await http.get<Model[]>('/employees/secondary-assignments', { employeeId: id.value }).catch(() => [])
+}
+onMounted(loadAssignments)
+watch(id, loadAssignments)
+const assignmentFields = (isNew: boolean): FieldDef[] => [
+  ...(isNew ? [{ key: 'legalEntityId', label: 'fields.hostLegalEntityId', type: 'select', options: 'legalEntities', required: true } as FieldDef,
+    { key: 'kind', type: 'select', options: 'enum:AssignmentKind', required: true, hint: 'hints.assignmentKind' } as FieldDef] : []),
+  { key: 'departmentId', type: 'select', options: 'departments' }, { key: 'positionId', type: 'select', options: 'positions' },
+  { key: 'managerId', label: 'fields.hostManagerId', type: 'employee' }, { key: 'jobTitle', required: true },
+  { key: 'startDate', type: 'date', required: true }, { key: 'endDate', type: 'date' },
+  { key: 'fte', type: 'decimal', min: 0.01, max: 1, required: true, hint: 'hints.assignmentFte' },
+  { key: 'paidByHost', type: 'bool', hint: 'hints.paidByHost' },
+  { key: 'rechargePercent', type: 'decimal', min: 0, max: 100, showWhen: m => !m.paidByHost, hint: 'hints.rechargePercent' },
+  { key: 'notes', type: 'textarea', span: 2 }
+]
+function editAssignment(a?: Model) {
+  editor.value = {
+    title: t('employees.secondaryAssignment'), width: '48rem', fields: assignmentFields(!a),
+    model: a ? { ...a } : { kind: 'Concurrent', startDate: isoDate(new Date()), fte: 0.5, paidByHost: false, rechargePercent: 0, jobTitle: e.value?.jobTitle },
+    save: async m => {
+      const body = { ...m, employeeId: id.value, assignmentId: a?.id, rechargePercent: m.paidByHost ? 0 : (m.rechargePercent ?? 0) }
+      const ok = (await notify.attempt(() => a
+        ? http.put(`/employees/${id.value}/secondary-assignments/${a.id}`, body)
+        : http.post(`/employees/${id.value}/secondary-assignments`, body), 'common.saved')) !== undefined
+      if (ok) loadAssignments()
+      return ok
+    }
+  }
+}
+function endAssignment(a: Model) {
+  editor.value = {
+    title: t('employees.endAssignment'), fields: [{ key: 'endDate', type: 'date', required: true }], model: { endDate: isoDate(new Date()) },
+    save: async m => {
+      const ok = (await notify.attempt(() => http.post(`/employees/${id.value}/secondary-assignments/${a.id}/end`, { employeeId: id.value, assignmentId: a.id, endDate: m.endDate }), 'common.saved')) !== undefined
+      if (ok) loadAssignments()
+      return ok
+    }
+  }
+}
+async function deleteAssignment(a: Model) {
+  if (!(await notify.ask('common.confirmDelete', { danger: true }))) return
+  if ((await notify.attempt(() => http.delete(`/employees/${id.value}/secondary-assignments/${a.id}`), 'common.deleted')) !== undefined) loadAssignments()
+}
+// Scheme registration date (GOSI / GPSSA rates by law), Singapore Self-Help Group fund and work pass.
+async function statutoryDetails() {
+  const cur = await notify.attempt(() => http.get<Model>(`/payroll/statutory-details/${id.value}`))
+  if (!cur) return
+  editor.value = {
+    title: t('employees.statutoryDetails'), width: '40rem',
+    fields: [
+      { key: 'pensionRegistrationDate', type: 'date', hint: 'hints.pensionRegistrationDate' },
+      { key: 'sgShgFund', type: 'select', options: 'enum:SgShgFund', required: true, showWhen: () => e.value?.countryCode === 'SG', hint: 'hints.sgShgFund' },
+      { key: 'sgPassType', type: 'select', options: 'enum:SgPassType', required: true, showWhen: () => e.value?.countryCode === 'SG' }
+    ],
+    model: { ...cur },
+    save: async m => (await notify.attempt(() => http.put(`/payroll/statutory-details/${id.value}`, { ...m, employeeId: id.value }), 'common.saved')) !== undefined
+  }
+}
 const separate = () => simple(t('employees.initiateSeparation'), '/separation', [
   { key: 'type', type: 'select', options: 'enum:TerminationType', required: true }, { key: 'noticeDate', type: 'date', required: true }, { key: 'lastWorkingDate', type: 'date', required: true }, { key: 'reason', type: 'textarea', required: true, span: 2 }
 ], { type: 'Resignation', noticeDate: isoDate(new Date()) })
@@ -163,6 +287,9 @@ const actions = computed(() => {
     { label: t('employees.changeSalary'), icon: 'pi pi-money-bill', visible: can(P.Employees.SalaryEdit), command: changeSalary },
     { label: t('employees.confirmProbation'), icon: 'pi pi-check-circle', visible: x.status === 'Probation' && can(P.Employees.ConfirmProbation), command: () => probation('Confirm') },
     { label: t('employees.extendProbation'), icon: 'pi pi-calendar-plus', visible: x.status === 'Probation' && can(P.Employees.ConfirmProbation), command: () => probation('Extend') },
+    { label: t('employees.statutoryDetails'), icon: 'pi pi-id-card', visible: can(P.Payroll.TaxProfileManage), command: statutoryDetails },
+    { label: t('employees.companyTransfer'), icon: 'pi pi-arrow-right-arrow-left', visible: !['OnNotice', 'Terminated'].includes(x.status) && can(P.Employees.Transfer), command: companyTransfer },
+    { label: t('employees.rehire'), icon: 'pi pi-replay', visible: x.status === 'Terminated' && can(P.Employees.Create), command: rehire },
     { label: t('employees.initiateSeparation'), icon: 'pi pi-sign-out', visible: !['OnNotice', 'Terminated'].includes(x.status) && can(P.Employees.Terminate), command: separate },
     { label: t('employees.withdrawSeparation'), icon: 'pi pi-undo', visible: x.status === 'OnNotice' && can(P.Employees.Terminate), command: () => remove('/separation', 'employees.confirmWithdrawSeparation') },
     { label: t('employees.completeSeparation'), icon: 'pi pi-flag', visible: x.status === 'OnNotice' && can(P.Employees.Terminate), command: () => post('/separation/complete', {}, 'employees.confirmCompleteSeparation') },
@@ -177,8 +304,10 @@ const kv = computed(() => {
   return [
     ['fields.employeeNumber', x.employeeNumber], ['fields.workEmail', x.workEmail], ['fields.mobilePhone', x.mobilePhone], ['fields.legalEntityId', x.legalEntityName],
     ['fields.departmentId', x.departmentName], ['fields.branchId', x.branchName], ['fields.gradeId', x.gradeName], ['fields.managerId', x.managerName],
+    ['fields.functionalManagerId', x.functionalManagerName],
     ['fields.hireDate', fmtDate(x.hireDate)], ['fields.yearsOfService', fmtNumber(x.yearsOfService, 1)], ['fields.employmentType', t(`enums.EmploymentType.${x.employmentType}`)],
-    ['fields.probationEndDate', fmtDate(x.probationEndDate)], ['fields.lastWorkingDate', fmtDate(x.lastWorkingDate)]
+    ['fields.probationEndDate', fmtDate(x.probationEndDate)], ['fields.lastWorkingDate', fmtDate(x.lastWorkingDate)],
+    ...dimDefs.value.map(f => [f.label!, (f.options as { value: unknown; label: string }[]).find(o => o.value === x.dimensions?.[f.key.slice(4)])?.label])
   ].filter(([, v]) => v) as [string, string][]
 })
 const personalKv = computed(() => {
@@ -231,7 +360,7 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
           <TabPanel value="personal">
             <div class="grid gap-4 lg:grid-cols-2">
               <div class="hcm-card"><h3 class="mb-3 font-semibold">{{ $t('employees.employment') }}</h3>
-                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><template v-for="[k, v] in kv" :key="k"><dt class="text-surface-500">{{ $t(k) }}</dt><dd class="font-medium">{{ v }}</dd></template></dl>
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><template v-for="[k, v] in kv" :key="k"><dt class="text-surface-500">{{ k.startsWith('fields.') ? $t(k) : k }}</dt><dd class="font-medium">{{ v }}</dd></template></dl>
               </div>
               <div class="hcm-card"><h3 class="mb-3 font-semibold">{{ $t('employees.personal') }}</h3>
                 <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm"><template v-for="[f, v] in personalKv" :key="f.key"><dt class="text-surface-500">{{ fieldLabel(f) }}</dt><dd class="font-medium break-words">{{ display(f, v) }}</dd></template></dl>
@@ -240,7 +369,7 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
           </TabPanel>
           <TabPanel value="job">
             <div class="hcm-card">
-              <div class="mb-3 flex justify-between"><h3 class="font-semibold">{{ $t('employees.jobHistory') }}</h3><Button v-if="can(P.Employees.Transfer, P.Employees.Promote)" :label="$t('employees.changeJob')" icon="pi pi-briefcase" size="small" @click="changeJob" /></div>
+              <div class="mb-3 flex justify-between"><h3 class="font-semibold">{{ $t('employees.jobHistory') }}</h3><span class="flex gap-2"><Button v-if="can(P.Employees.Edit) && dimDefs.length" :label="$t('employees.editDimensions')" icon="pi pi-th-large" size="small" outlined @click="editDimensions" /><Button v-if="can(P.Employees.Transfer, P.Employees.Promote)" :label="$t('employees.changeJob')" icon="pi pi-briefcase" size="small" @click="changeJob" /></span></div>
               <Timeline :value="e.jobHistory" class="customized-timeline">
                 <template #content="{ item }">
                   <div class="mb-4"><p class="font-medium">{{ item.jobTitle }} <Tag :value="$t(`enums.JobChangeReason.${item.reason}`)" severity="secondary" class="ms-1 !text-[10px]" /></p>
@@ -250,6 +379,25 @@ const fieldLabel = (f: FieldDef) => (f.label ? (f.label.includes('.') ? t(f.labe
                 </template>
               </Timeline>
             </div>
+            <div v-if="assignments.length || (can(P.Employees.Transfer) && !['OnNotice', 'Terminated'].includes(e.status))" class="hcm-card mt-4">
+              <div class="mb-3 flex justify-between"><div><h3 class="font-semibold">{{ $t('employees.secondaryAssignments') }}</h3><p class="text-xs text-surface-500">{{ $t('hints.secondaryAssignments') }}</p></div>
+                <Button v-if="can(P.Employees.Transfer) && !['OnNotice', 'Terminated'].includes(e.status)" :label="$t('employees.addAssignment')" icon="pi pi-plus" size="small" @click="editAssignment()" /></div>
+              <DataTable :value="assignments" size="small">
+                <template #empty>{{ $t('common.nothingHere') }}</template>
+                <Column :header="$t('fields.hostLegalEntityId')"><template #body="{ data }">{{ data.legalEntityName }}<Tag v-if="!data.isActive" :value="$t('common.inactive')" severity="secondary" class="ms-1 !text-[10px]" /></template></Column>
+                <Column :header="$t('fields.kind')"><template #body="{ data }">{{ $t(`enums.AssignmentKind.${data.kind}`) }}</template></Column>
+                <Column :header="$t('fields.jobTitle')"><template #body="{ data }">{{ data.jobTitle }}<p v-if="data.departmentName || data.managerName" class="text-xs text-surface-500">{{ [data.departmentName, data.managerName].filter(Boolean).join(' · ') }}</p></template></Column>
+                <Column :header="$t('fields.startDate')"><template #body="{ data }">{{ fmtDate(data.startDate) }} – {{ data.endDate ? fmtDate(data.endDate) : $t('common.present') }}</template></Column>
+                <Column :header="$t('fields.fte')"><template #body="{ data }">{{ fmtNumber(data.fte) }}</template></Column>
+                <Column :header="$t('fields.paidBy')"><template #body="{ data }">{{ data.paidByHost ? $t('employees.paidByHost') : data.rechargePercent > 0 ? $t('employees.rechargedPercent', { n: fmtNumber(data.rechargePercent) }) : $t('employees.paidByHome') }}</template></Column>
+                <Column v-if="can(P.Employees.Transfer)" body-class="text-end whitespace-nowrap"><template #body="{ data }">
+                  <Button icon="pi pi-pencil" text rounded size="small" :aria-label="$t('common.edit')" @click="editAssignment(data)" />
+                  <Button v-if="data.isActive" icon="pi pi-stop-circle" text rounded size="small" :aria-label="$t('employees.endAssignment')" @click="endAssignment(data)" />
+                  <Button icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="$t('common.delete')" @click="deleteAssignment(data)" />
+                </template></Column>
+              </DataTable>
+            </div>
+            <CostAllocationCard v-if="session.can(P.Payroll.View) || session.can(P.Payroll.StructureManage)" :employee-id="id" :can-edit="session.can(P.Payroll.StructureManage)" class="mt-4" />
           </TabPanel>
           <TabPanel value="salary">
             <div class="hcm-card">

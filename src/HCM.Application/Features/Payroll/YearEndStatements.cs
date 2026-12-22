@@ -78,8 +78,8 @@ public sealed class YearEndBuilder(IReadStore db, IPayrollCountryRuleRegistry ru
         var profiles = await db.Query<EmployeeTaxProfile>().Where(t => ids.Contains(t.EmployeeId) && t.TaxYear == taxYear).ToDictionaryAsync(t => t.EmployeeId, ct);
         var components = await db.Query<PayComponent>().Select(c => new { c.Code, c.IsRecurring }).ToListAsync(ct);
         var recurring = components.Where(c => c.IsRecurring).Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var statutoryJson = await db.Query<Country>().Where(c => c.Code == le.CountryCode).Select(c => c.StatutoryRulesJson).FirstOrDefaultAsync(ct) ?? "{}";
         var (from, to, label) = Period(le.CountryCode, taxYear);
+        var statutoryJson = await StatutoryParameters.ForAsync(db, le.CountryCode, le.Id, to, ct);
         var (kind, title) = KindFor(le.CountryCode);
 
         return slips.GroupBy(s => s.EmployeeId).Select(g =>
@@ -243,7 +243,10 @@ internal static class YearEndFiles
 }
 
 [RequirePermission(Permissions.Payroll.View), RequireModule(Modules.Payroll)]
-public sealed record ListYearEndStatementsQuery(Guid LegalEntityId, int TaxYear) : IQuery<YearEndListDto>;
+public sealed record ListYearEndStatementsQuery(Guid LegalEntityId, int TaxYear) : IQuery<YearEndListDto>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 
 internal sealed class ListYearEndStatementsHandler(IReadStore db, YearEndBuilder builder, IAccessService access) : IRequestHandler<ListYearEndStatementsQuery, YearEndListDto>
 {
@@ -260,7 +263,10 @@ internal sealed class ListYearEndStatementsHandler(IReadStore db, YearEndBuilder
 }
 
 [RequirePermission(Permissions.Payroll.Export), RequireModule(Modules.Payroll)]
-public sealed record ExportYearEndSummaryQuery(Guid LegalEntityId, int TaxYear) : IQuery<FileDto>;
+public sealed record ExportYearEndSummaryQuery(Guid LegalEntityId, int TaxYear) : IQuery<FileDto>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 
 internal sealed class ExportYearEndSummaryHandler(YearEndBuilder builder, IAccessService access, ISpreadsheetService sheets) : IRequestHandler<ExportYearEndSummaryQuery, FileDto>
 {

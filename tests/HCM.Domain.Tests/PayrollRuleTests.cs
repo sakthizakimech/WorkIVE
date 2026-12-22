@@ -69,13 +69,19 @@ public class UaePayrollRuleTests
     {
         var basic = PayComponent.Create(Guid.NewGuid(), "BASIC", new LocalizedText("Basic"), PayComponentType.Earning, CalculationMethod.Fixed);
         basic.Configure(true, true, true, true, socialSecurity: true, true, RoundingRule.None, 2, null, null);
+        // Registered under the 2023 law: employee 11%, private-sector employer 12.5%, floor 3,000.
         PayrollCalculationContext Ctx(string? nationality, decimal amount) => new(Guid.NewGuid(), "AE", nationality, new(2026, 1, 1), new(2026, 1, 31), 1,
-            new(2020, 1, 1), 35, 6, new Dictionary<string, decimal> { ["BASIC"] = amount }, [basic], amount, 0, 0, "", null);
+            new(2024, 1, 1), 35, 2, new Dictionary<string, decimal> { ["BASIC"] = amount }, [basic], amount, 0, 0, "", null);
 
         Assert.Empty(_rule.CalculateStatutory(Ctx("IN", 20000)));
         var lines = _rule.CalculateStatutory(Ctx("AE", 20000));
         Assert.Equal(2200m, lines.Single(l => l.Code == "GPSSA_EE").Amount);
-        Assert.Equal(3000m, lines.Single(l => l.Code == "GPSSA_ER").Amount);
+        Assert.Equal(2500m, lines.Single(l => l.Code == "GPSSA_ER").Amount);
+        // Government sector employers pay 15%.
+        Assert.Equal(3000m, _rule.CalculateStatutory(Ctx("AE", 20000) with { StatutoryJson = "{\"sector\":\"government\"}" }).Single(l => l.Code == "GPSSA_ER").Amount);
+        // Registered before 31 October 2023 (here by the recorded registration date): employee 5%.
+        var old = Ctx("AE", 20000) with { Profile = new StatutoryProfile(new DateOnly(2015, 3, 1), SgShgFund.None, SgPassType.None) };
+        Assert.Equal(1000m, _rule.CalculateStatutory(old).Single(l => l.Code == "GPSSA_EE").Amount);
         // Below the 3,000 floor the floor is used.
         Assert.Equal(330m, _rule.CalculateStatutory(Ctx("AE", 1000)).Single(l => l.Code == "GPSSA_EE").Amount);
     }

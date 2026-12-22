@@ -79,6 +79,7 @@ public sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
     public bool IsTenantAdmin => Active?.IsTenantAdmin ?? Claim(HcmClaims.TenantAdmin) == "1";
     public bool IsApiClient => Active is null && Claim(HcmClaims.ApiKey) is not null;
     public string? IpAddress => http.HttpContext?.Connection.RemoteIpAddress?.ToString();
+    public Guid? SelectedLegalEntityId => Active is null ? AsGuid(http.HttpContext?.Request.Headers["X-Legal-Entity"].ToString()) : null;
 
     public IDisposable RunAs(Guid userId, Guid? employeeId, string? userName, string culture, bool isTenantAdmin)
     {

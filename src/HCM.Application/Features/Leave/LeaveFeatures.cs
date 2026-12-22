@@ -378,7 +378,10 @@ internal sealed class ListLeavePoliciesHandler(IReadStore db) : IRequestHandler<
 [RequirePermission(Permissions.Leave.PolicyManage), RequireModule(Modules.Leave)]
 public sealed record SaveLeavePolicyCommand(Guid? Id, Guid LeaveTypeId, string Name, Guid? LegalEntityId, Guid? GradeId, EmploymentType? EmploymentType, AccrualFrequency AccrualFrequency,
     decimal AnnualEntitlement, Dictionary<int, decimal>? ServiceTiers, bool ProRataOnJoin, bool ProRataOnExit, int MinServiceMonthsToAvail, decimal MaxCarryForward,
-    int CarryForwardExpiryMonths, decimal? MaxBalanceCap, bool EncashmentAllowed, decimal MaxEncashmentDaysPerYear, bool EncashOnExit, decimal RoundingStep, DateOnly EffectiveFrom) : ICommand<Guid>;
+    int CarryForwardExpiryMonths, decimal? MaxBalanceCap, bool EncashmentAllowed, decimal MaxEncashmentDaysPerYear, bool EncashOnExit, decimal RoundingStep, DateOnly EffectiveFrom) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 internal sealed class SaveLeavePolicyHandler(IRepository<LeavePolicy> repo, ITenantContext tenant) : IRequestHandler<SaveLeavePolicyCommand, Guid>
 {
     /// <summary>Policies are effective-dated: editing creates a new version and closes the previous one.</summary>

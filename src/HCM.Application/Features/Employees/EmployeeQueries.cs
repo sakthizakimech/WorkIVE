@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HCM.Application.Features.Employees;
 
 public sealed record EmployeeFilter(Guid? LegalEntityId = null, Guid? DepartmentId = null, Guid? BranchId = null, EmploymentStatus? Status = null,
-    bool IncludeTerminated = false, Guid? ManagerId = null, string? CountryCode = null);
+    bool IncludeTerminated = false, Guid? ManagerId = null, string? CountryCode = null, Guid? RegionId = null, Guid? DimensionValueId = null);
 
 [RequirePermission(Permissions.Employees.View, Permissions.Ess.ProfileView), RequireModule(Modules.Employees)]
 public sealed record ListEmployeesQuery(PageRequest Page, EmployeeFilter Filter) : IQuery<PagedResult<EmployeeListItemDto>>;
@@ -28,16 +28,31 @@ internal static class EmployeeQueryExtensions
     {
         if (!f.IncludeTerminated && f.Status is null) q = q.Where(e => e.Status != EmploymentStatus.Terminated);
         if (f.Status is not null) q = q.Where(e => e.Status == f.Status);
-        if (f.LegalEntityId is not null) q = q.Where(e => e.LegalEntityId == f.LegalEntityId);
-        if (f.DepartmentId is not null) q = q.Where(e => e.DepartmentId == f.DepartmentId);
+        // A company, department or manager filter also lists people assigned there from another company of the group today.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (f.LegalEntityId is not null) q = q.Where(e => e.LegalEntityId == f.LegalEntityId
+            || e.SecondaryAssignments.Any(a => a.LegalEntityId == f.LegalEntityId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
+        if (f.DepartmentId is not null) q = q.Where(e => e.DepartmentId == f.DepartmentId
+            || e.SecondaryAssignments.Any(a => a.DepartmentId == f.DepartmentId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
         if (f.BranchId is not null) q = q.Where(e => e.BranchId == f.BranchId);
-        if (f.ManagerId is not null) q = q.Where(e => e.ManagerId == f.ManagerId);
+        if (f.ManagerId is not null) q = q.Where(e => e.ManagerId == f.ManagerId
+            || e.SecondaryAssignments.Any(a => a.ManagerId == f.ManagerId && a.StartDate <= today && (a.EndDate == null || a.EndDate >= today)));
         if (!string.IsNullOrWhiteSpace(f.CountryCode)) q = q.Where(e => e.CountryCode == f.CountryCode);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
             q = q.Where(e => e.DisplayName.Contains(s) || e.EmployeeNumber.Contains(s) || e.WorkEmail.Contains(s) || e.JobTitle.Contains(s));
         }
+        return q;
+    }
+
+    /// <summary>Region (with its sub-regions) and dimension value (with the values below it), resolved the same way as access scopes.</summary>
+    public static async Task<IQueryable<Employee>> ApplyOrgFiltersAsync(this IQueryable<Employee> q, EmployeeFilter f, IScopeResolver scopes, CancellationToken ct)
+    {
+        if (f.RegionId is { } region && (await scopes.ResolveAsync(DataScope.Region, region.ToString(), null, ct)).Filter() is { } byRegion) q = q.Where(byRegion);
+        else if (f.RegionId is not null) q = q.Where(_ => false);
+        if (f.DimensionValueId is { } value && (await scopes.ResolveAsync(DataScope.Dimension, value.ToString(), null, ct)).Filter() is { } byValue) q = q.Where(byValue);
+        else if (f.DimensionValueId is not null) q = q.Where(_ => false);
         return q;
     }
 
@@ -50,12 +65,12 @@ internal static class EmployeeQueryExtensions
             e.CountryCode, e.UserId));
 }
 
-internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access) : IRequestHandler<ListEmployeesQuery, PagedResult<EmployeeListItemDto>>
+internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access, IScopeResolver scopes) : IRequestHandler<ListEmployeesQuery, PagedResult<EmployeeListItemDto>>
 {
     public async Task<PagedResult<EmployeeListItemDto>> Handle(ListEmployeesQuery q, CancellationToken ct)
     {
         var scope = await access.EmployeeFilterAsync(Permissions.Employees.View, ct);
-        var query = db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Page.Search);
+        var query = await db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Page.Search).ApplyOrgFiltersAsync(q.Filter, scopes, ct);
         var total = await query.CountAsync(ct);
         query = q.Page.Sort switch
         {
@@ -64,6 +79,8 @@ internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access)
             "hireDate" => query.OrderBy(e => e.HireDate),
             "-hireDate" => query.OrderByDescending(e => e.HireDate),
             "-name" => query.OrderByDescending(e => e.DisplayName),
+            "jobTitle" => query.OrderBy(e => e.JobTitle),
+            "-jobTitle" => query.OrderByDescending(e => e.JobTitle),
             _ => query.OrderBy(e => e.DisplayName)
         };
         var items = await query.Skip(q.Page.Skip).Take(q.Page.SafePageSize).ToListItem(db).ToListAsync(ct);
@@ -71,13 +88,13 @@ internal sealed class ListEmployeesHandler(IReadStore db, IAccessService access)
     }
 }
 
-internal sealed class ListEmployeesCursorHandler(IReadStore db, IAccessService access) : IRequestHandler<ListEmployeesCursorQuery, CursorPage<EmployeeListItemDto>>
+internal sealed class ListEmployeesCursorHandler(IReadStore db, IAccessService access, IScopeResolver scopes) : IRequestHandler<ListEmployeesCursorQuery, CursorPage<EmployeeListItemDto>>
 {
     public async Task<CursorPage<EmployeeListItemDto>> Handle(ListEmployeesCursorQuery q, CancellationToken ct)
     {
         var take = Math.Clamp(q.Take, 1, 100);
         var scope = await access.EmployeeFilterAsync(Permissions.Employees.View, ct);
-        var query = db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Search);
+        var query = await db.Query<Employee>().Where(scope).ApplyFilter(q.Filter, q.Search).ApplyOrgFiltersAsync(q.Filter, scopes, ct);
         if (Cursor.Decode(q.Cursor) is { } c) query = query.Where(e => e.CreatedAt < c.SortKey || (e.CreatedAt == c.SortKey && e.Id.CompareTo(c.Id) < 0));
         var rows = await query.OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).Take(take + 1).Select(e => new { e.Id, e.CreatedAt }).ToListAsync(ct);
         var ids = rows.Take(take).Select(r => r.Id).ToList();
@@ -108,7 +125,7 @@ internal sealed class GetEmployeeHandler(IReadStore db, IAccessService access, I
         await access.EnsureCanAccessEmployeeAsync(q.Id, Permissions.Employees.View, ct);
         var e = await db.Query<Employee>()
             .Include(x => x.Dependents).Include(x => x.Documents).Include(x => x.BankAccounts).Include(x => x.Contracts)
-            .Include(x => x.JobHistory).Include(x => x.SalaryHistory).ThenInclude(s => s.Components).Include(x => x.Checklist)
+            .Include(x => x.JobHistory).Include(x => x.SalaryHistory).ThenInclude(s => s.Components).Include(x => x.Checklist).Include(x => x.Dimensions)
             .FirstOrDefaultAsync(x => x.Id == q.Id, ct) ?? throw new NotFoundException("Employee", q.Id);
 
         var canSalary = await access.CanViewFieldAsync(MaskedFields.Salary, e.Id, ct);
@@ -119,7 +136,8 @@ internal sealed class GetEmployeeHandler(IReadStore db, IAccessService access, I
         var leIds = e.JobHistory.Select(j => j.LegalEntityId).Append(e.LegalEntityId).Distinct().ToList();
         var deptIds = e.JobHistory.Select(j => j.DepartmentId).Append(e.DepartmentId).Distinct().ToList();
         var gradeIds = e.JobHistory.Where(j => j.GradeId != null).Select(j => j.GradeId!.Value).Distinct().ToList();
-        var mgrIds = e.JobHistory.Where(j => j.ManagerId != null).Select(j => j.ManagerId!.Value).Distinct().ToList();
+        var mgrIds = e.JobHistory.Where(j => j.ManagerId != null).Select(j => j.ManagerId!.Value)
+            .Concat(e.FunctionalManagerId is { } fm ? [fm] : []).Distinct().ToList();
         var les = await db.Query<LegalEntity>().Where(x => leIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var depts = await db.Query<Department>().Where(x => deptIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
         var grades = await db.Query<Grade>().Where(x => gradeIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
@@ -153,7 +171,9 @@ internal sealed class GetEmployeeHandler(IReadStore db, IAccessService access, I
                 ? e.SalaryHistory.OrderByDescending(s => s.EffectiveFrom).Select(s => new SalaryHistoryDto(s.Id, s.EffectiveFrom, s.EffectiveTo, s.Reason, s.Currency, s.MonthlyGross,
                     s.Components.Select(c => new SalaryComponentDto(c.ComponentCode, componentNames.GetValueOrDefault(c.ComponentCode), c.Amount)).ToList(), s.Notes)).ToList()
                 : [],
-            e.Checklist.OrderBy(c => c.Kind).ThenBy(c => c.Order).Select(c => new ChecklistItemDto(c.Id, c.Kind, c.Title, c.OwnerRole, c.DueDate, c.IsBlocking, c.IsCompleted, c.CompletedAt, c.CompletedBy)).ToList());
+            e.Checklist.OrderBy(c => c.Kind).ThenBy(c => c.Order).Select(c => new ChecklistItemDto(c.Id, c.Kind, c.Title, c.OwnerRole, c.DueDate, c.IsBlocking, c.IsCompleted, c.CompletedAt, c.CompletedBy)).ToList(),
+            e.FunctionalManagerId, e.FunctionalManagerId is null ? null : mgrs.GetValueOrDefault(e.FunctionalManagerId.Value),
+            e.Dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId));
     }
 
     private string SafeDecrypt(string value)

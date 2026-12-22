@@ -93,6 +93,11 @@ public sealed class WorkflowInstance : TenantEntity, IAggregateRoot
     public string? SubjectSummary { get; private set; }
     public Guid InitiatorUserId { get; private set; }
     public Guid? InitiatorEmployeeId { get; private set; }
+    /// <summary>The employee the request is about (leave applicant, transferred employee…); its approvers may view that employee.</summary>
+    public Guid? SubjectEmployeeId { get; private set; }
+    /// <summary>Legal entity of company-level requests (payroll runs); group approvers are limited to those covering it.</summary>
+    public Guid? SubjectLegalEntityId { get; private set; }
+    public void SetSubject(Guid? employeeId, Guid? legalEntityId) { SubjectEmployeeId = employeeId; SubjectLegalEntityId = legalEntityId; }
     public WorkflowStatus Status { get; private set; }
     public int CurrentSequence { get; private set; }
     public int TotalSequences { get; private set; }

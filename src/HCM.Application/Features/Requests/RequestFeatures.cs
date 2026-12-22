@@ -51,7 +51,7 @@ internal sealed class ListRequestTypesHandler(IReadStore db, IAccessService acce
     }
 }
 
-[RequirePermission(Permissions.Settings.FormManage)]
+[RequirePermission(Permissions.Settings.FormManage), TenantWide]
 public sealed record SaveRequestTypeCommand(Guid? Id, string Code, LocalizedText Name, string Category, string Icon, string FormSchemaJson, bool IsActive) : ICommand<Guid>;
 
 public sealed class SaveRequestTypeValidator : AbstractValidator<SaveRequestTypeCommand>
@@ -91,7 +91,7 @@ internal sealed class SaveRequestTypeHandler(IRepository<RequestType> repo, IRea
     }
 }
 
-[RequirePermission(Permissions.Settings.FormManage)]
+[RequirePermission(Permissions.Settings.FormManage), TenantWide]
 public sealed record DeleteRequestTypeCommand(Guid Id) : ICommand;
 
 internal sealed class DeleteRequestTypeHandler(IRepository<RequestType> repo, IReadStore db) : IRequestHandler<DeleteRequestTypeCommand>

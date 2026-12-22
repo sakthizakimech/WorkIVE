@@ -36,7 +36,7 @@ internal sealed class ListMenuItemsHandler(IReadStore db) : IRequestHandler<List
 }
 
 /// <summary>Saves a menu item. Editing a system item creates a tenant override with the same key.</summary>
-[RequirePermission(Permissions.Settings.MenuManage)]
+[RequirePermission(Permissions.Settings.MenuManage), TenantWide]
 public sealed record SaveMenuItemCommand(string Key, string? ParentKey, LocalizedText Label, string Icon, string? AccentColor, string? Route, int Order, string? RequiredPermission,
     string? RequiredModule, IReadOnlyList<string> CountryCodes, bool IsVisible, bool ShowInMobileTabBar, bool IsGroup) : ICommand<Guid>;
 
@@ -70,7 +70,7 @@ internal sealed class SaveMenuItemHandler(IRepository<MenuItem> repo, ITenantCon
 }
 
 /// <summary>Removes a tenant override (reverting to the system item) or deletes a custom item.</summary>
-[RequirePermission(Permissions.Settings.MenuManage)]
+[RequirePermission(Permissions.Settings.MenuManage), TenantWide]
 public sealed record ResetMenuItemCommand(string Key) : ICommand;
 
 internal sealed class ResetMenuItemHandler(IRepository<MenuItem> repo, ITenantContext tenant) : IRequestHandler<ResetMenuItemCommand>
@@ -85,7 +85,7 @@ internal sealed class ResetMenuItemHandler(IRepository<MenuItem> repo, ITenantCo
 
 public sealed record MenuOrderInput(string Key, string? ParentKey, int Order);
 
-[RequirePermission(Permissions.Settings.MenuManage)]
+[RequirePermission(Permissions.Settings.MenuManage), TenantWide]
 public sealed record ReorderMenuCommand(IReadOnlyList<MenuOrderInput> Items) : ICommand;
 
 internal sealed class ReorderMenuHandler(IRepository<MenuItem> repo, ITenantContext tenant) : IRequestHandler<ReorderMenuCommand>
@@ -145,7 +145,7 @@ internal sealed class ListFormLayoutsHandler(IReadStore db) : IRequestHandler<Li
     }
 }
 
-[RequirePermission(Permissions.Settings.FormManage)]
+[RequirePermission(Permissions.Settings.FormManage), TenantWide]
 public sealed record SaveFormLayoutCommand(string EntityType, string? CountryCode, string? Role, string SchemaJson) : ICommand<Guid>;
 
 public sealed class SaveFormLayoutValidator : AbstractValidator<SaveFormLayoutCommand>
@@ -175,7 +175,7 @@ internal sealed class SaveFormLayoutHandler(IRepository<FormLayout> repo, ITenan
     }
 }
 
-[RequirePermission(Permissions.Settings.FormManage)]
+[RequirePermission(Permissions.Settings.FormManage), TenantWide]
 public sealed record ResetFormLayoutCommand(Guid Id) : ICommand;
 
 internal sealed class ResetFormLayoutHandler(IRepository<FormLayout> repo) : IRequestHandler<ResetFormLayoutCommand>
@@ -286,7 +286,7 @@ internal sealed class GetLookupOptionsHandler(IReadStore db, ICurrentUser user, 
     }
 }
 
-[RequirePermission(Permissions.Settings.LookupManage)]
+[RequirePermission(Permissions.Settings.LookupManage), TenantWide]
 public sealed record SaveLookupTypeCommand(string Code, LocalizedText Name, IReadOnlyList<LookupValueDto> Values) : ICommand<Guid>;
 
 internal sealed class SaveLookupTypeHandler(IRepository<LookupType> repo, ITenantContext tenant, ICacheService cache) : IRequestHandler<SaveLookupTypeCommand, Guid>
@@ -340,7 +340,7 @@ internal static class SequencePreview
     }
 }
 
-[RequirePermission(Permissions.Settings.SequenceManage)]
+[RequirePermission(Permissions.Settings.SequenceManage), TenantWide]
 public sealed record SaveNumberSequenceCommand(string Code, string Prefix, string Pattern, SequenceReset Reset, long? StartAt) : ICommand<Guid>;
 
 internal sealed class SaveNumberSequenceHandler(IRepository<NumberSequence> repo, ITenantContext tenant) : IRequestHandler<SaveNumberSequenceCommand, Guid>
@@ -373,7 +373,7 @@ internal sealed class ListBusinessRulesHandler(IReadStore db) : IRequestHandler<
     }
 }
 
-[RequirePermission(Permissions.Settings.RuleManage)]
+[RequirePermission(Permissions.Settings.RuleManage), TenantWide]
 public sealed record SaveBusinessRuleCommand(Guid? Id, string Code, string Name, RuleCategory Category, string Expression, string? ResultExpression, string? Description, int Priority,
     bool IsActive) : ICommand<Guid>;
 
@@ -446,7 +446,7 @@ internal sealed class ListNotificationTemplatesHandler(IReadStore db) : IRequest
     }
 }
 
-[RequirePermission(Permissions.Settings.TemplateManage)]
+[RequirePermission(Permissions.Settings.TemplateManage), TenantWide]
 public sealed record SaveNotificationTemplateCommand(string EventCode, NotificationChannel Channel, string Language, string? Subject, string Body, bool IsActive) : ICommand<Guid>;
 
 internal sealed class SaveNotificationTemplateHandler(IRepository<NotificationTemplate> repo, ITenantContext tenant, ICacheService cache) : IRequestHandler<SaveNotificationTemplateCommand, Guid>
@@ -489,7 +489,7 @@ internal sealed class ListDocumentTemplatesHandler(IReadStore db, Common.Securit
     }
 }
 
-[RequirePermission(Permissions.Settings.TemplateManage)]
+[RequirePermission(Permissions.Settings.TemplateManage), TenantWide]
 public sealed record SaveDocumentTemplateCommand(Guid? Id, string Code, LocalizedText Name, string Category, string Language, string BodyHtml, bool RequiresApproval,
     bool RequiresSignature, bool AvailableInEss, bool IsActive) : ICommand<Guid>;
 
@@ -514,7 +514,7 @@ public static class TemplateFields
 
 // ======================= Branding & translations =======================
 
-[RequirePermission(Permissions.Settings.BrandingManage)]
+[RequirePermission(Permissions.Settings.BrandingManage), TenantWide]
 public sealed record UpdateBrandingCommand(string? LogoUrl, string PrimaryColor, string AccentColor, string SidebarColor, string? LoginBackgroundUrl, string? LoginTagline, string Theme)
     : ICommand;
 
@@ -571,7 +571,7 @@ internal sealed class GetTranslationOverridesHandler(IReadStore db, ITenantConte
     }
 }
 
-[RequirePermission(Permissions.Settings.Manage)]
+[RequirePermission(Permissions.Settings.Manage), TenantWide]
 public sealed record SaveTranslationOverridesCommand(string Language, IReadOnlyDictionary<string, string?> Values) : ICommand<int>;
 
 internal sealed class SaveTranslationOverridesHandler(IRepository<TranslationOverride> repo, ITenantContext tenant) : IRequestHandler<SaveTranslationOverridesCommand, int>

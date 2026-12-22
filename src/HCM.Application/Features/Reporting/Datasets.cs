@@ -17,7 +17,9 @@ public sealed record DatasetDefinition(string Code, string Name, string Module, 
     string? DefaultDateField = null)
 {
     private readonly Dictionary<string, DatasetField> _byName = Fields.ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase);
-    public DatasetField? Field(string name) => _byName.GetValueOrDefault(name);
+    /// <summary>Datasets with the employee columns (alias <c>e</c>) also offer every tenant dimension as <c>dim_CODE</c> and its parent value as <c>dimparent_CODE</c>.</summary>
+    public bool HasEmployeeColumns => _byName.ContainsKey("employeeNumber");
+    public DatasetField? Field(string name) => _byName.GetValueOrDefault(name) ?? (HasEmployeeColumns ? DatasetCatalog.DimensionField(name) : null);
 }
 
 public static class DatasetCatalog
@@ -30,7 +32,34 @@ public static class DatasetCatalog
         LEFT JOIN Positions pos ON pos.Id = e.PositionId
         LEFT JOIN CostCenters cc ON cc.Id = e.CostCenterId
         LEFT JOIN Employees mgr ON mgr.Id = e.ManagerId
+        LEFT JOIN Employees fmgr ON fmgr.Id = e.FunctionalManagerId
+        LEFT JOIN Departments d2 ON d2.Id = d.ParentId
+        LEFT JOIN Departments d3 ON d3.Id = d2.ParentId
+        LEFT JOIN Departments d4 ON d4.Id = d3.ParentId
+        LEFT JOIN Departments d5 ON d5.Id = d4.ParentId
+        LEFT JOIN LegalEntities le2 ON le2.Id = le.ParentId
+        LEFT JOIN LegalEntities le3 ON le3.Id = le2.ParentId
+        LEFT JOIN LegalEntities le4 ON le4.Id = le3.ParentId
         """;
+
+    /// <summary>The most specific region listing the employee's country, and the region above it.</summary>
+    private const string RegionSql = "(SELECT MAX(JSON_VALUE(rg.Name, '$.en')) FROM Regions rg WHERE rg.TenantId = e.TenantId AND rg.IsDeleted = 0 AND rg.IsActive = 1 AND rg.CountryCodes LIKE CONCAT('%\"', e.CountryCode, '\"%'))";
+    private const string RegionGroupSql = "(SELECT MAX(JSON_VALUE(rgp.Name, '$.en')) FROM Regions rg JOIN Regions rgp ON rgp.Id = rg.ParentId WHERE rg.TenantId = e.TenantId AND rg.IsDeleted = 0 AND rg.IsActive = 1 AND rg.CountryCodes LIKE CONCAT('%\"', e.CountryCode, '\"%'))";
+
+    private static readonly System.Text.RegularExpressions.Regex DimensionFieldName = new("^(dim|dimparent)_([A-Za-z][A-Za-z0-9_]{0,29})$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>A tenant dimension as a report field: <c>dim_BU</c> is the employee's business unit, <c>dimparent_BU</c> the value above it (roll-up).</summary>
+    public static DatasetField? DimensionField(string name)
+    {
+        var m = DimensionFieldName.Match(name);
+        if (!m.Success) return null;
+        var code = m.Groups[2].Value.ToUpperInvariant(); // letters, digits and '_' only: safe inside the literal
+        var valueAlias = m.Groups[1].Value == "dim" ? "dv" : "dvp";
+        var join = valueAlias == "dvp" ? " JOIN DimensionValues dvp ON dvp.Id = dv.ParentId" : "";
+        var sql = $"(SELECT MAX(JSON_VALUE({valueAlias}.Name, '$.en')) FROM EmployeeDimensionValues edv JOIN DimensionValues dv ON dv.Id = edv.DimensionValueId{join} "
+            + $"JOIN Dimensions dm ON dm.Id = edv.DimensionId WHERE edv.EmployeeId = e.Id AND edv.IsDeleted = 0 AND dm.Code = '{code}')";
+        return new DatasetField(name, m.Groups[1].Value == "dim" ? code : $"{code} (parent)", FieldType.String, sql);
+    }
 
     private static IEnumerable<DatasetField> EmployeeFields() =>
     [
@@ -44,6 +73,13 @@ public static class DatasetCatalog
         new("costCenter", "Cost center", FieldType.String, "cc.Name"),
         new("jobTitle", "Job title", FieldType.String, "e.JobTitle"),
         new("manager", "Manager", FieldType.String, "mgr.DisplayName"),
+        new("functionalManager", "Functional manager", FieldType.String, "fmgr.DisplayName"),
+        new("parentDepartment", "Parent department", FieldType.String, "COALESCE(d2.Name, d.Name)"),
+        new("topDepartment", "Top-level department", FieldType.String, "COALESCE(d5.Name, d4.Name, d3.Name, d2.Name, d.Name)"),
+        new("parentLegalEntity", "Parent company", FieldType.String, "COALESCE(le2.Name, le.Name)"),
+        new("groupCompany", "Group company", FieldType.String, "COALESCE(le4.Name, le3.Name, le2.Name, le.Name)"),
+        new("region", "Region", FieldType.String, RegionSql),
+        new("regionGroup", "Region group", FieldType.String, $"COALESCE({RegionGroupSql}, {RegionSql})"),
         new("country", "Work country", FieldType.String, "e.CountryCode", Lookup: "COUNTRY"),
         new("nationality", "Nationality", FieldType.String, "e.Nationality", Lookup: "COUNTRY"),
         new("gender", "Gender", FieldType.String, "e.Gender"),
@@ -89,6 +125,43 @@ public static class DatasetCatalog
                 new("headcount", "Headcount", FieldType.Number, "1", Groupable: false),
                 new("hasUser", "Has login", FieldType.Boolean, "CASE WHEN e.UserId IS NULL THEN 0 ELSE 1 END"),
             ]), "hireDate"),
+
+        // One row per job record: filter "Effective from" on or before a date and "Effective until" on or after it to see the organisation as at that date.
+        new("org_history", "Organisation history", Modules.Employees, Permissions.Employees.View,
+            """
+            FROM JobAssignments ja JOIN Employees e ON e.Id = ja.EmployeeId
+            LEFT JOIN Departments d ON d.Id = ja.DepartmentId
+            LEFT JOIN Departments d2 ON d2.Id = d.ParentId
+            LEFT JOIN LegalEntities le ON le.Id = ja.LegalEntityId
+            LEFT JOIN LegalEntities le2 ON le2.Id = le.ParentId
+            LEFT JOIN Branches b ON b.Id = ja.BranchId
+            LEFT JOIN Grades g ON g.Id = ja.GradeId
+            LEFT JOIN Positions pos ON pos.Id = ja.PositionId
+            LEFT JOIN CostCenters cc ON cc.Id = ja.CostCenterId
+            LEFT JOIN Employees mgr ON mgr.Id = ja.ManagerId
+            LEFT JOIN Employees fmgr ON fmgr.Id = ja.FunctionalManagerId
+            WHERE ja.TenantId = @TenantId AND ja.IsDeleted = 0 AND e.IsDeleted = 0
+            """, "ja.EmployeeId",
+            [
+                new("employeeNumber", "Employee #", FieldType.String, "e.EmployeeNumber"),
+                new("employeeName", "Employee", FieldType.String, "e.DisplayName"),
+                new("effectiveFrom", "Effective from", FieldType.Date, "ja.EffectiveFrom"),
+                new("effectiveUntil", "Effective until", FieldType.Date, "COALESCE(ja.EffectiveTo, CAST('9999-12-31' AS date))"),
+                new("reason", "Change reason", FieldType.String, "ja.Reason"),
+                new("jobTitle", "Job title", FieldType.String, "ja.JobTitle"),
+                new("department", "Department", FieldType.String, "d.Name"),
+                new("parentDepartment", "Parent department", FieldType.String, "COALESCE(d2.Name, d.Name)"),
+                new("legalEntity", "Legal entity", FieldType.String, "le.Name"),
+                new("parentLegalEntity", "Parent company", FieldType.String, "COALESCE(le2.Name, le.Name)"),
+                new("branch", "Branch", FieldType.String, "b.Name"),
+                new("grade", "Grade", FieldType.String, "g.Name"),
+                new("position", "Position", FieldType.String, "JSON_VALUE(pos.Title, '$.en')"),
+                new("costCenter", "Cost center", FieldType.String, "cc.Name"),
+                new("manager", "Manager", FieldType.String, "mgr.DisplayName"),
+                new("functionalManager", "Functional manager", FieldType.String, "fmgr.DisplayName"),
+                new("country", "Work country", FieldType.String, "le.CountryCode", Lookup: "COUNTRY"),
+                new("headcount", "Headcount", FieldType.Number, "1", Groupable: false),
+            ], "effectiveFrom"),
 
         new("leave_requests", "Leave requests", Modules.Leave, Permissions.Leave.RequestView,
             $"FROM LeaveRequests lr JOIN LeaveTypes lt ON lt.Id = lr.LeaveTypeId JOIN Employees e ON e.Id = lr.EmployeeId {EmployeeJoins} WHERE lr.TenantId = @TenantId AND lr.IsDeleted = 0",

@@ -87,10 +87,54 @@ public sealed class SaveSettingValueValidator : AbstractValidator<SaveSettingVal
     }
 }
 
-internal sealed class SaveSettingValueHandler(IRepository<SettingValue> repo, IReadStore db, ITenantContext tenant, ISettingsResolver resolver) : IRequestHandler<SaveSettingValueCommand, Guid>
+/// <summary>A setting value for a legal entity, branch, department, country or employee may only be changed by users whose access reaches it.</summary>
+internal static class SettingScopeAccess
+{
+    public static async Task EnsureAsync(IAccessService access, IReadStore db, SettingScope scope, string? value, CancellationToken ct)
+    {
+        string[] permissions = [Permissions.Settings.Manage];
+        Guid? id = Guid.TryParse(value, out var g) ? g : null;
+        switch (scope)
+        {
+            case SettingScope.LegalEntity:
+                await access.EnsureLegalEntityAsync(id ?? throw new DomainException("A legal entity id is required.", "scope_value"), permissions, ct);
+                break;
+            case SettingScope.Branch:
+                await access.EnsureLegalEntityAsync(await db.Query<Domain.Organization.Branch>().Where(b => b.Id == id).Select(b => (Guid?)b.LegalEntityId).FirstOrDefaultAsync(ct)
+                    ?? throw new NotFoundException("Branch", value ?? ""), permissions, ct);
+                break;
+            case SettingScope.Department:
+                await access.EnsureLegalEntityAsync(await db.Query<Domain.Organization.Department>().Where(d => d.Id == id).Select(d => (Guid?)d.LegalEntityId).FirstOrDefaultAsync(ct)
+                    ?? throw new NotFoundException("Department", value ?? ""), permissions, ct);
+                break;
+            case SettingScope.Country:
+            {
+                var code = value?.Trim().ToUpperInvariant();
+                var entities = await db.Query<Domain.Organization.LegalEntity>().Where(l => l.CountryCode == code).Select(l => l.Id).ToListAsync(ct);
+                try
+                {
+                    foreach (var entity in entities) await access.EnsureLegalEntityAsync(entity, permissions, ct);
+                    if (entities.Count == 0) await access.EnsureLegalEntityAsync(null, permissions, ct);
+                }
+                catch (ForbiddenException) { throw new ForbiddenException("A country-level setting needs access to every legal entity in that country."); }
+                break;
+            }
+            case SettingScope.Employee:
+                await access.EnsureCanAccessEmployeeAsync(id ?? throw new DomainException("An employee id is required.", "scope_value"), Permissions.Settings.Manage, ct);
+                break;
+            default:
+                await access.EnsureLegalEntityAsync(null, permissions, ct);
+                break;
+        }
+    }
+}
+
+internal sealed class SaveSettingValueHandler(IRepository<SettingValue> repo, IReadStore db, ITenantContext tenant, ISettingsResolver resolver, IAccessService access)
+    : IRequestHandler<SaveSettingValueCommand, Guid>
 {
     public async Task<Guid> Handle(SaveSettingValueCommand c, CancellationToken ct)
     {
+        await SettingScopeAccess.EnsureAsync(access, db, c.Scope, c.ScopeValue, ct);
         var def = await db.Query<SettingDefinition>().FirstOrDefaultAsync(d => d.Key == c.Key, ct) ?? throw new NotFoundException("SettingDefinition", c.Key);
         if (!def.AllowsScope(c.Scope)) throw new DomainException($"Setting {c.Key} cannot be set at {c.Scope} level (allowed {def.LowestScope}–{def.HighestScope}).", "scope_not_allowed");
         var tenantId = tenant.RequireTenantId();
@@ -117,12 +161,13 @@ internal sealed class SaveSettingValueHandler(IRepository<SettingValue> repo, IR
 [RequirePermission(Permissions.Settings.Manage)]
 public sealed record DeleteSettingValueCommand(Guid Id) : ICommand;
 
-internal sealed class DeleteSettingValueHandler(IRepository<SettingValue> repo, ISettingsResolver resolver) : IRequestHandler<DeleteSettingValueCommand>
+internal sealed class DeleteSettingValueHandler(IRepository<SettingValue> repo, ISettingsResolver resolver, IAccessService access, IReadStore db) : IRequestHandler<DeleteSettingValueCommand>
 {
     public async Task Handle(DeleteSettingValueCommand c, CancellationToken ct)
     {
         var v = await repo.GetRequiredAsync(c.Id, ct);
         if (v.TenantId is null) throw new ForbiddenException("System values cannot be deleted.");
+        await SettingScopeAccess.EnsureAsync(access, db, v.Scope, v.ScopeValue, ct);
         repo.Remove(v);
         await resolver.InvalidateAsync(v.Key, ct);
     }
@@ -170,7 +215,7 @@ internal sealed class ExportConfigurationHandler(IReadStore db, ITenantContext t
 
 public sealed record ImportConfigurationResult(int Settings, int Menus, int Lookups, int Sequences, int Rules, int Templates, int Translations, int Forms);
 
-[RequirePermission(Permissions.Settings.Import)]
+[RequirePermission(Permissions.Settings.Import), TenantWide]
 public sealed record ImportConfigurationCommand(ConfigurationPackage Package, bool Overwrite) : ICommand<ImportConfigurationResult>;
 
 internal sealed class ImportConfigurationHandler(

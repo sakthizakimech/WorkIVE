@@ -20,10 +20,33 @@ public sealed record PayrollCalculationContext(
     decimal YearToDateTaxPaid,
     string StatutoryJson,
     string? StateCode,
-    EmployeeTaxData? Tax = null)
+    EmployeeTaxData? Tax = null,
+    StatutoryProfile? Profile = null,
+    IReadOnlyList<AbsenceSpan>? Absences = null,
+    decimal? ContractualMonthlyGross = null)
 {
     public EmployeeTaxData TaxData => Tax ?? EmployeeTaxData.Default;
+    public StatutoryProfile StatutoryProfile => Profile ?? StatutoryProfile.Default;
+    public IReadOnlyList<AbsenceSpan> AbsenceSpans => Absences ?? [];
+
+    /// <summary>Date the employee first joined the national social-security scheme: the recorded date, else the hire date.</summary>
+    public DateOnly SchemeRegistrationDate => StatutoryProfile.PensionRegistrationDate ?? HireDate;
 }
+
+/// <summary>Per-employee statutory details that are not tax elections: scheme registration date and Singapore fund and pass.</summary>
+public sealed record StatutoryProfile(DateOnly? PensionRegistrationDate, SgShgFund SgShgFund, SgPassType SgPassType)
+{
+    public static readonly StatutoryProfile Default = new(null, SgShgFund.None, SgPassType.None);
+}
+
+/// <summary>An approved leave request overlapping the period: its leave type code, whether the type is paid, and its dates and days.</summary>
+public sealed record AbsenceSpan(string LeaveCode, bool IsPaid, DateOnly Start, DateOnly End, decimal Days);
+
+/// <summary>Singapore Self-Help Group fund the employee contributes to through payroll (by community; employees may opt out).</summary>
+public enum SgShgFund { None = 0, Cdac = 1, Mbmf = 2, Sinda = 3, Ecf = 4 }
+
+/// <summary>Singapore work pass: S Pass and Work Permit holders attract the employer's foreign worker levy.</summary>
+public enum SgPassType { None = 0, EmploymentPass = 1, SPass = 2, WorkPermit = 3 }
 
 public sealed record StatutoryLine(string Code, string Name, PayComponentType Type, decimal Amount, string? Note = null);
 

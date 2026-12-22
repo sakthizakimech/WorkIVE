@@ -150,6 +150,8 @@ public sealed class JobAssignment : TenantEntity, IEffectiveDated
         ManagerId = details.ManagerId;
         CostCenterId = details.CostCenterId;
         JobTitle = details.JobTitle;
+        FunctionalManagerId = details.FunctionalManagerId;
+        DimensionValues = details.Dimensions?.Values.ToList() ?? [];
         EffectiveFrom = from;
         Reason = reason;
         Notes = notes;
@@ -164,6 +166,11 @@ public sealed class JobAssignment : TenantEntity, IEffectiveDated
     public Guid? ManagerId { get; private set; }
     public Guid? CostCenterId { get; private set; }
     public string JobTitle { get; private set; } = default!;
+    public Guid? FunctionalManagerId { get; private set; }
+    /// <summary>Dimension values held during this assignment (for reporting as at a date).</summary>
+    public List<Guid> DimensionValues { get; private set; } = [];
+
+    internal void SetDimensionValues(IEnumerable<Guid> values) => DimensionValues = values.ToList();
     public DateOnly EffectiveFrom { get; private set; }
     public DateOnly? EffectiveTo { get; private set; }
     public JobChangeReason Reason { get; private set; }
@@ -174,7 +181,21 @@ public sealed class JobAssignment : TenantEntity, IEffectiveDated
 
 public sealed record JobDetails(
     Guid LegalEntityId, Guid? BranchId, Guid DepartmentId, Guid? TeamId, Guid? PositionId, Guid? GradeId,
-    Guid? ManagerId, Guid? CostCenterId, string JobTitle);
+    Guid? ManagerId, Guid? CostCenterId, string JobTitle,
+    Guid? FunctionalManagerId = null,
+    /// <summary>One value per dimension, keyed by dimension. Null keeps the current values.</summary>
+    IReadOnlyDictionary<Guid, Guid>? Dimensions = null);
+
+/// <summary>The employee's current value of a dimension (mirrors the current job record, for filtering and access).</summary>
+public sealed class EmployeeDimensionValue : TenantEntity
+{
+    private EmployeeDimensionValue() { }
+    internal EmployeeDimensionValue(Guid tenantId, Guid dimensionId, Guid valueId) { TenantId = tenantId; DimensionId = dimensionId; DimensionValueId = valueId; }
+    public Guid EmployeeId { get; private set; }
+    public Guid DimensionId { get; private set; }
+    public Guid DimensionValueId { get; private set; }
+    internal void Change(Guid valueId) => DimensionValueId = valueId;
+}
 
 public sealed class SalaryComponentAmount : TenantEntity
 {

@@ -17,6 +17,11 @@ public interface ICurrentUser
     /// <summary>True when the caller authenticated with an API key rather than as a person.</summary>
     bool IsApiClient => false;
     string? IpAddress { get; }
+    /// <summary>
+    /// Company chosen in the top-bar switcher (X-Legal-Entity): lists and dashboards show only it and the companies below it.
+    /// A view filter, never a grant: it narrows what the user may see and is ignored by background work.
+    /// </summary>
+    Guid? SelectedLegalEntityId => null;
     Guid RequireUserId() => UserId ?? throw new UnauthorizedAccessException("Authentication required.");
     Guid RequireEmployeeId() => EmployeeId ?? throw new Domain.Common.DomainException("Your user account is not linked to an employee record.", "no_employee");
     /// <summary>Runs subsequent work as another user (background jobs acting on behalf of the requester). Dispose to restore.</summary>

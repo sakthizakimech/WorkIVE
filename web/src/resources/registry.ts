@@ -10,6 +10,12 @@ const parseJson = (v: unknown, fallback: unknown = null) => {
   try { return JSON.parse(v) } catch { return fallback }
 }
 const active: FieldDef = { key: 'isActive', type: 'bool', default: true }
+/** Empty "applies to" lists mean everywhere. */
+const appliesTo = (m: Model): Model => ({ ...m, legalEntityIds: m.legalEntityIds ?? [], regionIds: m.regionIds ?? [], countryCodes: m.countryCodes ?? [] })
+const gratuityBody = (m: Model): Model => {
+  const { slabsJson, resignationJson, ...rest } = m
+  return { ...rest, baseComponents: m.baseComponents ?? [], slabs: parseJson(slabsJson, []), resignationFactors: parseJson(resignationJson, []) }
+}
 const orgDelete = (type: string) => ({ path: (r: Model) => `/organization/${type}/${r.id}` })
 const address = (m: Model) => ({ line1: m.addressLine1 ?? null, line2: null, city: m.addressCity ?? null, state: null, postalCode: null, countryCode: m.addressCountry ?? null })
 const addressFields: FieldDef[] = [
@@ -25,6 +31,7 @@ export const resources: Record<string, ResourceConfig> = {
     columns: [{ key: 'code' }, { key: 'name' }, { key: 'countryCode' }, { key: 'baseCurrency' }, { key: 'timeZone' }, { key: 'isActive', type: 'bool' }],
     form: [
       { key: 'code', required: true }, { key: 'name', required: true }, { key: 'countryCode', type: 'select', options: 'countries', required: true },
+      { key: 'parentId', label: 'fields.parentLegalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.parentLegalEntity' },
       { key: 'baseCurrency', type: 'select', options: 'currencies', required: true }, { key: 'timeZone', type: 'select', options: 'timeZones', required: true },
       { key: 'registrationNumber' }, { key: 'taxNumber' }, ...addressFields, { key: 'employerBankId', hint: 'hints.employerBankId' }, { key: 'payerBankRoutingCode' }, { key: 'payerIban' }, active
     ],
@@ -86,12 +93,53 @@ export const resources: Record<string, ResourceConfig> = {
   positions: {
     title: 'org.positions', icon: 'pi pi-id-card', manage: [P.Organization.Manage], invalidates: ['positions'],
     list: { path: '/organization/positions' },
-    columns: [{ key: 'code' }, { key: 'title', type: 'localized' }, { key: 'headcount', type: 'number' }, { key: 'filled', type: 'number' }, { key: 'isActive', type: 'bool' }],
+    filters: [{ key: 'departmentId', type: 'select', options: 'departments' }, { key: 'vacantOnly', type: 'bool' }],
+    columns: [{ key: 'code' }, { key: 'title', type: 'localized' }, { key: 'headcount', type: 'number' }, { key: 'filled', type: 'number' }, { key: 'vacant', type: 'number' }, { key: 'isActive', type: 'bool' }],
     form: [
       { key: 'code', required: true }, { key: 'title', type: 'localized', required: true }, { key: 'departmentId', type: 'select', options: 'departments', required: true },
       { key: 'gradeId', type: 'select', options: 'grades' }, { key: 'reportsToPositionId', type: 'select', options: 'positions' }, { key: 'headcount', type: 'number', min: 0, default: 1 }, active
     ],
     remove: orgDelete('Position')
+  },
+  dimensions: {
+    title: 'org.dimensions', icon: 'pi pi-th-large', manage: [P.Organization.Manage], invalidates: ['dimensions', 'dimensionValues'],
+    list: { path: '/organization/dimensions', query: { includeInactive: true } },
+    columns: [{ key: 'code' }, { key: 'name', type: 'localized' }, { key: 'order', type: 'number' }, { key: 'isRequired', type: 'bool' }, { key: 'inJournal', type: 'bool' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', type: 'localized', required: true }, { key: 'description', type: 'textarea', span: 2 },
+      { key: 'order', type: 'number', min: 0, default: 0 }, { key: 'isRequired', type: 'bool', hint: 'hints.dimensionRequired' }, { key: 'inJournal', type: 'bool', default: true, hint: 'hints.dimensionInJournal' },
+      { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, active
+    ],
+    create: { toBody: appliesTo },
+    remove: { path: r => `/organization/dimension-items/Dimension/${r.id}` }
+  },
+  dimensionValues: {
+    title: 'org.dimensionValues', icon: 'pi pi-list', manage: [P.Organization.Manage], invalidates: ['dimensionValues'],
+    list: { path: '/organization/dimensions/values' },
+    filters: [{ key: 'dimensionId', type: 'select', options: 'dimensions' }],
+    searchable: true,
+    columns: [{ key: 'dimensionName', type: 'localized', label: 'fields.dimensionId' }, { key: 'code' }, { key: 'name', type: 'localized' }, { key: 'externalCode' }, { key: 'employeeCount', type: 'number' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'dimensionId', type: 'select', options: 'dimensions', required: true, disabledWhen: (_m, e) => e }, { key: 'code', required: true, disabledWhen: (_m, e) => e },
+      { key: 'name', type: 'localized', required: true },
+      { key: 'parentId', type: 'select', dependsOn: 'dimensionId', options: async (m?: Model) => (m?.dimensionId ? (await http.get<Model[]>('/organization/dimensions/values', { dimensionId: m.dimensionId })).filter(v => v.id !== m.id).map(v => ({ value: v.id, label: `${loc(v.name)} (${v.code})` })) : []) },
+      { key: 'externalCode', hint: 'hints.externalCode' },
+      { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, active
+    ],
+    create: { toBody: appliesTo },
+    remove: { path: r => `/organization/dimension-items/Value/${r.id}` }
+  },
+  regions: {
+    title: 'org.regions', icon: 'pi pi-map', manage: [P.Organization.Manage], invalidates: ['regions'],
+    list: { path: '/organization/regions' },
+    columns: [{ key: 'code' }, { key: 'name', type: 'localized' }, { key: 'countryCodes', type: 'tags' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', type: 'localized', required: true },
+      { key: 'parentId', label: 'fields.parentRegionId', type: 'select', options: 'regions' },
+      { key: 'countryCodes', type: 'multiselect', options: 'countries', span: 2 }, active
+    ],
+    create: { toBody: m => ({ ...m, countryCodes: m.countryCodes ?? [] }) },
+    remove: { path: r => `/organization/dimension-items/Region/${r.id}` }
   },
   countries: {
     title: 'org.countries', icon: 'pi pi-globe', manage: [P.Organization.Manage], invalidates: ['countries'],
@@ -113,9 +161,9 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'entityType', type: 'select', options: [{ value: 'Employee', label: 'Employee' }, { value: 'Asset', label: 'Asset' }], default: 'Employee', required: true },
       { key: 'key', required: true }, { key: 'label', type: 'localized', required: true }, { key: 'fieldType', type: 'select', options: 'enum:CustomFieldType', default: 'Text', required: true },
       { key: 'section', default: 'Additional' }, { key: 'order', type: 'number', default: 0 }, { key: 'lookupTypeCode', type: 'select', options: 'lookupTypes', showWhen: m => m.fieldType === 'Lookup' || m.fieldType === 'MultiSelect' },
-      { key: 'validationRegex' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, { key: 'isRequired', type: 'bool' }, { key: 'isSensitive', type: 'bool' }, active
+      { key: 'validationRegex' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'isRequired', type: 'bool' }, { key: 'isSensitive', type: 'bool' }, active
     ],
-    create: { toBody: m => ({ ...m, options: [] }) },
+    create: { toBody: m => ({ ...appliesTo(m), options: [] }) },
     update: { toBody: (m, r) => ({ ...m, id: r.id, options: r.options ?? [] }) },
     remove: { path: r => `/organization/custom-fields/${r.id}` }
   },
@@ -196,6 +244,63 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'countsForSocialSecurity', type: 'bool' }, { key: 'showOnPayslip', type: 'bool', default: true }, active
     ],
     remove: { path: r => `/payroll/components/${r.id}`, visible: r => !r.isSystem }
+  },
+  glMappings: {
+    title: 'payroll.glMappings', subtitle: 'payroll.glMappingsHint', icon: 'pi pi-book', manage: [P.Payroll.ComponentManage],
+    list: { path: '/payroll/gl-mappings' },
+    columns: [{ key: 'legalEntityName', label: 'fields.legalEntityId', format: r => (r.legalEntityName as string) ?? '—' }, { key: 'kind', type: 'enum', enumName: 'GlAccountKind' }, { key: 'componentCode', format: r => (r.componentCode as string) ?? '—' }, { key: 'account' }],
+    form: [
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.glEntity', disabledWhen: (_m, e) => e },
+      { key: 'kind', type: 'select', options: 'enum:GlAccountKind', required: true, default: 'Expense', disabledWhen: (_m, e) => e },
+      { key: 'componentCode', type: 'select', options: 'payComponents', hint: 'hints.glComponent', showWhen: m => m.kind !== 'NetPayable', disabledWhen: (_m, e) => e },
+      { key: 'account', required: true }
+    ],
+    remove: { path: r => `/payroll/gl-mappings/${r.id}` }
+  },
+  gratuityRules: {
+    title: 'payroll.gratuityRules', subtitle: 'payroll.gratuityRulesHint', icon: 'pi pi-briefcase', manage: [P.Payroll.ComponentManage], formWidth: '52rem',
+    list: { path: '/payroll/gratuity-rules' },
+    columns: [{ key: 'code' }, { key: 'name' }, { key: 'countryCode' }, { key: 'legalEntityName', label: 'fields.legalEntityId', format: r => (r.legalEntityName as string) ?? '—' },
+      { key: 'effectiveFrom', type: 'date' }, { key: 'slabs', label: 'fields.gratuitySlabs', format: r => (r.slabs as Model[]).map(x => `${x.fromYears}y: ${x.daysPerYear}d`).join(', ') }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'code', required: true, disabledWhen: (_m, e) => e }, { key: 'name', required: true },
+      { key: 'countryCode', type: 'select', options: 'countries', required: true, disabledWhen: (_m, e) => e },
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.statutoryCompany', disabledWhen: (_m, e) => e },
+      { key: 'effectiveFrom', type: 'date', required: true }, { key: 'dayBasis', type: 'select', options: 'enum:GratuityDayBasis', default: 'Calendar365', required: true },
+      { key: 'baseComponents', type: 'multiselect', options: 'payComponents', hint: 'hints.gratuityBase', span: 2 },
+      { key: 'minServiceYears', type: 'decimal', min: 0, default: 1 }, { key: 'capMonths', type: 'decimal', min: 0, hint: 'hints.gratuityCap' },
+      { key: 'slabsJson', label: 'fields.gratuitySlabs', type: 'json', span: 2, required: true, default: '[{"fromYears":0,"daysPerYear":21},{"fromYears":5,"daysPerYear":30}]', hint: 'hints.gratuitySlabs' },
+      { key: 'resignationJson', label: 'fields.resignationFactors', type: 'json', span: 2, default: '[]', hint: 'hints.resignationFactors' },
+      { key: 'excludeUnpaidLeave', type: 'bool', default: true }, active
+    ],
+    create: { toBody: m => gratuityBody(m) },
+    update: { fromRow: r => ({ ...r, slabsJson: JSON.stringify(r.slabs), resignationJson: JSON.stringify(r.resignationFactors) }), toBody: (m, r) => ({ ...gratuityBody(m), id: r.id }) },
+    remove: { path: r => `/payroll/gratuity-rules/${r.id}` }
+  },
+  gratuityOpenings: {
+    title: 'payroll.gratuityOpenings', subtitle: 'payroll.gratuityOpeningsHint', icon: 'pi pi-wallet', manage: [P.Payroll.SettlementManage],
+    list: { path: '/payroll/gratuity-openings' }, searchable: true,
+    columns: [{ key: 'employeeNumber' }, { key: 'employeeName', label: 'fields.employee' }, { key: 'asOfDate', type: 'date' }, { key: 'accruedAmount', type: 'number' },
+      { key: 'alreadyPaid', type: 'number' }, { key: 'serviceFrom', type: 'date' }, { key: 'notes' }],
+    form: [
+      { key: 'employeeId', type: 'employee', required: true, span: 2, disabledWhen: (_m, e) => e }, { key: 'asOfDate', type: 'date', required: true },
+      { key: 'serviceFrom', type: 'date', hint: 'hints.gratuityServiceFrom' }, { key: 'accruedAmount', type: 'decimal', min: 0, default: 0, hint: 'hints.gratuityAccrued' },
+      { key: 'alreadyPaid', type: 'decimal', min: 0, default: 0, hint: 'hints.gratuityPaid' }, { key: 'notes', span: 2 }
+    ],
+    update: { toBody: m => m },
+    remove: { path: r => `/payroll/gratuity-openings/${r.id}` }
+  },
+  statutoryRules: {
+    title: 'payroll.statutoryRules', subtitle: 'payroll.statutoryRulesHint', icon: 'pi pi-percentage', manage: [P.Payroll.ComponentManage],
+    list: { path: '/payroll/statutory-rules' },
+    columns: [{ key: 'countryCode' }, { key: 'legalEntityName', label: 'fields.legalEntityId', format: r => (r.legalEntityName as string) ?? '—' }, { key: 'effectiveFrom', type: 'date' }, { key: 'notes' }],
+    form: [
+      { key: 'countryCode', type: 'select', options: 'countries', required: true, disabledWhen: (_m, e) => e },
+      { key: 'legalEntityId', type: 'select', options: 'legalEntities', hint: 'hints.statutoryCompany', disabledWhen: (_m, e) => e },
+      { key: 'effectiveFrom', type: 'date', required: true }, { key: 'notes' },
+      { key: 'json', label: 'fields.statutoryRulesJson', type: 'json', default: '{}', span: 2, hint: 'hints.statutoryJson' }
+    ],
+    remove: { path: r => `/payroll/statutory-rules/${r.id}` }
   },
   loans: {
     title: 'payroll.loans', icon: 'pi pi-money-bill', manage: [P.Payroll.LoanManage],

@@ -1,3 +1,5 @@
+import { http } from '@/api/http'
+import { loc } from '@/utils/format'
 import type { FieldDef, Model } from './types'
 
 /** Field sets shared by the employee record and self-service profile. */
@@ -40,9 +42,33 @@ export const jobFields: FieldDef[] = [
   { key: 'legalEntityId', type: 'select', options: 'legalEntities', required: true }, { key: 'branchId', type: 'select', options: 'branches' },
   { key: 'departmentId', type: 'select', options: 'departments', required: true }, { key: 'teamId', type: 'select', options: 'teams' },
   { key: 'positionId', type: 'select', options: 'positions' }, { key: 'gradeId', type: 'select', options: 'grades' },
-  { key: 'managerId', type: 'employee' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
+  { key: 'managerId', type: 'employee' }, { key: 'functionalManagerId', type: 'employee', hint: 'hints.functionalManager' }, { key: 'costCenterId', type: 'select', options: 'costCenters' },
   { key: 'jobTitle', required: true, span: 2 }, { key: 'notes', type: 'textarea' }, { key: 'requireApproval', type: 'bool' }
 ]
+
+interface DimensionDef { id: string; code: string; name: Record<string, string>; isRequired: boolean; values: { id: string; code: string; name: Record<string, string> }[] }
+
+/** One select per active dimension, keyed `dim:<dimensionId>`. */
+/** The dimensions (and values) that apply to a company; all of them when no company is given. */
+export async function dimensionFieldDefs(legalEntityId?: string | null): Promise<FieldDef[]> {
+  const dims = await http.get<DimensionDef[]>('/organization/dimensions', legalEntityId ? { legalEntityId } : undefined).catch(() => [] as DimensionDef[])
+  return dims.map(d => ({
+    key: `dim:${d.id}`, label: loc(d.name), type: 'select' as const, required: d.isRequired,
+    options: d.values.map(v => ({ value: v.id, label: `${loc(v.name)} (${v.code})` }))
+  }))
+}
+export const dimensionModel = (values: Record<string, string> | null | undefined): Model =>
+  Object.fromEntries(Object.entries(values ?? {}).map(([k, v]) => [`dim:${k}`, v]))
+/** Dimension values of a form model as the API's dimensionId → valueId map; the `dim:` keys are removed from the body. */
+export function withDimensions(m: Model): Model {
+  const body: Model = {}
+  const dimensions: Record<string, string> = {}
+  for (const [k, v] of Object.entries(m)) {
+    if (!k.startsWith('dim:')) body[k] = v
+    else if (v) dimensions[k.slice(4)] = String(v)
+  }
+  return { ...body, dimensions }
+}
 
 export interface CustomFieldDef { key: string; label: Record<string, string>; fieldType: string; isRequired: boolean; isActive: boolean; order: number; options: { value: string; label: Record<string, string> | string }[]; lookupTypeCode: string | null; countryCodes: string[] }
 const CF_TYPES: Record<string, FieldDef['type']> = { Text: 'text', TextArea: 'textarea', Number: 'number', Decimal: 'decimal', Date: 'date', Boolean: 'bool', Lookup: 'select', MultiSelect: 'multiselect', File: 'file', Email: 'email', Phone: 'text' }

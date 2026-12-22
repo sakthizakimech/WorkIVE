@@ -12,7 +12,7 @@ namespace HCM.Application.Features.Employees;
 
 /// <summary>Applies an employee change request once its workflow is approved (same transaction as the approval).</summary>
 internal sealed class ApplyEmployeeChangeHandler(
-    IRepository<EmployeeChangeRequest> changes, IRepository<Employee> employees, IReadStore db, ICustomFieldValidator customFields, IClock clock,
+    IRepository<EmployeeChangeRequest> changes, IRepository<Employee> employees, IReadStore db, ICustomFieldValidator customFields, IClock clock, ISettingsProvider<EmployeeSettings> settings,
     INotificationService notifications, IUserDirectory users, ILogger<ApplyEmployeeChangeHandler> logger)
     : INotificationHandler<DomainEventNotification<EmployeeChangeApproved>>
 {
@@ -33,7 +33,7 @@ internal sealed class ApplyEmployeeChangeHandler(
                 break;
             case EmployeeChangeType.Transfer:
             case EmployeeChangeType.Promotion:
-                await JobChangeApplier.ApplyAsync(employee, Read<ChangeJobCommand>(request), db, ct);
+                await JobChangeApplier.ApplyAsync(employee, Read<ChangeJobCommand>(request), db, clock, settings, ct);
                 break;
             case EmployeeChangeType.SalaryChange:
                 var salary = Read<ChangeSalaryCommand>(request);

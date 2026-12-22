@@ -21,7 +21,7 @@ internal sealed class EmployeeWithDetailsSpec : Specification<Employee>
     public EmployeeWithDetailsSpec(Guid id) : base(e => e.Id == id)
     {
         Include(nameof(Employee.Dependents)); Include(nameof(Employee.Documents)); Include(nameof(Employee.BankAccounts)); Include(nameof(Employee.Contracts));
-        Include(nameof(Employee.JobHistory)); Include($"{nameof(Employee.SalaryHistory)}.{nameof(SalaryRecord.Components)}"); Include(nameof(Employee.Checklist));
+        Include(nameof(Employee.JobHistory)); Include(nameof(Employee.Dimensions)); Include($"{nameof(Employee.SalaryHistory)}.{nameof(SalaryRecord.Components)}"); Include(nameof(Employee.Checklist)); Include(nameof(Employee.SecondaryAssignments));
         SplitQuery();
     }
 }
@@ -35,7 +35,7 @@ public sealed record HireEmployeeCommand(
     DateOnly? DateOfBirth, Gender Gender, string? Nationality, DateOnly HireDate, EmploymentType EmploymentType, Guid LegalEntityId, Guid? BranchId,
     Guid DepartmentId, Guid? TeamId, Guid? PositionId, Guid? GradeId, Guid? ManagerId, Guid? CostCenterId, string JobTitle, int ProbationMonths,
     ContractType ContractType, DateOnly? ContractEndDate, int NoticePeriodDays, decimal WeeklyHours, string Currency, IReadOnlyList<SalaryLineInput> Salary,
-    string? CustomFieldsJson, bool CreateUserAccount = true) : ICommand<HireEmployeeResult>;
+    string? CustomFieldsJson, bool CreateUserAccount = true, Guid? FunctionalManagerId = null, Dictionary<Guid, Guid>? Dimensions = null) : ICommand<HireEmployeeResult>;
 
 public sealed record HireEmployeeResult(Guid EmployeeId, string EmployeeNumber, Guid? UserId, string? TemporaryPassword);
 
@@ -60,7 +60,7 @@ public sealed class HireEmployeeValidator : AbstractValidator<HireEmployeeComman
 
 internal sealed class HireEmployeeHandler(
     IRepository<Employee> employees, IReadStore db, ITenantContext tenant, IFeatureGate gate, INumberSequenceService sequences,
-    ICustomFieldValidator customFields, ISettingsProvider<EmployeeSettings> settings, IIdentityService identity) : IRequestHandler<HireEmployeeCommand, HireEmployeeResult>
+    ICustomFieldValidator customFields, ISettingsProvider<EmployeeSettings> settings, IIdentityService identity, IAccessService access) : IRequestHandler<HireEmployeeCommand, HireEmployeeResult>
 {
     public async Task<HireEmployeeResult> Handle(HireEmployeeCommand c, CancellationToken ct)
     {
@@ -82,20 +82,29 @@ internal sealed class HireEmployeeHandler(
         var number = string.IsNullOrWhiteSpace(c.EmployeeNumber) ? await sequences.NextAsync("EMPLOYEE", ct, le.Code) : c.EmployeeNumber.Trim();
         if (await employees.AnyAsync(e => e.EmployeeNumber == number, ct)) throw new ConflictException($"Employee number {number} already exists.");
 
-        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle);
+        if (c.FunctionalManagerId is not null && !await db.Query<Employee>().AnyAsync(e => e.Id == c.FunctionalManagerId && e.Status != EmploymentStatus.Terminated, ct))
+            throw new DomainException("Functional manager not found or inactive.", "invalid_manager");
+        var dimensions = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct, c.LegalEntityId);
+        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle,
+            c.FunctionalManagerId, dimensions);
         var employee = Employee.Hire(tenantId, number, new PersonName(c.FirstName, c.MiddleName, c.LastName, c.NativeFullName), c.WorkEmail, c.HireDate,
             c.EmploymentType, job, le.CountryCode, c.ProbationMonths, c.Gender, c.DateOfBirth, c.Nationality, c.MobilePhone);
-        employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", le.CountryCode, c.CustomFieldsJson, ct));
+        employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", le.CountryCode, c.CustomFieldsJson, ct, le.Id));
         employee.AddContract(await sequences.NextAsync("CONTRACT", ct, le.Code), c.ContractType, c.EmploymentType, c.HireDate, c.ContractEndDate,
             c.NoticePeriodDays, c.ProbationMonths, c.WeeklyHours, null);
         employee.ChangeSalary(c.Currency, c.HireDate, SalaryChangeReason.Hire, c.Salary.Select(s => (s.ComponentCode, s.Amount)));
 
         var cfg = await settings.GetAsync(new SettingContext(le.CountryCode, le.Id), ct);
+        await PositionControl.EnsureVacancyAsync(db, cfg, c.PositionId, null, ct);
         var order = 0;
         foreach (var task in cfg.DefaultOnboardingTasks)
             employee.AddChecklistItem(ChecklistKind.Onboarding, task, "HR", c.HireDate.AddDays(7 + order++), false);
 
+        // HR scoped to some entities, countries or departments may only hire into them.
+        await EmployeeScope.EnsureWithinAsync(access, employee, Permissions.Employees.Create, ct);
         await employees.AddAsync(employee, ct);
+        // The manager may now have their first report (implicit line-manager access) and reporting trees change.
+        if (c.ManagerId is not null || c.FunctionalManagerId is not null) await access.InvalidateAsync(tenantId, null, ct);
 
         CreatedUser? user = null;
         if (c.CreateUserAccount && cfg.AutoCreateUserOnHire)
@@ -161,7 +170,7 @@ internal static class PersonalInfoApplier
             c.MaritalStatus, c.Nationality, c.Religion, c.HomeAddress, c.EmergencyContactName, c.EmergencyContactPhone);
         employee.SetIdentifiers(c.NationalIdNumber ?? employee.NationalIdNumber, c.TaxIdNumber ?? employee.TaxIdNumber, c.SocialSecurityNumber ?? employee.SocialSecurityNumber);
         if (c.CustomFieldsJson is not null)
-            employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", employee.CountryCode, c.CustomFieldsJson, ct));
+            employee.SetCustomFields(await customFields.ValidateAndNormalizeAsync("Employee", employee.CountryCode, c.CustomFieldsJson, ct, employee.LegalEntityId));
     }
 }
 
@@ -297,9 +306,9 @@ public enum JobChangeKind { Transfer, Promotion }
 [RequirePermission(Permissions.Employees.Transfer, Permissions.Employees.Promote)]
 public sealed record ChangeJobCommand(Guid EmployeeId, JobChangeKind Kind, DateOnly EffectiveFrom, Guid LegalEntityId, Guid? BranchId, Guid DepartmentId, Guid? TeamId,
     Guid? PositionId, Guid? GradeId, Guid? ManagerId, Guid? CostCenterId, string JobTitle, string? Notes, IReadOnlyList<SalaryLineInput>? NewSalary, string? Currency,
-    bool RequireApproval = false) : ICommand<UpdateResult>;
+    bool RequireApproval = false, Guid? FunctionalManagerId = null, Dictionary<Guid, Guid>? Dimensions = null) : ICommand<UpdateResult>;
 
-internal sealed class ChangeJobHandler(IRepository<Employee> repo, IRepository<EmployeeChangeRequest> changes, IAccessService access, IReadStore db, ITenantContext tenant, IWorkflowEngine workflow) : IRequestHandler<ChangeJobCommand, UpdateResult>
+internal sealed class ChangeJobHandler(IRepository<Employee> repo, IRepository<EmployeeChangeRequest> changes, IAccessService access, IReadStore db, ITenantContext tenant, IWorkflowEngine workflow, IClock clock, ISettingsProvider<EmployeeSettings> settings) : IRequestHandler<ChangeJobCommand, UpdateResult>
 {
     public async Task<UpdateResult> Handle(ChangeJobCommand c, CancellationToken ct)
     {
@@ -315,22 +324,113 @@ internal sealed class ChangeJobHandler(IRepository<Employee> repo, IRepository<E
             await workflow.SubmitAsync(request, $"{c.Kind} – {e.DisplayName}", c.JobTitle, e.Id, ct);
             return new UpdateResult(false, request.Id);
         }
-        await JobChangeApplier.ApplyAsync(e, c, db, ct);
+        var applied = await JobChangeApplier.ApplyAsync(e, c, db, clock, settings, ct);
+        if (applied) await EmployeeScope.EnsureWithinAsync(access, e, permission, ct);
+        // A scheduled change leaves the employee where they are until it is due: check the destination entity now.
+        else await access.EnsureLegalEntityAsync(c.LegalEntityId, [permission], ct);
+        await access.InvalidateAsync(tenant.RequireTenantId(), null, ct);
         return new UpdateResult(true, null);
+    }
+}
+
+internal static class EmployeeScope
+{
+    /// <summary>Throws unless the employee, as changed in memory, is within the user's scope for the permission (hire into, transfer to).</summary>
+    public static async Task EnsureWithinAsync(IAccessService access, Employee employee, string permission, CancellationToken ct)
+    {
+        var filter = await access.EmployeeAccessFilterAsync(permission, ct);
+        if (!filter.Compile()(employee))
+            throw new ForbiddenException("The legal entity, department or other unit chosen is outside your access.");
+    }
+}
+
+/// <summary>Position headcount budget: holders versus the position's headcount.</summary>
+internal static class PositionControl
+{
+    public static async Task EnsureVacancyAsync(IReadStore db, EmployeeSettings cfg, Guid? positionId, Guid? employeeId, CancellationToken ct)
+    {
+        if (!cfg.EnforcePositionHeadcount || positionId is null) return;
+        var position = await db.Query<Position>().Where(p => p.Id == positionId).Select(p => new { p.Code, p.Headcount }).FirstOrDefaultAsync(ct)
+            ?? throw new DomainException("Position not found.", "invalid_position");
+        var holders = await db.Query<Employee>()
+            .CountAsync(e => e.PositionId == positionId && e.Id != employeeId && e.Status != EmploymentStatus.Terminated, ct);
+        if (holders >= position.Headcount)
+            throw new DomainException($"Position {position.Code} is full ({holders} of {position.Headcount}). Raise its headcount or choose a vacant position.", "position_full");
     }
 }
 
 internal static class JobChangeApplier
 {
-    public static async Task ApplyAsync(Employee e, ChangeJobCommand c, IReadStore db, CancellationToken ct)
+    /// <summary>Today in the tenant's time zone: job records dated later are scheduled, not applied.</summary>
+    public static async Task<DateOnly> TodayAsync(IReadStore db, IClock clock, CancellationToken ct)
     {
+        var tz = await db.Query<HCM.Domain.Tenancy.Tenant>().Select(t => t.DefaultTimeZone).FirstOrDefaultAsync(ct);
+        return clock.TodayIn(tz ?? "UTC");
+    }
+
+    /// <summary>Records the change; returns false when it is dated in the future and so only scheduled.</summary>
+    public static async Task<bool> ApplyAsync(Employee e, ChangeJobCommand c, IReadStore db, IClock clock, ISettingsProvider<EmployeeSettings> settings, CancellationToken ct)
+    {
+        var today = await TodayAsync(db, clock, ct);
         var le = await db.Query<LegalEntity>().FirstOrDefaultAsync(x => x.Id == c.LegalEntityId, ct) ?? throw new NotFoundException("LegalEntity", c.LegalEntityId);
-        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle);
-        if (c.Kind == JobChangeKind.Transfer) e.Transfer(job, c.EffectiveFrom, c.Notes, le.CountryCode);
-        else e.Promote(job, c.EffectiveFrom, c.Notes);
+        if (c.PositionId is not null && c.PositionId != e.PositionId)
+            await PositionControl.EnsureVacancyAsync(db, await settings.GetAsync(new SettingContext(le.CountryCode, le.Id), ct), c.PositionId, e.Id, ct);
+        if (c.FunctionalManagerId == e.Id) throw new DomainException("An employee cannot be their own functional manager.", "self_manager");
+        // Dimensions left out keep their current values.
+        // Left out, dimensions carry over; those that do not apply to a new company are dropped (and required ones must then be given).
+        var carried = c.Dimensions ?? (c.LegalEntityId != e.LegalEntityId ? e.Dimensions.ToDictionary(d => d.DimensionId, d => d.DimensionValueId) : null);
+        var dimensions = carried is null ? null : await DimensionRules.ValidateAsync(db, carried, true, ct, c.LegalEntityId);
+        var job = new JobDetails(c.LegalEntityId, c.BranchId, c.DepartmentId, c.TeamId, c.PositionId, c.GradeId, c.ManagerId, c.CostCenterId, c.JobTitle,
+            c.FunctionalManagerId, dimensions);
+        if (c.Kind == JobChangeKind.Transfer) e.Transfer(job, c.EffectiveFrom, c.Notes, le.CountryCode, today);
+        else e.Promote(job, c.EffectiveFrom, c.Notes, today);
         if (c.NewSalary is { Count: > 0 })
             e.ChangeSalary(c.Currency ?? le.BaseCurrency, c.EffectiveFrom, c.Kind == JobChangeKind.Promotion ? SalaryChangeReason.Promotion : SalaryChangeReason.Adjustment,
                 c.NewSalary.Select(s => (s.ComponentCode, s.Amount)));
+        return c.EffectiveFrom <= today;
+    }
+}
+
+/// <summary>Corrects an employee's current dimension values without recording a job change (a wrong value entered on hire or transfer).</summary>
+[RequirePermission(Permissions.Employees.Edit)]
+public sealed record CorrectEmployeeDimensionsCommand(Guid EmployeeId, Dictionary<Guid, Guid>? Dimensions) : ICommand;
+internal sealed class CorrectEmployeeDimensionsHandler(IRepository<Employee> repo, IReadStore db, IAccessService access) : IRequestHandler<CorrectEmployeeDimensionsCommand>
+{
+    public async Task Handle(CorrectEmployeeDimensionsCommand c, CancellationToken ct)
+    {
+        await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Employees.Edit, ct);
+        var e = await repo.FirstOrDefaultAsync(new EmployeeWithDetailsSpec(c.EmployeeId), ct) ?? throw new NotFoundException("Employee", c.EmployeeId);
+        var values = await DimensionRules.ValidateAsync(db, c.Dimensions, true, ct, e.LegalEntityId);
+        e.CorrectDimensions(values);
+        // A dimension scope may now cover the employee, or no longer.
+        await EmployeeScope.EnsureWithinAsync(access, e, Permissions.Employees.Edit, ct);
+    }
+}
+
+/// <summary>Applies job changes whose effective date has arrived (run daily by the scheduler, or on demand by HR).</summary>
+[RequirePermission(Permissions.Employees.Transfer, Permissions.Employees.Promote)]
+public sealed record ApplyScheduledJobChangesCommand(DateOnly? Today = null) : ICommand<int>;
+internal sealed class ApplyScheduledJobChangesHandler(IRepository<Employee> repo, IReadStore db, IClock clock, IAccessService access, ITenantContext tenant)
+    : IRequestHandler<ApplyScheduledJobChangesCommand, int>
+{
+    public async Task<int> Handle(ApplyScheduledJobChangesCommand c, CancellationToken ct)
+    {
+        var today = c.Today ?? await JobChangeApplier.TodayAsync(db, clock, ct);
+        var due = await db.Query<Employee>().Where(e => e.PendingJobFrom != null && e.PendingJobFrom <= today).Select(e => e.Id).ToListAsync(ct);
+        if (due.Count == 0) return 0;
+        var dimensionOf = await db.Query<DimensionValue>().ToDictionaryAsync(v => v.Id, v => v.DimensionId, ct);
+        var countries = await db.Query<LegalEntity>().ToDictionaryAsync(l => l.Id, l => l.CountryCode, ct);
+        var applied = 0;
+        foreach (var id in due)
+        {
+            var e = await repo.FirstOrDefaultAsync(new EmployeeWithDetailsSpec(id), ct);
+            if (e is null) continue;
+            var job = e.CurrentJob(today);
+            var country = job is not null && job.LegalEntityId != e.LegalEntityId ? countries.GetValueOrDefault(job.LegalEntityId) : null;
+            if (e.ApplyScheduledJob(today, dimensionOf, country)) applied++;
+        }
+        if (applied > 0) await access.InvalidateAsync(tenant.RequireTenantId(), null, ct);
+        return applied;
     }
 }
 

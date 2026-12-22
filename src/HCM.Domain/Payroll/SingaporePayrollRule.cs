@@ -7,7 +7,8 @@ namespace HCM.Domain.Payroll;
 /// CPF for citizens (and any other nationality listed in <c>cpfNationalities</c>, e.g. permanent residents) by age band; ordinary wages
 /// (recurring pay) are capped at the monthly ceiling, additional wages (bonuses and other one-off pay) are added in full; no CPF up to 50,
 /// employer only up to 500, the employee share phased in up to 750. Total rounded to the dollar, employee share rounded down.
-/// Skills Development Levy for every employee: 0.25% of gross, between 2 and 11.25.
+/// Skills Development Levy for every employee: 0.25% of gross, between 2 and 11.25. Self-Help Group fund deduction chosen by the employee,
+/// and the foreign worker levy for S Pass and Work Permit holders.
 /// No statutory end-of-service benefit: retrenchment benefits follow the employment contract.
 /// </summary>
 public sealed class SingaporePayrollRule : IPayrollCountryRule
@@ -43,6 +44,30 @@ public sealed class SingaporePayrollRule : IPayrollCountryRule
             lines.Add(new("CPF_ER", "CPF (Employer)", PayComponentType.EmployerContribution, total - employeeShare, $"Age {age}: {erRate:P1} of {wages:N2}"));
         }
 
+        // Self-Help Group fund chosen by the employee (CDAC, MBMF, SINDA, ECF): a flat monthly amount by total wages.
+        var fund = ctx.StatutoryProfile.SgShgFund;
+        if (fund != SgShgFund.None && gross > 0)
+        {
+            var (key, name, bands) = fund switch
+            {
+                SgShgFund.Cdac => ("cdacBands", "CDAC", Cdac),
+                SgShgFund.Mbmf => ("mbmfBands", "MBMF", Mbmf),
+                SgShgFund.Sinda => ("sindaBands", "SINDA", Sinda),
+                _ => ("ecfBands", "ECF", Ecf)
+            };
+            var amount = BandValue(gross, s.Bands(key, bands));
+            if (amount > 0) lines.Add(new($"SHG_{name}", $"{name} fund", PayComponentType.Deduction, amount, $"Total wages {gross:N2}"));
+        }
+
+        // Foreign worker levy for S Pass and Work Permit holders (monthly, employer only; the tier and sector rates vary).
+        var levy = ctx.StatutoryProfile.SgPassType switch
+        {
+            SgPassType.SPass => s.Decimal("levySPass", 650m),
+            SgPassType.WorkPermit => s.Decimal("levyWorkPermit", 300m),
+            _ => 0m
+        };
+        if (levy > 0) lines.Add(new("FWL_ER", "Foreign worker levy (Employer)", PayComponentType.EmployerContribution, levy, ctx.StatutoryProfile.SgPassType == SgPassType.SPass ? "S Pass" : "Work Permit"));
+
         if (gross > 0)
         {
             var sdl = Math.Clamp(gross * s.Decimal("sdlRate", 0.0025m), s.Decimal("sdlMinimum", 2m), s.Decimal("sdlMaximum", 11.25m));
@@ -50,6 +75,13 @@ public sealed class SingaporePayrollRule : IPayrollCountryRule
         }
         return lines;
     }
+
+    // Monthly contributions by total wages (upper bound of each band, amount); override with cdacBands, mbmfBands, sindaBands, ecfBands
+    // as [{ "upTo": 2000, "amount": 0.5 }, …].
+    private static readonly (decimal, decimal)[] Cdac = [(2000m, 0.50m), (3500m, 1.00m), (5000m, 1.50m), (7500m, 2.00m), (decimal.MaxValue, 3.00m)];
+    private static readonly (decimal, decimal)[] Mbmf = [(1000m, 3.00m), (2000m, 4.50m), (3000m, 6.50m), (4000m, 15.00m), (6000m, 19.50m), (8000m, 22.00m), (10000m, 24.00m), (decimal.MaxValue, 26.00m)];
+    private static readonly (decimal, decimal)[] Sinda = [(1000m, 1.00m), (1500m, 3.00m), (2500m, 5.00m), (4500m, 7.00m), (7500m, 9.00m), (10000m, 12.00m), (15000m, 18.00m), (decimal.MaxValue, 30.00m)];
+    private static readonly (decimal, decimal)[] Ecf = [(1000m, 2.00m), (1500m, 4.00m), (2500m, 6.00m), (4000m, 9.00m), (7000m, 12.00m), (10000m, 16.00m), (decimal.MaxValue, 20.00m)];
 
     private static decimal RateFor((decimal UpTo, decimal Rate)[] bands, int age) => bands.First(b => age <= b.UpTo).Rate;
 

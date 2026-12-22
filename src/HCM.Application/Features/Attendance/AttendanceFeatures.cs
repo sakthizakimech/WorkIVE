@@ -480,7 +480,10 @@ internal sealed class ListOvertimeRulesHandler(IReadStore db) : IRequestHandler<
 
 [RequirePermission(Permissions.Attendance.ShiftManage), RequireModule(Modules.Attendance)]
 public sealed record SaveOvertimeRuleCommand(Guid? Id, string Name, Guid? LegalEntityId, int MinimumMinutes, int RoundingMinutes, decimal WorkdayMultiplier, decimal WeekendMultiplier,
-    decimal HolidayMultiplier, decimal NightMultiplier, int MaxDailyMinutes, int MaxMonthlyMinutes, bool RequiresApproval, string? Expression, bool IsActive = true) : ICommand<Guid>;
+    decimal HolidayMultiplier, decimal NightMultiplier, int MaxDailyMinutes, int MaxMonthlyMinutes, bool RequiresApproval, string? Expression, bool IsActive = true) : ICommand<Guid>, ILegalEntityRequest
+{
+    Guid? ILegalEntityRequest.TargetLegalEntityId => LegalEntityId;
+}
 internal sealed class SaveOvertimeRuleHandler(IRepository<OvertimeRule> repo, ITenantContext tenant) : IRequestHandler<SaveOvertimeRuleCommand, Guid>
 {
     public async Task<Guid> Handle(SaveOvertimeRuleCommand c, CancellationToken ct)
