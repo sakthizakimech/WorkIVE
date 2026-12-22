@@ -48,6 +48,7 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
     internal static readonly (string Key, string Group, string[] Permissions)[] PermissionRollouts =
     [
         ("2026-12-payroll-tax-profiles", GroupCodes.Payroll, [Permissions.Payroll.TaxProfileManage]),
+        (RosterRollout, GroupCodes.Hr, [Permissions.Attendance.RosterOverride]),
     ];
 
     public async Task UpgradeAsync(Guid tenantId, CancellationToken ct)
@@ -63,7 +64,25 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
             groups.FirstOrDefault(g => g.Code == r.Group)?.GrantPermissions(r.Permissions);
             db.Add(TenantUpgrade.Applied(tenantId, r.Key));
         }
+        if (pending.Any(p => p.Key == RosterRollout)) await UpgradeOvertimePayAsync(tenantId, ct);
         await uow.SaveChangesAsync(ct);
+    }
+
+    private const string RosterRollout = "2026-12-roster-override";
+    private const string OvertimeFormulaBeforeNightRate =
+        "Round(MONTHLY_BASIC / OT_DIVISOR * (OT_HOURS * OT_RATE + OT_HOURS_WEEKEND * OT_RATE_WEEKEND + OT_HOURS_HOLIDAY * OT_RATE_HOLIDAY), 2)";
+    private const string OvertimeFormula =
+        "Round(MONTHLY_BASIC / OT_DIVISOR * (OT_HOURS * OT_RATE + OT_HOURS_WEEKEND * OT_RATE_WEEKEND + OT_HOURS_HOLIDAY * OT_RATE_HOLIDAY + OT_NIGHT_EXTRA), 2)";
+
+    /// <summary>Existing tenants: the standard overtime formula gains the night rate (one a tenant wrote themselves is left alone) and the shift allowance is added.</summary>
+    private async Task UpgradeOvertimePayAsync(Guid tenantId, CancellationToken ct)
+    {
+        var components = await db.Set<PayComponent>().Where(c => c.TenantId == tenantId && (c.Code == "OT" || c.Code == "SHIFT_ALLOW")).ToListAsync(ct);
+        if (components.FirstOrDefault(c => c.Code == "OT") is { Formula: OvertimeFormulaBeforeNightRate } ot) ot.ReplaceFormula(OvertimeFormula);
+        if (components.Count == 0 || components.Any(c => c.Code == "SHIFT_ALLOW")) return;
+        var allowance = PayComponent.Create(tenantId, "SHIFT_ALLOW", L("Shift allowance", "بدل المناوبة"), PayComponentType.Earning, CalculationMethod.Formula, "SHIFT_ALLOWANCE", null, null, 62, 62, false);
+        allowance.Configure(taxable: true, recurring: true, prorated: false, gratuity: false, socialSecurity: false, showOnPayslip: true, RoundingRule.Nearest, 2, null, null);
+        db.Add(allowance);
     }
 
     /// <summary>Adds the leave types, holiday calendar and pay components of a country the tenant operates in.</summary>
@@ -115,7 +134,7 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
             Permissions.Leave.RequestView, Permissions.Leave.RequestApprove, Permissions.Leave.BalanceView, Permissions.Leave.BalanceAdjust,
             Permissions.Leave.TypeManage, Permissions.Leave.PolicyManage, Permissions.Leave.HolidayManage, Permissions.Leave.AccrualRun,
             Permissions.Attendance.View, Permissions.Attendance.Edit, Permissions.Attendance.RegularizeApprove, Permissions.Attendance.ShiftManage,
-            Permissions.Attendance.RosterManage, Permissions.Attendance.OvertimeApprove, Permissions.Attendance.Import,
+            Permissions.Attendance.RosterManage, Permissions.Attendance.RosterOverride, Permissions.Attendance.OvertimeApprove, Permissions.Attendance.Import,
             Permissions.Workflow.ViewAll, Permissions.Workflow.Delegate, Permissions.Reports.View, Permissions.Reports.Build, Permissions.Reports.Export,
             Permissions.Reports.Schedule, Permissions.Dashboards.View, Permissions.Dashboards.Customize, Permissions.Dashboards.Publish,
             Permissions.Settings.View, Permissions.Settings.FormManage, Permissions.Settings.TemplateManage, Permissions.Settings.LookupManage,
@@ -510,7 +529,8 @@ public sealed class TenantProvisioner(HcmDbContext db, IUnitOfWork uow, ITenantC
 
         Add("BASIC", "Basic salary", "الراتب الأساسي", PayComponentType.Earning, CalculationMethod.Fixed, 10, gratuity: true, social: true, system: true);
         Add("OT", "Overtime", "العمل الإضافي", PayComponentType.Earning, CalculationMethod.Formula, 60, prorated: false,
-            formula: "Round(MONTHLY_BASIC / OT_DIVISOR * (OT_HOURS * OT_RATE + OT_HOURS_WEEKEND * OT_RATE_WEEKEND + OT_HOURS_HOLIDAY * OT_RATE_HOLIDAY), 2)");
+            formula: OvertimeFormula);
+        Add("SHIFT_ALLOW", "Shift allowance", "بدل المناوبة", PayComponentType.Earning, CalculationMethod.Formula, 62, prorated: false, formula: "SHIFT_ALLOWANCE");
         Add("BONUS", "Bonus", "مكافأة", PayComponentType.Earning, CalculationMethod.Input, 70, prorated: false);
         Add("ADV_REC", "Advance recovery", "استرداد سلفة", PayComponentType.Deduction, CalculationMethod.Input, 910, taxable: false, prorated: false);
         switch (country)

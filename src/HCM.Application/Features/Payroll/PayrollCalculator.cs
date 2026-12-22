@@ -63,7 +63,7 @@ public sealed class PayrollCalculator(
                                select new { r.EmployeeId, t.Code, t.IsPaid, r.StartDate, r.EndDate, r.Days }).ToListAsync(ct))
             .ToLookup(a => a.EmployeeId, a => new AbsenceSpan(a.Code, a.IsPaid, a.StartDate, a.EndDate, a.Days));
         var attendance = await db.Query<AttendanceRecord>().Where(a => ids.Contains(a.EmployeeId) && a.WorkDate >= run.PeriodStart && a.WorkDate <= run.PeriodEnd)
-            .Select(a => new { a.EmployeeId, a.WorkDate, a.Status, a.ApprovedOvertimeMinutes, a.ShiftId }).ToListAsync(ct);
+            .Select(a => new { a.EmployeeId, a.WorkDate, a.Status, a.ApprovedOvertimeMinutes, a.OvertimeMinutes, a.NightOvertimeMinutes, a.IsRestDay, a.WorkedMinutes, a.ShiftId }).ToListAsync(ct);
         var otRules = await db.Query<OvertimeRule>().Where(r => r.IsActive).ToListAsync(ct);
         var shifts = await db.Query<Shift>().ToDictionaryAsync(s => s.Id, ct);
         var adjustments = await db.Query<PayrollAdjustment>().Where(a => ids.Contains(a.EmployeeId) && a.Year == run.Year && a.Month == run.Month
@@ -194,22 +194,47 @@ public sealed class PayrollCalculator(
             if (!string.Equals(currency, run.Currency, StringComparison.OrdinalIgnoreCase)) warnings.Add($"Salary currency {currency} differs from run currency {run.Currency}.");
 
             // Overtime hours by day type.
-            decimal otWorkday = 0, otWeekend = 0, otHoliday = 0;
-            foreach (var a in empAttendance.Where(a => a.ApprovedOvertimeMinutes > 0))
-            {
-                var hours = a.ApprovedOvertimeMinutes / 60m;
-                var shift = a.ShiftId is null ? null : shifts.GetValueOrDefault(a.ShiftId.Value);
-                var isWeekend = shift is { WeeklyOffDays.Count: > 0 } ? shift.WeeklyOffDays.Contains(a.WorkDate.DayOfWeek) : calendarData.WeekendDays.Contains(a.WorkDate.DayOfWeek);
-                if (calendarData.Holidays.Contains(a.WorkDate)) otHoliday += hours; else if (isWeekend) otWeekend += hours; else otWorkday += hours;
-            }
             var otRule = otRules.FirstOrDefault(r => r.LegalEntityId == e.LegalEntityId) ?? otRules.FirstOrDefault(r => r.LegalEntityId == null);
+            // otNight is the part of the hours above worked at night; otNightTop is what the night rate adds on top of the day's own rate.
+            decimal otWorkday = 0, otWeekend = 0, otHoliday = 0, otNight = 0, otNightTop = 0, payWorkday = 0, payWeekend = 0, payHoliday = 0;
+            var monthlyCap = otRule is { MaxMonthlyMinutes: > 0 } ? otRule.MaxMonthlyMinutes : int.MaxValue;
+            int paidOvertime = 0, cutOvertime = 0;
+            foreach (var a in empAttendance.Where(a => a.ApprovedOvertimeMinutes > 0).OrderBy(a => a.WorkDate))
+            {
+                // The monthly limit counts in date order: minutes beyond it are not paid.
+                var minutes = Math.Min(a.ApprovedOvertimeMinutes, monthlyCap - paidOvertime);
+                paidOvertime += minutes;
+                cutOvertime += a.ApprovedOvertimeMinutes - minutes;
+                if (minutes == 0) continue;
+                var hours = minutes / 60m;
+                var shift = a.ShiftId is null ? null : shifts.GetValueOrDefault(a.ShiftId.Value);
+                var isWeekend = a.IsRestDay ?? (shift is { WeeklyOffDays.Count: > 0 } ? shift.WeeklyOffDays.Contains(a.WorkDate.DayOfWeek) : calendarData.WeekendDays.Contains(a.WorkDate.DayOfWeek));
+                var isHoliday = calendarData.Holidays.Contains(a.WorkDate);
+                // The day's shift may have its own overtime rule; the rates given to formulas are averages weighted by hours, so mixed rules pay exactly.
+                var dayRule = shift?.OvertimeRuleId is { } ruleId ? otRules.FirstOrDefault(r => r.Id == ruleId) ?? otRule : otRule;
+                var rate = dayRule?.MultiplierFor(isWeekend, isHoliday) ?? (isHoliday ? 2m : isWeekend ? 1.5m : 1.25m);
+                if (isHoliday) { otHoliday += hours; payHoliday += hours * rate; }
+                else if (isWeekend) { otWeekend += hours; payWeekend += hours * rate; }
+                else { otWorkday += hours; payWorkday += hours * rate; }
+                if (a.NightOvertimeMinutes <= 0 || a.OvertimeMinutes <= 0) continue;
+                var night = hours * a.NightOvertimeMinutes / a.OvertimeMinutes;
+                otNight += night;
+                otNightTop += night * Math.Max(0, (dayRule?.NightMultiplier ?? 0) - rate);
+            }
+            var rateWorkday = otWorkday > 0 ? payWorkday / otWorkday : otRule?.WorkdayMultiplier ?? 1.25m;
+            var rateWeekend = otWeekend > 0 ? payWeekend / otWeekend : otRule?.WeekendMultiplier ?? 1.5m;
+            var rateHoliday = otHoliday > 0 ? payHoliday / otHoliday : otRule?.HolidayMultiplier ?? 2m;
+            if (cutOvertime > 0) warnings.Add($"Approved overtime is over the monthly limit of {monthlyCap / 60m:0.#} h: {cutOvertime / 60m:0.##} h not paid.");
+            // Days attended on a shift with an allowance, and night shifts attended, for pay components.
+            var attended = empAttendance.Where(a => a.WorkedMinutes > 0 && a.ShiftId is not null).Select(a => shifts.GetValueOrDefault(a.ShiftId!.Value)).OfType<Shift>().ToList();
 
             var values = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
             var vars = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
             {
                 ["WORKING_DAYS"] = basisDays, ["PAID_DAYS"] = paidDays, ["LOP_DAYS"] = lopDays, ["PERIOD_DAYS"] = periodDays, ["CAL_WORKING_DAYS"] = workingDaysInPeriod,
                 ["OT_HOURS"] = otWorkday, ["OT_HOURS_WEEKEND"] = otWeekend, ["OT_HOURS_HOLIDAY"] = otHoliday,
-                ["OT_RATE"] = otRule?.WorkdayMultiplier ?? 1.25m, ["OT_RATE_WEEKEND"] = otRule?.WeekendMultiplier ?? 1.5m, ["OT_RATE_HOLIDAY"] = otRule?.HolidayMultiplier ?? 2m,
+                ["OT_RATE"] = rateWorkday, ["OT_RATE_WEEKEND"] = rateWeekend, ["OT_RATE_HOLIDAY"] = rateHoliday,
+                ["OT_HOURS_NIGHT"] = otNight, ["OT_NIGHT_EXTRA"] = otNightTop, ["SHIFT_ALLOWANCE"] = attended.Sum(s => s.AllowancePerDay), ["NIGHT_SHIFTS"] = attended.Count(s => s.CrossesMidnight),
                 ["OT_DIVISOR"] = settings.OvertimeHourlyDivisor, ["YEARS_OF_SERVICE"] = e.YearsOfService(run.PeriodEnd), ["AGE"] = e.AgeOn(run.PeriodEnd) ?? 0,
                 ["IS_NATIONAL"] = string.Equals(e.Nationality, le.CountryCode, StringComparison.OrdinalIgnoreCase)
             };
@@ -240,7 +265,7 @@ public sealed class PayrollCalculator(
                         // Overtime pay: hourly rate from base component × hours × multipliers.
                         var baseAmount = monthly.GetValueOrDefault(settings.OvertimeBaseComponent);
                         var hourly = settings.OvertimeHourlyDivisor == 0 ? 0 : baseAmount / settings.OvertimeHourlyDivisor;
-                        amount = hourly * (otWorkday * (otRule?.WorkdayMultiplier ?? 1.25m) + otWeekend * (otRule?.WeekendMultiplier ?? 1.5m) + otHoliday * (otRule?.HolidayMultiplier ?? 2m));
+                        amount = hourly * (payWorkday + payWeekend + payHoliday + otNightTop);
                         break;
                     default: continue;
                 }
@@ -287,11 +312,15 @@ public sealed class PayrollCalculator(
             // Statutory deductions via country rule.
             var taxable = lines.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount);
             var empYtd = ytd.Where(y => y.EmployeeId == e.Id).SelectMany(y => y.Lines).ToList();
-            var statutory = rule.CalculateStatutory(new PayrollCalculationContext(e.Id, le.CountryCode, e.Nationality, run.PeriodStart, run.PeriodEnd, monthIndex, e.HireDate,
+            var context = new PayrollCalculationContext(e.Id, le.CountryCode, e.Nationality, run.PeriodStart, run.PeriodEnd, monthIndex, e.HireDate,
                 e.AgeOn(run.PeriodEnd), e.YearsOfService(run.PeriodEnd), values, components, taxable,
                 empYtd.Where(l => l.Type == PayComponentType.Earning && l.IsTaxable).Sum(l => l.Amount), empYtd.Where(l => taxCodes.Contains(l.ComponentCode)).Sum(l => l.Amount),
                 statutoryJson, e.HomeAddress?.State, taxProfiles.GetValueOrDefault(e.Id)?.ToTaxData(), e.StatutoryProfile, absences[e.Id].ToList(),
-                monthly.Where(m => components.Any(c => c.Code == m.Key && c.Type == PayComponentType.Earning && c.IsRecurring)).Sum(m => m.Value)));
+                monthly.Where(m => components.Any(c => c.Code == m.Key && c.Type == PayComponentType.Earning && c.IsRecurring)).Sum(m => m.Value),
+                ytd.Where(y => y.EmployeeId == e.Id).Select(y => (IReadOnlyDictionary<string, decimal>)y.Lines.Where(l => l.Type == PayComponentType.Earning)
+                    .GroupBy(l => l.ComponentCode).ToDictionary(g => g.Key, g => g.Sum(l => l.Amount))).ToList());
+            var statutory = rule.CalculateStatutory(context);
+            warnings.AddRange(rule.Warnings(context));
             foreach (var s in statutory)
                 lines.Add(new PayslipLineInput(s.Code, s.Name, s.Type, Math.Round(s.Amount, settings.RoundingDecimals, MidpointRounding.AwayFromZero), false, 700, null, s.Note));
 

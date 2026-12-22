@@ -23,6 +23,8 @@ public sealed class Shift : TenantEntity, IAggregateRoot
     public List<DayOfWeek> WeeklyOffDays { get; private set; } = [];
     public string Color { get; private set; } = "#0EA5E9";
     public Guid? OvertimeRuleId { get; private set; }
+    /// <summary>Paid for each day attended on this shift; pay components read the period's total as SHIFT_ALLOWANCE.</summary>
+    public decimal AllowancePerDay { get; private set; }
     public bool IsActive { get; private set; } = true;
 
     public bool CrossesMidnight => EndTime <= StartTime;
@@ -56,6 +58,12 @@ public sealed class Shift : TenantEntity, IAggregateRoot
         OvertimeRuleId = overtimeRuleId;
         Color = color;
         IsActive = isActive;
+    }
+
+    public void SetAllowance(decimal perDay)
+    {
+        Rule.Ensure(perDay >= 0, "invalid_allowance", "The allowance cannot be negative.");
+        AllowancePerDay = perDay;
     }
 
     public void Update(string name, TimeOnly start, TimeOnly end, int breakMinutes, int graceIn, int graceOut, IEnumerable<DayOfWeek> weeklyOff,
@@ -100,6 +108,26 @@ public sealed class ShiftAssignment : TenantEntity, IAggregateRoot, IEffectiveDa
     }
 
     public void EndOn(DateOnly date) => EffectiveTo = date < EffectiveFrom ? EffectiveFrom : date;
+
+    public bool Overlaps(DateOnly from, DateOnly? to) => (to is null || EffectiveFrom <= to) && (EffectiveTo is null || EffectiveTo >= from);
+
+    /// <summary>
+    /// Makes room for another assignment over the period and returns what is left of this one: the part before it, the part after it,
+    /// both (cover in the middle of a standing shift) or neither. The first part reuses this row; a null result means remove it.
+    /// </summary>
+    public (bool Keep, ShiftAssignment? Remainder) CarveOut(DateOnly from, DateOnly? to)
+    {
+        var after = to is { } t && (EffectiveTo is null || EffectiveTo > t) ? t.AddDays(1) : (DateOnly?)null;
+        if (EffectiveFrom < from)
+        {
+            var rest = after is { } start ? Create(TenantId, EmployeeId, ShiftId, start, EffectiveTo, Notes) : null;
+            EffectiveTo = from.AddDays(-1);
+            return (true, rest);
+        }
+        if (after is not { } later) return (false, null);
+        EffectiveFrom = later;
+        return (true, null);
+    }
 }
 
 public sealed class OvertimeRule : TenantEntity, IAggregateRoot

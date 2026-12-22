@@ -82,7 +82,8 @@ public class OrgModelTests(ApiFactory factory)
         });
         Assert.Equal("hierarchy_cycle", await ErrorCode(cycle));
 
-        var effective = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1);
+        // Two days on: tomorrow in UTC is already today in the tenant's time zone late in the evening.
+        var effective = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(2);
         var list = (await Json(await admin.GetAsync("/api/v1/employees?pageSize=20"))).GetProperty("items").EnumerateArray().ToList();
         var detail = await Json(await admin.GetAsync($"/api/v1/employees/{list[^1].GetProperty("id").GetGuid()}"));
         var id = detail.GetProperty("id").GetGuid();
@@ -103,7 +104,7 @@ public class OrgModelTests(ApiFactory factory)
 
         await Json(await admin.PostAsJsonAsync($"/api/v1/employees/{id}/job",
             Job(buBefore.ToDictionary(p => Guid.Parse(p.Key), p => Guid.Parse(p.Value!)).Append(new(dimension, alphaOne)).ToDictionary())));
-        // Dated tomorrow, the change is only scheduled: the employee keeps today's set-up until it is due.
+        // Dated ahead, the change is only scheduled: the employee keeps today's set-up until it is due.
         var scheduled = await Json(await admin.GetAsync($"/api/v1/employees/{id}"));
         Assert.False(scheduled.GetProperty("dimensions").TryGetProperty(dimension.ToString(), out _));
         Assert.NotEqual(functional.GetProperty("id").GetString(), scheduled.GetProperty("functionalManagerId").ToString());

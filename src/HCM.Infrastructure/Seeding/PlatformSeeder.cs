@@ -45,6 +45,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         ["security.policy"] = ("Security policy", "سياسة الأمان", null, SettingScope.Tenant),
         ["leave.general"] = ("Leave", "الإجازات", Modules.Leave, SettingScope.Employee),
         ["attendance.general"] = ("Attendance", "الحضور", Modules.Attendance, SettingScope.Employee),
+        ["attendance.roster"] = ("Roster planning", "تخطيط المناوبات", Modules.Attendance, SettingScope.Department),
         ["payroll.general"] = ("Payroll", "الرواتب", Modules.Payroll, SettingScope.LegalEntity),
         ["assets.general"] = ("Assets", "الأصول", Modules.Assets, SettingScope.LegalEntity),
         ["employees.general"] = ("Employees", "الموظفون", Modules.Employees, SettingScope.LegalEntity),
@@ -181,6 +182,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("me.assets", "me", "My assets", "عُهدتي", "pi pi-box", "/me/assets", 6, Permissions.Assets.RequestCreate, Modules.Assets),
         new("me.documents", "me", "My documents", "مستنداتي", "pi pi-folder", "/me/documents", 7, Permissions.Ess.DocumentView, Modules.Ess),
         new("me.privacy", "me", "Privacy", "الخصوصية", "pi pi-shield", "/me/privacy", 8, Permissions.Ess.ProfileView, Modules.Ess),
+        new("me.roster", "me", "My roster", "جدول مناوباتي", "pi pi-calendar-clock", "/me/roster", 3, Permissions.Attendance.Punch, Modules.Attendance),
         new("approvals", null, "Approvals", "الموافقات", "pi pi-check-square", "/approvals", 20, null, Modules.Workflow, MobileTab: true),
 
         new("people", null, "People", "الموظفون", "pi pi-users", null, 30, Permissions.Employees.View, Modules.Employees, Group: true, Accent: "#6366F1"),
@@ -203,6 +205,7 @@ public sealed class PlatformSeeder(HcmDbContext db, IUnitOfWork uow, ILogger<Pla
         new("attendance.timesheets", "attendance", "Timesheets", "الجداول الزمنية", "pi pi-table", "/attendance/timesheets", 3, Permissions.Attendance.TimesheetApprove, Modules.Attendance),
         new("attendance.shifts", "attendance", "Shifts", "الورديات", "pi pi-sliders-h", "/attendance/shifts", 4, Permissions.Attendance.ShiftManage, Modules.Attendance),
         new("attendance.roster", "attendance", "Roster", "جدول المناوبات", "pi pi-th-large", "/attendance/roster", 5, Permissions.Attendance.RosterManage, Modules.Attendance),
+        new("attendance.rosterSetup", "attendance", "Roster setup", "إعداد المناوبات", "pi pi-sync", "/attendance/roster-setup", 6, Permissions.Attendance.ShiftManage, Modules.Attendance),
 
         new("payroll", null, "Payroll", "الرواتب", "pi pi-wallet", null, 60, Permissions.Payroll.View, Modules.Payroll, Group: true, Accent: "#EF4444"),
         new("payroll.runs", "payroll", "Payroll runs", "مسيرات الرواتب", "pi pi-play", "/payroll/runs", 1, Permissions.Payroll.View, Modules.Payroll),

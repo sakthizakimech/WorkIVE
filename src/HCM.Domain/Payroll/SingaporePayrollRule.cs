@@ -5,7 +5,8 @@ namespace HCM.Domain.Payroll;
 /// <summary>
 /// Singapore, 2026 defaults. Income tax is assessed on the individual each year, so nothing is withheld.
 /// CPF for citizens (and any other nationality listed in <c>cpfNationalities</c>, e.g. permanent residents) by age band; ordinary wages
-/// (recurring pay) are capped at the monthly ceiling, additional wages (bonuses and other one-off pay) are added in full; no CPF up to 50,
+/// (recurring pay) are capped at the monthly ceiling, additional wages (bonuses and other one-off pay) at 102,000 a year less the year's
+/// ordinary wages (this month's wages are assumed for the rest of the year); permanent residents pay the full rates; no CPF up to 50,
 /// employer only up to 500, the employee share phased in up to 750. Total rounded to the dollar, employee share rounded down.
 /// Skills Development Levy for every employee: 0.25% of gross, between 2 and 11.25. Self-Help Group fund deduction chosen by the employee,
 /// and the foreign worker levy for S Pass and Work Permit holders.
@@ -27,10 +28,24 @@ public sealed class SingaporePayrollRule : IPayrollCountryRule
         var gross = earnings.Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code));
 
         var nationals = s.Strings("cpfNationalities", ["SG"]);
-        if (ctx.Nationality is not null && nationals.Contains(ctx.Nationality, StringComparer.OrdinalIgnoreCase) && gross > 50)
+        var pass = ctx.StatutoryProfile.SgPassType;
+        // A work-pass holder is not a citizen or permanent resident, whatever nationality list is configured.
+        var contributes = pass == SgPassType.PermanentResident
+            || (pass == SgPassType.None && ctx.Nationality is not null && nationals.Contains(ctx.Nationality, StringComparer.OrdinalIgnoreCase));
+        if (contributes && gross > 50)
         {
-            var ordinary = Math.Min(earnings.Where(c => c.IsRecurring).Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code)), s.Decimal("ordinaryWageCeiling", 8000m));
+            var ceiling = s.Decimal("ordinaryWageCeiling", 8000m);
+            decimal Ordinary(IReadOnlyDictionary<string, decimal> pay) => Math.Min(earnings.Where(c => c.IsRecurring).Sum(c => pay.GetValueOrDefault(c.Code)), ceiling);
+            var ordinary = Ordinary(ctx.ComponentAmounts);
             var additional = earnings.Where(c => !c.IsRecurring).Sum(c => ctx.ComponentAmounts.GetValueOrDefault(c.Code));
+            if (additional > 0)
+            {
+                var monthsLeft = Math.Max(1, 13 - ctx.PeriodMonthIndex);
+                var yearOrdinary = ctx.YearToDatePayslips.Sum(Ordinary) + ordinary * monthsLeft;
+                var room = Math.Max(0, s.Decimal("annualWageCeiling", 102000m) - yearOrdinary);
+                var earlier = ctx.YearToDatePayslips.Sum(p => earnings.Where(c => !c.IsRecurring).Sum(c => p.GetValueOrDefault(c.Code)));
+                additional = Math.Min(additional, Math.Max(0, room - earlier));
+            }
             var wages = ordinary + additional;
             var age = ctx.Age ?? 30;
             var eeRate = RateFor(s.Bands("employeeRates", EmployeeRates), age);

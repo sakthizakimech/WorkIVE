@@ -28,6 +28,7 @@ internal static class ValueConventions
         AsJson<List<string>>(b, jsonColumnType);
         AsJson<List<Guid>>(b, jsonColumnType);
         AsJson<List<DayOfWeek>>(b, jsonColumnType);
+        AsJson<List<HCM.Domain.Attendance.PatternDay>>(b, jsonColumnType);
         AsJson<List<ResolvedStep>>(b, jsonColumnType);
         AsJson<List<HCM.Domain.Payroll.CostSplit>>(b, jsonColumnType);
         AsJson<List<HCM.Domain.Payroll.GratuitySlab>>(b, jsonColumnType);

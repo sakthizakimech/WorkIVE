@@ -293,6 +293,54 @@ internal sealed class AttendanceRecordConfig : IEntityTypeConfiguration<Attendan
         b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.WorkDate }).IsUnique().HasFilter("[IsDeleted] = 0");
 }
 
+internal sealed class RosterDayConfig : IEntityTypeConfiguration<RosterDay>
+{
+    public void Configure(EntityTypeBuilder<RosterDay> b)
+    {
+        b.Property(x => x.Notes).HasMaxLength(500);
+        b.Ignore(x => x.Published);
+        b.Ignore(x => x.Planned);
+        b.HasIndex(x => new { x.TenantId, x.EmployeeId, x.Date }).IsUnique().HasFilter("[IsDeleted] = 0");
+        b.HasIndex(x => new { x.TenantId, x.Date });
+    }
+}
+
+internal sealed class RosterPatternConfig : IEntityTypeConfiguration<RosterPattern>
+{
+    public void Configure(EntityTypeBuilder<RosterPattern> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(20);
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class DutyPostConfig : IEntityTypeConfiguration<DutyPost>
+{
+    public void Configure(EntityTypeBuilder<DutyPost> b)
+    {
+        b.Property(x => x.Code).HasMaxLength(20);
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
+    }
+}
+
+internal sealed class StaffingRuleConfig : IEntityTypeConfiguration<StaffingRule>
+{
+    public void Configure(EntityTypeBuilder<StaffingRule> b) => b.Property(x => x.Name).HasMaxLength(200);
+}
+
+internal sealed class ShiftSwapConfig : IEntityTypeConfiguration<ShiftSwap>
+{
+    public void Configure(EntityTypeBuilder<ShiftSwap> b)
+    {
+        b.Property(x => x.Reason).HasMaxLength(500);
+        b.Property(x => x.DecisionNote).HasMaxLength(500);
+        b.HasIndex(x => new { x.TenantId, x.RequesterId, x.Date });
+        b.HasIndex(x => new { x.TenantId, x.Status });
+    }
+}
+
 internal sealed class AttendancePunchConfig : IEntityTypeConfiguration<AttendancePunch>
 {
     public void Configure(EntityTypeBuilder<AttendancePunch> b)

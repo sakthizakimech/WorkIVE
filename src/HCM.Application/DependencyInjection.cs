@@ -68,6 +68,11 @@ public static class DependencyInjection
         services.AddScoped<IWorkCalendarService, WorkCalendarService>();
         services.AddScoped<ILeaveBalanceService, LeaveBalanceService>();
         services.AddScoped<IAttendanceCalculator, AttendanceCalculator>();
+        services.AddScoped<IRosterPlanner, RosterPlanner>();
+        services.AddScoped<IStaffingService, StaffingService>();
+        services.AddScoped<RosterScope>();
+        services.AddScoped<ShiftSwapService>();
+        services.AddScoped<SwapNotifier>();
         services.AddScoped<IPayrollCalculator, PayrollCalculator>();
         services.AddScoped<Features.Payroll.YearEndBuilder>();
         services.AddScoped<Features.Payroll.ArrearsCalculator>();

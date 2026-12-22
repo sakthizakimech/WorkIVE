@@ -21,7 +21,7 @@ public sealed record AttendanceDayDto(Guid? Id, Guid EmployeeId, string? Employe
 public sealed record TodayStatusDto(DateOnly WorkDate, string TimeZone, bool IsCheckedIn, DateTime? FirstInUtc, DateTime? LastOutUtc, int WorkedMinutes, string? ShiftName,
     TimeOnly? ShiftStart, TimeOnly? ShiftEnd, Geofence? Geofence, bool RequireSelfie, bool EnforceGeofence, bool MobileEnabled, bool WebEnabled, IReadOnlyList<PunchDto> Punches);
 public sealed record ShiftDto(Guid Id, string Code, string Name, TimeOnly StartTime, TimeOnly EndTime, int BreakMinutes, int GraceInMinutes, int GraceOutMinutes, bool IsFlexible,
-    TimeOnly? CoreStart, TimeOnly? CoreEnd, int RequiredMinutes, int HalfDayThresholdMinutes, int AbsentThresholdMinutes, List<DayOfWeek> WeeklyOffDays, string Color, Guid? OvertimeRuleId, bool IsActive);
+    TimeOnly? CoreStart, TimeOnly? CoreEnd, int RequiredMinutes, int HalfDayThresholdMinutes, int AbsentThresholdMinutes, List<DayOfWeek> WeeklyOffDays, string Color, Guid? OvertimeRuleId, bool IsActive, decimal AllowancePerDay = 0);
 public sealed record RosterEntryDto(Guid Id, Guid EmployeeId, string EmployeeName, Guid ShiftId, string ShiftName, string Color, DateOnly EffectiveFrom, DateOnly? EffectiveTo);
 public sealed record OvertimeRuleDto(Guid Id, string Name, Guid? LegalEntityId, int MinimumMinutes, int RoundingMinutes, decimal WorkdayMultiplier, decimal WeekendMultiplier,
     decimal HolidayMultiplier, decimal NightMultiplier, int MaxDailyMinutes, int MaxMonthlyMinutes, bool RequiresApproval, string? Expression, bool IsActive);
@@ -63,10 +63,11 @@ internal sealed class PunchHandler(IRepository<AttendanceRecord> records, IReadS
         var timestamp = c.ClientTimestampUtc is { } t && t <= now.AddMinutes(2) && t >= now.AddHours(-72) ? t : now;
         var tz = await calculator.EmployeeTimeZoneAsync(employeeId, ct);
         var local = clock.ToLocal(timestamp, tz);
-        var shift = await calculator.ResolveShiftAsync(employeeId, DateOnly.FromDateTime(local), ct);
-        // Night shifts: an out-punch before the shift start belongs to the previous work date.
         var workDate = DateOnly.FromDateTime(local);
-        if (shift is { CrossesMidnight: true } && c.Type == PunchType.Out && TimeOnly.FromDateTime(local) < shift.StartTime) workDate = workDate.AddDays(-1);
+        // Night shifts: a check-out after midnight belongs to the date the shift started, unless a new day was already started.
+        if (c.Type == PunchType.Out && !await db.Query<AttendanceRecord>().AnyAsync(r => r.EmployeeId == employeeId && r.WorkDate == workDate && r.FirstInUtc != null, ct)
+            && await calculator.NightWorkDateAsync(employeeId, local, ct) is { } night) workDate = night;
+        var shift = await calculator.ResolveShiftAsync(employeeId, workDate, ct);
 
         var geofence = employee.BranchId is null ? null : await db.Query<Branch>().Where(b => b.Id == employee.BranchId).Select(b => b.Geofence).FirstOrDefaultAsync(ct);
         var location = c.Latitude is not null && c.Longitude is not null ? new GeoPoint(c.Latitude.Value, c.Longitude.Value) : null;
@@ -120,8 +121,12 @@ internal sealed class GetTodayStatusHandler(IReadStore db, ICurrentUser user, IC
         var today = clock.TodayIn(tz);
         var shift = await calculator.ResolveShiftAsync(me, today, ct);
         var record = await db.Query<AttendanceRecord>().Include(r => r.Punches).FirstOrDefaultAsync(r => r.EmployeeId == me && r.WorkDate == today, ct);
-        if (record is null && shift is { CrossesMidnight: true })
-            record = await db.Query<AttendanceRecord>().Include(r => r.Punches).FirstOrDefaultAsync(r => r.EmployeeId == me && r.WorkDate == today.AddDays(-1) && r.LastOutUtc == null, ct);
+        if (record is null && await calculator.NightWorkDateAsync(me, clock.ToLocal(clock.UtcNow, tz), ct) is { } night
+            && await db.Query<AttendanceRecord>().Include(r => r.Punches).FirstOrDefaultAsync(r => r.EmployeeId == me && r.WorkDate == night && r.LastOutUtc == null, ct) is { } open)
+        {
+            record = open;
+            shift = await calculator.ResolveShiftAsync(me, night, ct);
+        }
         var geofence = employee.BranchId is null ? null : await db.Query<Branch>().Where(b => b.Id == employee.BranchId).Select(b => b.Geofence).FirstOrDefaultAsync(ct);
         var cfg = await settings.GetAsync(new SettingContext(employee.CountryCode, employee.LegalEntityId, employee.BranchId, employee.DepartmentId, me), ct);
         var punches = record?.Punches.Select(AttendanceMapping.ToDto).ToList() ?? [];
@@ -231,9 +236,7 @@ internal sealed class RequestRegularizationHandler(IRepository<RegularizationReq
         if (used >= cfg.MaxRegularizationsPerMonth) throw new DomainException($"You can submit at most {cfg.MaxRegularizationsPerMonth} regularizations per month.", "regularization_limit");
         if (await db.Query<AttendanceRecord>().AnyAsync(r => r.EmployeeId == me && r.WorkDate == c.WorkDate && r.IsLocked, ct))
             throw new DomainException("Attendance for this date is locked for payroll.", "attendance_locked");
-        DateTime? inUtc = c.CheckIn is null ? null : clock.ToUtc(c.WorkDate.ToDateTime(c.CheckIn.Value), tz);
-        DateTime? outUtc = c.CheckOut is null ? null : clock.ToUtc(c.WorkDate.ToDateTime(c.CheckOut.Value), tz);
-        if (inUtc is not null && outUtc is not null && outUtc <= inUtc) outUtc = outUtc.Value.AddDays(1); // overnight
+        var (inUtc, outUtc) = await calculator.TypedTimesAsync(me, c.WorkDate, c.CheckIn, c.CheckOut, ct);
         var request = RegularizationRequest.Create(tenant.RequireTenantId(), me, c.WorkDate, inUtc, outUtc, c.Reason, today, cfg.RegularizationMaxPastDays);
         await repo.AddAsync(request, ct);
         await workflow.SubmitAsync(request, $"Attendance regularization – {c.WorkDate:dd MMM yyyy}", c.Reason, me, ct);
@@ -271,15 +274,15 @@ internal sealed class ApproveOvertimeHandler(IRepository<AttendanceRecord> recor
 
 [RequirePermission(Permissions.Attendance.Edit), RequireModule(Modules.Attendance)]
 public sealed record EditAttendanceCommand(Guid EmployeeId, DateOnly WorkDate, TimeOnly? CheckIn, TimeOnly? CheckOut, string Reason) : ICommand;
-internal sealed class EditAttendanceHandler(IRepository<AttendanceRecord> records, IAccessService access, ITenantContext tenant, IClock clock, IAttendanceCalculator calculator) : IRequestHandler<EditAttendanceCommand>
+internal sealed class EditAttendanceHandler(IRepository<AttendanceRecord> records, IAccessService access, ITenantContext tenant, IAttendanceCalculator calculator) : IRequestHandler<EditAttendanceCommand>
 {
     public async Task Handle(EditAttendanceCommand c, CancellationToken ct)
     {
         await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Attendance.Edit, ct);
-        var tz = await calculator.EmployeeTimeZoneAsync(c.EmployeeId, ct);
         var record = await records.FirstOrDefaultAsync(new RecordForDaySpec(c.EmployeeId, c.WorkDate), ct);
         if (record is null) { record = AttendanceRecord.Create(tenant.RequireTenantId(), c.EmployeeId, c.WorkDate, null); await records.AddAsync(record, ct); }
-        record.ApplyRegularization(c.CheckIn is null ? null : clock.ToUtc(c.WorkDate.ToDateTime(c.CheckIn.Value), tz), c.CheckOut is null ? null : clock.ToUtc(c.WorkDate.ToDateTime(c.CheckOut.Value), tz), c.Reason);
+        var (inUtc, outUtc) = await calculator.TypedTimesAsync(c.EmployeeId, c.WorkDate, c.CheckIn, c.CheckOut, ct);
+        record.ApplyRegularization(inUtc, outUtc, c.Reason);
         await calculator.RecalculateAsync(record, ct);
     }
 }
@@ -309,12 +312,18 @@ internal sealed class ImportDevicePunchesHandler(IRepository<AttendanceRecord> r
             if (!employees.TryGetValue(p.EmployeeNumber, out var empId)) { errors.Add($"Unknown employee {p.EmployeeNumber}"); skipped++; continue; }
             var utc = clock.ToUtc(p.LocalTimestamp, device.TimeZone);
             var date = DateOnly.FromDateTime(p.LocalTimestamp);
-            if (!touched.TryGetValue((empId, date), out var record))
+            async Task<AttendanceRecord?> FindAsync(DateOnly d) =>
+                touched.GetValueOrDefault((empId, d)) ?? await records.FirstOrDefaultAsync(new RecordForDaySpec(empId, d), ct);
+            var record = await FindAsync(date);
+            // The morning check-out of a night shift belongs to the day the shift started.
+            if (p.Type != PunchType.In && record?.Punches.Any(x => x.Type == PunchType.In) != true && await calculator.NightWorkDateAsync(empId, p.LocalTimestamp, ct) is { } night
+                && await FindAsync(night) is { } previous && previous.Punches.LastOrDefault()?.Type == PunchType.In)
             {
-                record = await records.FirstOrDefaultAsync(new RecordForDaySpec(empId, date), ct);
-                if (record is null) { record = AttendanceRecord.Create(tenant.RequireTenantId(), empId, date, null); await records.AddAsync(record, ct); }
-                touched[(empId, date)] = record;
+                record = previous;
+                date = night;
             }
+            if (record is null) { record = AttendanceRecord.Create(tenant.RequireTenantId(), empId, date, null); await records.AddAsync(record, ct); }
+            touched[(empId, date)] = record;
             var type = p.Type ?? (record.Punches.Count % 2 == 0 ? PunchType.In : PunchType.Out);
             try
             {
@@ -404,12 +413,12 @@ internal sealed class ListShiftsHandler(IReadStore db) : IRequestHandler<ListShi
 {
     public async Task<IReadOnlyList<ShiftDto>> Handle(ListShiftsQuery q, CancellationToken ct) =>
         (await db.Query<Shift>().OrderBy(s => s.Code).ToListAsync(ct)).Select(s => new ShiftDto(s.Id, s.Code, s.Name, s.StartTime, s.EndTime, s.BreakMinutes, s.GraceInMinutes, s.GraceOutMinutes,
-            s.IsFlexible, s.CoreStart, s.CoreEnd, s.RequiredMinutes, s.HalfDayThresholdMinutes, s.AbsentThresholdMinutes, s.WeeklyOffDays, s.Color, s.OvertimeRuleId, s.IsActive)).ToList();
+            s.IsFlexible, s.CoreStart, s.CoreEnd, s.RequiredMinutes, s.HalfDayThresholdMinutes, s.AbsentThresholdMinutes, s.WeeklyOffDays, s.Color, s.OvertimeRuleId, s.IsActive, s.AllowancePerDay)).ToList();
 }
 
 [RequirePermission(Permissions.Attendance.ShiftManage), RequireModule(Modules.Attendance)]
 public sealed record SaveShiftCommand(Guid? Id, string Code, string Name, TimeOnly StartTime, TimeOnly EndTime, int BreakMinutes, int GraceInMinutes, int GraceOutMinutes, bool IsFlexible,
-    TimeOnly? CoreStart, TimeOnly? CoreEnd, List<DayOfWeek> WeeklyOffDays, int? RequiredMinutes, int? HalfDayThresholdMinutes, int? AbsentThresholdMinutes, string Color, Guid? OvertimeRuleId, bool IsActive = true) : ICommand<Guid>;
+    TimeOnly? CoreStart, TimeOnly? CoreEnd, List<DayOfWeek> WeeklyOffDays, int? RequiredMinutes, int? HalfDayThresholdMinutes, int? AbsentThresholdMinutes, string Color, Guid? OvertimeRuleId, bool IsActive = true, decimal AllowancePerDay = 0) : ICommand<Guid>;
 internal sealed class SaveShiftHandler(IRepository<Shift> repo, ITenantContext tenant) : IRequestHandler<SaveShiftCommand, Guid>
 {
     public async Task<Guid> Handle(SaveShiftCommand c, CancellationToken ct)
@@ -428,27 +437,40 @@ internal sealed class SaveShiftHandler(IRepository<Shift> repo, ITenantContext t
         }
         var required = c.RequiredMinutes ?? s.ScheduledMinutes - c.BreakMinutes;
         s.ConfigureThresholds(required, c.HalfDayThresholdMinutes ?? required / 2, c.AbsentThresholdMinutes ?? required / 4, c.OvertimeRuleId, c.Color, c.IsActive);
+        s.SetAllowance(c.AllowancePerDay);
         return s.Id;
     }
 }
 
 [RequirePermission(Permissions.Attendance.RosterManage), RequireModule(Modules.Attendance)]
 public sealed record AssignRosterCommand(IReadOnlyList<Guid> EmployeeIds, Guid ShiftId, DateOnly From, DateOnly? To, string? Notes) : ICommand<int>;
-internal sealed class AssignRosterHandler(IRepository<ShiftAssignment> repo, IAccessService access, ITenantContext tenant) : IRequestHandler<AssignRosterCommand, int>
+/// <summary>
+/// Gives employees a standing shift from a date (or for a period). What was assigned around the period stays: a week of cover
+/// ends on its last day and the normal shift carries on after it.
+/// </summary>
+internal sealed class AssignRosterHandler(IRepository<ShiftAssignment> repo, IReadStore db, IAccessService access, ITenantContext tenant, IUnitOfWork uow, IRosterPlanner planner) : IRequestHandler<AssignRosterCommand, int>
 {
     public async Task<int> Handle(AssignRosterCommand c, CancellationToken ct)
     {
-        foreach (var id in c.EmployeeIds.Distinct())
+        var ids = c.EmployeeIds.Distinct().ToList();
+        if (!await db.Query<Shift>().AnyAsync(s => s.Id == c.ShiftId && s.IsActive, ct)) throw new DomainException("Choose an active shift.", "invalid_shift");
+        foreach (var id in ids) await access.EnsureCanAccessEmployeeAsync(id, Permissions.Attendance.RosterManage, ct);
+        await planner.EnsureNotLockedAsync(ids, c.From, c.To, null, ct);
+        foreach (var id in ids)
         {
-            await access.EnsureCanAccessEmployeeAsync(id, Permissions.Attendance.RosterManage, ct);
-            // Close open-ended assignments that overlap the new period.
-            var open = await repo.ListAsync(new AdHocSpecification<ShiftAssignment>(a => a.EmployeeId == id && (a.EffectiveTo == null || a.EffectiveTo >= c.From) && a.EffectiveFrom < c.From), ct);
-            foreach (var a in open) a.EndOn(c.From.AddDays(-1));
-            var later = await repo.ListAsync(new AdHocSpecification<ShiftAssignment>(a => a.EmployeeId == id && a.EffectiveFrom >= c.From && (c.To == null || a.EffectiveFrom <= c.To)), ct);
-            foreach (var a in later) repo.Remove(a);
+            var overlapping = await repo.ListAsync(new AdHocSpecification<ShiftAssignment>(a => a.EmployeeId == id && (a.EffectiveTo == null || a.EffectiveTo >= c.From)
+                && (c.To == null || a.EffectiveFrom <= c.To)), ct);
+            foreach (var a in overlapping)
+            {
+                var (keep, rest) = a.CarveOut(c.From, c.To);
+                if (!keep) repo.Remove(a);
+                if (rest is not null) await repo.AddAsync(rest, ct);
+            }
             await repo.AddAsync(ShiftAssignment.Create(tenant.RequireTenantId(), id, c.ShiftId, c.From, c.To, c.Notes), ct);
         }
-        return c.EmployeeIds.Count;
+        await uow.SaveChangesAsync(ct);
+        await planner.SyncAttendanceAsync(ids, c.From, c.To, ct);
+        return ids.Count;
     }
 }
 

@@ -68,6 +68,12 @@ public sealed class PayComponent : TenantEntity, IAggregateRoot
         CountryCode = countryCode;
     }
 
+    public void ReplaceFormula(string formula)
+    {
+        Rule.Ensure(Method == CalculationMethod.Formula, "formula_required", "The component is not calculated by a formula.");
+        Formula = Guard.NotEmpty(formula, nameof(formula), 4000);
+    }
+
     public void UpdateCalculation(LocalizedText name, CalculationMethod method, string? formula, string? baseComponent, decimal? percentage,
         int calcOrder, int payslipOrder, bool isActive)
     {

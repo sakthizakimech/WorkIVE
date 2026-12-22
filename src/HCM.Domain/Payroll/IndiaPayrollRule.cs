@@ -220,13 +220,26 @@ public sealed class IndiaPayrollRule : IPayrollCountryRule
         var completedYears = Math.Floor(exactYears);
         var fraction = exactYears - completedYears;
         if (fraction >= 0.5m) completedYears += 1; // > 6 months counts as a full year
+        using var options = StatutorySettings.Parse(ctx.StatutoryJson);
+        // Share of gross pay that wages may not fall below (0 = basic only). Off until a company takes a position on the 50% wage definition.
+        var wage = Math.Max(ctx.LastBasicMonthly, ctx.LastGrossMonthly * options.Decimal("gratuityWageFloor", 0m));
+        // Code on Social Security, 2020 (in force 21 Nov 2025): fixed-term employees earn gratuity pro rata from one year of service.
+        var fixedTermMonths = options.Decimal("fixedTermGratuityMonths", 12m);
+        if (ctx.ContractType is ContractType.Fixed or ContractType.Limited && ctx.LastWorkingDate >= FixedTermGratuityFrom && exactYears >= fixedTermMonths / 12m && exactYears < 5m)
+        {
+            var proRata = wage * 15m / 26m * exactYears;
+            return new EndOfServiceResult(Math.Round(Math.Min(proRata, s.GratuityCap), 0, MidpointRounding.AwayFromZero), Math.Round(exactYears, 4),
+                $"Fixed term, pro rata: 15/26 × {wage:N2} × {exactYears:N2} years = {proRata:N2}; cap {s.GratuityCap:N0}.");
+        }
         var eligible = exactYears >= 5m || ctx.TerminationType is TerminationType.Death || (ctx.TerminationType is TerminationType.Retirement && exactYears >= 4.8m);
         if (!eligible) return new EndOfServiceResult(0, Math.Round(exactYears, 4), "Gratuity requires 5 years of continuous service.");
-        var amount = ctx.LastBasicMonthly * 15m / 26m * completedYears;
+        var amount = wage * 15m / 26m * completedYears;
         var capped = Math.Min(amount, s.GratuityCap);
         return new EndOfServiceResult(Math.Round(capped, 0, MidpointRounding.AwayFromZero), Math.Round(exactYears, 4),
-            $"15/26 × {ctx.LastBasicMonthly:N2} × {completedYears} years = {amount:N2}; cap {s.GratuityCap:N0}.");
+            $"15/26 × {wage:N2} × {completedYears} years = {amount:N2}; cap {s.GratuityCap:N0}.");
     }
+
+    private static readonly DateOnly FixedTermGratuityFrom = new(2025, 11, 21);
 
     private static decimal Round(decimal v) => Math.Round(v, 0, MidpointRounding.AwayFromZero);
 

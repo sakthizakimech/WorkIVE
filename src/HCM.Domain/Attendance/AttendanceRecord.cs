@@ -54,6 +54,10 @@ public sealed class AttendanceRecord : TenantEntity, IAggregateRoot
     public int EarlyOutMinutes { get; private set; }
     public int OvertimeMinutes { get; private set; }
     public int ApprovedOvertimeMinutes { get; private set; }
+    /// <summary>The part of the overtime worked inside the night window.</summary>
+    public int NightOvertimeMinutes { get; private set; }
+    /// <summary>Whether the day was the employee's day off, by their roster or shift. Null on days recorded before this was kept.</summary>
+    public bool? IsRestDay { get; private set; }
     public AttendanceStatus Status { get; private set; }
     public bool IsRegularized { get; private set; }
     public bool IsLocked { get; private set; }
@@ -92,9 +96,12 @@ public sealed class AttendanceRecord : TenantEntity, IAggregateRoot
     /// <summary>
     /// Recomputes metrics from punches. Times are compared in the employee's local time (offset supplied by the caller).
     /// </summary>
-    public void Recalculate(Shift? shift, OvertimeRule? overtimeRule, TimeSpan utcOffset, bool isWeekend, bool isHoliday, decimal leaveDays)
+    public void Recalculate(Shift? shift, OvertimeRule? overtimeRule, TimeSpan utcOffset, bool isWeekend, bool isHoliday, decimal leaveDays,
+        TimeOnly? nightStart = null, TimeOnly? nightEnd = null)
     {
         if (IsLocked) return;
+        IsRestDay = isWeekend;
+        NightOvertimeMinutes = 0;
         var ordered = _punches.OrderBy(p => p.TimestampUtc).ToList();
         FirstInUtc = ordered.FirstOrDefault(p => p.Type == PunchType.In)?.TimestampUtc;
         LastOutUtc = ordered.LastOrDefault(p => p.Type == PunchType.Out)?.TimestampUtc;
@@ -146,6 +153,11 @@ public sealed class AttendanceRecord : TenantEntity, IAggregateRoot
         var rawOvertime = Math.Max(0, WorkedMinutes - required);
         OvertimeMinutes = overtimeRule?.EligibleMinutes(rawOvertime) ?? 0;
         if (overtimeRule is { RequiresApproval: false }) ApprovedOvertimeMinutes = OvertimeMinutes;
+        // Less overtime than was approved (the shift was changed afterwards): the approval cannot exceed what was worked.
+        else if (ApprovedOvertimeMinutes > OvertimeMinutes) ApprovedOvertimeMinutes = OvertimeMinutes;
+        // Overtime is the last part of the day's work, so its night share is counted back from the final check-out.
+        if (OvertimeMinutes > 0 && localOut is { } o && nightStart is { } ns && nightEnd is { } ne)
+            NightOvertimeMinutes = Math.Min(OvertimeMinutes, NightWindow.Minutes(o.AddMinutes(-OvertimeMinutes), o, ns, ne));
 
         if (isWeekend || isHoliday) Status = AttendanceStatus.Present;
         else if (leaveDays >= 0.5m) Status = AttendanceStatus.HalfDayLeave;

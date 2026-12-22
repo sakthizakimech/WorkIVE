@@ -93,3 +93,11 @@ export interface TaxProfileRow {
   employeeId: Guid; employeeNumber: string; employeeName: string; countryCode: string; profileId: Guid | null; ukTaxCode: string | null; ukStudentLoanPlans: string | null
   indiaRegime: IndiaTaxRegime | null; declarationStatus: TaxDeclarationStatus | null; declaredTotal: number; usFilingStatus: UsFilingStatus | null; submittedAt: string | null
 }
+
+// ---- Roster ----
+export interface RosterBreach { date: string; rule: 'Rest' | 'WeeklyHours' | 'ConsecutiveDays' | 'Leave'; actual: number; limit: number }
+export interface RosterCell { date: string; type: 'Work' | 'Off' | 'OnCall'; shiftId: string | null; postId: string | null; origin: 'Roster' | 'Assignment' | 'Default'; isDraft: boolean; isHoliday: boolean; leaveName: string | null; isLocked: boolean; notes: string | null; breaches: RosterBreach[]; employed: boolean }
+export interface RosterRow { employeeId: string; employeeNumber: string; employeeName: string; jobTitle: string; days: RosterCell[] }
+export interface RosterBoard { from: string; to: string; rows: RosterRow[]; total: number; staffing: { ruleId: string; name: string; shiftId: string; days: { date: string; required: number; planned: number }[] }[]; draftDays: number; requirePublish: boolean }
+export interface RosterResult { changed: number; published: boolean; warnings: { employeeId: string; employeeName: string; date: string; rule: string; actual: number; limit: number; blocked: boolean }[] }
+export interface ShiftSwap { id: string; status: string; requester: { employeeId: string; name: string; date: string; shiftName: string | null }; colleagueId: string | null; colleagueName: string | null; returnDate: string | null; returnShiftName: string | null; reason: string | null; decisionNote: string | null; isMine: boolean; canAnswer: boolean; createdAt: string }

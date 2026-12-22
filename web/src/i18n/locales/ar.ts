@@ -222,7 +222,22 @@ export default {
     warrantyUntil: 'الضمان حتى {date}'
   },
   attendance: {
-    absent: 'غائب',
+    board: {
+      addDay: 'إضافة يوم', continue: 'متابعة', adjustPeriod: 'الفترة', apply: 'تطبيق على {count} يوم', applyRotation: 'تطبيق دورة', back: 'وفي المقابل أعمل', clear: 'مسح', cleared: 'العودة إلى المناوبة الثابتة', copy: 'نسخ للأمام', copyDays: 'عدد الأيام المنسوخة',
+      copyFrom: 'النسخ من', copyRepeat: 'عدد المرات', copyTo: 'أول يوم في النسخة', cycle: 'الدورة', cycleDays: 'دورة من {count} يوم', dayOf: 'اليوم {day}', discard: 'تجاهل المسودات', discarded: 'تم تجاهل المسودات', drafts: '{count} يوم مسودة لم يُنشر بعد',
+      empty: 'لا يوجد موظفون في هذا الاختيار', holiday: 'عطلة رسمية', importDone: 'تم تغيير {count} يوم', importHint: 'صدّر الجدول ثم عدّل رموز المناوبات في الملف (رمز المناوبة أو OFF أو ONCALL مع الرمز) ثم استورد الملف نفسه. الخلايا الفارغة لا تغيّر شيئًا.',
+      installed: 'تمت الإضافة', install: 'إضافة', leave: 'في إجازة', locked: 'مقفل للرواتب', newRotation: 'دورة جديدة', notes: 'ملاحظة', off: 'يوم راحة', onCall: 'تحت الطلب', override: 'مخالفة للقواعد', overrideHint: 'هذا يخالف قاعدة مضبوطة على المنع. اذكر السبب للمتابعة، وسيُحفظ مع الجدول.',
+      overrideReason: 'السبب', posts: 'مواقع الخدمة', publish: 'نشر', publishAsk: 'هل تريد نشر مسودات هذه الفترة؟ سيتم إبلاغ الموظفين بجدولهم الجديد.', published: 'تم نشر {days} يوم لعدد {employees} موظف', rotation: 'الدورة', rotations: 'دورات المناوبات',
+      rotationHint: 'اختر الأشخاص أولًا بالنقر على أسمائهم في الجدول.', saved: 'تم حفظ {count} يوم', selected: 'تم اختيار {count} يوم', shortages: 'عدد الموظفين غير كافٍ', staffing: 'الحد الأدنى للموظفين', staffShort: '{planned} من {required}', stagger: 'الأيام بين الموظفين',
+      staggerHint: 'صفر يعني أن المجموعة كلها تعمل في الأيام نفسها. القيمة 4 في دورة أربعة أيام عمل وأربعة راحة تقسمها إلى فريقين.', startDay: 'البدء من يوم الدورة', templates: 'دورات جاهزة', templatesHint: 'تضيف المناوبات والدورة المناسبة للقطاع، ويمكنك تعديلها لاحقًا.', tip: 'انقر على الأيام لاختيارها أو على الاسم لاختيار الصف، ثم حدد المناوبة.',
+      template: { SECURITY: 'الأمن: أربعة أيام عمل وأربعة راحة، 12 ساعة نهارًا ثم ليلًا', HOSPITAL: 'المستشفيات: يومان صباحًا ويومان مساءً ويومان ليلًا ويومان راحة', RETAIL: 'التجزئة: أسبوع افتتاح وأسبوع إغلاق', FACTORY: 'المصانع: نظام 2-2-3 على ثلاث مناوبات' },
+      rule: { Rest: 'راحة {actual} ساعة فقط (الحد الأدنى {limit})', WeeklyHours: '{actual} ساعة في الأسبوع (الحد الأقصى {limit})', ConsecutiveDays: '{actual} أيام متتالية (الحد الأقصى {limit})', Leave: 'مناوبة في يوم إجازة معتمدة' }
+    },
+    swap: {
+      accept: 'قبول المناوبة', anyone: 'عرضها على قسمي', ask: 'طلب تبديل', cancel: 'سحب الطلب', colleague: 'الزميل', decline: 'رفض', done: 'تم إرسال طلب التبديل', empty: 'لا توجد طلبات تبديل', free: 'متاح', notice: 'يُغلق التبديل قبل المناوبة بـ {hours} ساعة.', offLeave: 'غير متاح',
+      open: 'معروضة على القسم', returnDate: 'المناوبة التي أعملها في المقابل (اختياري)', shift: 'مناوبتي', title: 'تبديل المناوبات', toApprove: 'طلبات تبديل للموافقة', wants: 'يتنازل {name} عن {shift} يوم {date}', withReturn: 'ويعمل {shift} يوم {date} بدلًا منها', answered: 'تم حفظ الرد', withColleague: 'مع {name}'
+    },
+       absent: 'غائب',
     addRow: 'إضافة صف',
     approveOvertime: 'اعتماد العمل الإضافي',
     approvedMinutes: 'الدقائق المعتمدة',
@@ -549,8 +564,11 @@ export default {
     withdrawSeparation: 'سحب إنهاء الخدمة'
   },
   enums: {
+    RosterDayType: { Work: 'مناوبة', Off: 'يوم راحة', OnCall: 'تحت الطلب' },
+    ShiftSwapStatus: { AwaitingColleague: 'بانتظار زميل', AwaitingApproval: 'بانتظار الموافقة', Approved: 'تمت الموافقة', Declined: 'رفضه الزميل', Rejected: 'مرفوض', Cancelled: 'تم السحب' },
+    RuleMode: { Ignore: 'تجاهل', Warn: 'تنبيه', Block: 'منع' },
     SgShgFund: { None: 'لا يوجد / انسحب', Cdac: 'صندوق مجلس تنمية المجتمع الصيني', Mbmf: 'صندوق المساجد ورعاية المسلمين', Sinda: 'صندوق رابطة تنمية الهنود', Ecf: 'صندوق المجتمع الأوراسي' },
-    SgPassType: { None: 'مواطن / مقيم دائم', EmploymentPass: 'تصريح عمل للمهنيين', SPass: 'تصريح S', WorkPermit: 'تصريح عمل' },
+    SgPassType: { None: 'حسب الجنسية (مواطن)', PermanentResident: 'مقيم دائم', EmploymentPass: 'تصريح عمل للمهنيين', SPass: 'تصريح S', WorkPermit: 'تصريح عمل' },
     AssignmentKind: { Concurrent: 'دور متزامن', Secondment: 'إعارة' },
     TransferServiceMode: { ContinuousService: 'خدمة متصلة', SettleAndRestart: 'تسوية وبدء جديد' },
     TransferLeaveHandling: { Carry: 'ترحيل', Encash: 'صرف نقدي', Forfeit: 'إسقاط' },
@@ -1216,6 +1234,8 @@ export default {
     }
   },
   errors: {
+    attendance_locked: 'حضور هذه التواريخ مقفل للرواتب. اختر تواريخ لاحقة.',
+    swaps_disabled: 'تبديل المناوبات غير مفعّل',
     account_disabled: 'هذا الحساب معطّل',
     account_locked: 'محاولات فاشلة كثيرة. تم قفل الحساب مؤقتًا.',
     adminPassword: 'اختر كلمة مرور قوية لحساب المسؤول',
@@ -1245,6 +1265,12 @@ export default {
     validation_failed: 'بعض الحقول غير صالحة'
   },
   fields: {
+    postalCode: 'الرمز البريدي',
+    state: 'الولاية أو المنطقة',
+    postId: 'موقع الخدمة',
+    minimumStaff: 'الحد الأدنى للموظفين',
+    daysOfWeek: 'أيام الأسبوع',
+    allowancePerDay: 'البدل عن كل يوم عمل',
     pensionRegistrationDate: 'تاريخ التسجيل في نظام التقاعد',
     sgShgFund: 'صندوق المساعدة الذاتية',
     sgPassType: 'تصريح العمل',
@@ -1292,6 +1318,7 @@ export default {
     addressCity: 'المدينة',
     addressCountry: 'الدولة',
     addressLine1: 'العنوان',
+    addressLine2: 'تكملة العنوان',
     addressee: 'موجّه إلى',
     adminName: 'اسم المسؤول',
     allowCancelByInitiator: 'يمكن لمقدم الطلب الإلغاء',
@@ -1708,6 +1735,8 @@ export default {
     yearsOfService: 'سنوات الخدمة'
   },
   hints: {
+    shiftAllowance: 'يُدفع عن كل يوم عمل في هذه المناوبة ضمن بند بدل المناوبة.',
+    staffingDays: 'اتركه فارغًا لكل الأيام.',
     pensionRegistrationDate: 'أول تسجيل في التأمينات الاجتماعية أو الهيئة العامة للمعاشات. يحدد نسب الاشتراك وفق النظام القديم أو الجديد، ويُستخدم تاريخ التعيين إن تُرك فارغاً.',
     sgShgFund: 'صندوق مجتمعي يُقتطع شهرياً (CDAC وMBMF وSINDA وECF) ما لم ينسحب الموظف.',
     assignmentKind: 'متزامن: دور ثانٍ بدوام جزئي. إعارة: انتداب مؤقت يُدفع عادة من الشركة الأصلية ويُعاد تحميله.',
@@ -1748,6 +1777,7 @@ export default {
     formSchema: 'JSON يصف حقول نموذج الطلب',
     formula: 'معادلة باستخدام رموز المكونات، مثل BASIC * 0.25',
     geofence: 'خط العرض وخط الطول ونصف القطر بالأمتار',
+    stateCode: 'الولايات المتحدة: رمز الولاية من حرفين، ويستخدم لاحتساب ضريبة الولاية في الرواتب.',
     nativeName: 'الاسم الكامل بلغته الأصلية، مثل العربية',
     payDate: 'تاريخ صرف الرواتب',
     payrollRuleCode: 'مجموعة القواعد النظامية المستخدمة في الرواتب، مثل AE أو IN',
@@ -1867,6 +1897,8 @@ export default {
     countries: { GB: 'المملكة المتحدة', IN: 'الهند', US: 'الولايات المتحدة' }
   },
   nav: {
+    rosterSetup: 'إعداد المناوبات',
+    myRoster: 'جدول مناوباتي',
     fteByCompany: 'المكافئ بدوام كامل حسب الشركة',
     recharges: 'إعادة التحميل بين الشركات',
     gratuityRules: 'قواعد المكافأة',
@@ -2313,7 +2345,24 @@ export default {
         lockOnPayrollLock: 'قفل الحضور عند قفل الرواتب',
         maxRegularizationsPerMonth: 'عدد التسويات المسموح بها شهريًا',
         regularizationMaxPastDays: 'مهلة طلب التسوية (أيام)',
-        requireSelfie: 'اشتراط صورة ذاتية'
+        requireSelfie: 'اشتراط صورة ذاتية',
+        nightEnd: 'نهاية الليل',
+        nightStart: 'بداية الليل'
+      },
+      roster: {
+        allowSwaps: 'السماح للموظفين بتبديل المناوبات',
+        consecutiveDaysRule: 'أيام متتالية أكثر من المسموح',
+        leaveClashRule: 'مناوبة في إجازة معتمدة',
+        maxConsecutiveDays: 'أقصى عدد لأيام العمل المتتالية',
+        maxWeeklyHours: 'الحد الأقصى للساعات أسبوعيًا',
+        minRestHours: 'الحد الأدنى للراحة بين المناوبات (ساعات)',
+        notifyEmployees: 'إبلاغ الموظفين عند النشر',
+        requirePublish: 'التخطيط كمسودة ثم النشر',
+        restRule: 'راحة أقل من المطلوب',
+        staffingRule: 'النشر دون الحد الأدنى للموظفين',
+        swapNeedsApproval: 'التبديل يحتاج إلى موافقة',
+        swapNoticeHours: 'مهلة التبديل (ساعات)',
+        weeklyHoursRule: 'ساعات أسبوعية أكثر من المسموح'
       }
     },
     employees: {
@@ -2326,6 +2375,7 @@ export default {
         documentExpiryReminderDays: 'فترة التذكير (أيام)',
         probationAlertDays: 'تنبيه انتهاء فترة التجربة (قبل أيام)',
         requireApprovalForBankChanges: 'اعتماد تغييرات البيانات البنكية',
+        revokeAccessAfterLastDay: 'إغلاق تسجيل الدخول بعد آخر يوم عمل',
         requireApprovalForProfileChanges: 'اعتماد تغييرات الملف الشخصي'
       }
     },

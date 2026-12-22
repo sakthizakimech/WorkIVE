@@ -12,9 +12,11 @@ using HCM.Domain.Assets;
 using HCM.Domain.Attendance;
 using HCM.Domain.Common;
 using HCM.Domain.Employees;
+using HCM.Domain.Files;
 using HCM.Domain.Leave;
 using HCM.Domain.Payroll;
 using HCM.Domain.Privacy;
+using HCM.Domain.Requests;
 using HCM.Domain.Security;
 using HCM.Domain.Tenancy;
 using MediatR;
@@ -214,7 +216,8 @@ internal sealed class ProcessDataSubjectRequestHandler(IRepository<DataSubjectRe
 }
 
 /// <summary>Anonymises an employee everywhere personal data is copied (payslips, audit snapshots) and disables the linked login.</summary>
-public sealed class EmployeeEraser(IRepository<Employee> employees, IReadStore db, IUserAdminService userAdmin, IDataRetentionStore retention, IClock clock)
+public sealed class EmployeeEraser(IRepository<Employee> employees, IReadStore db, IUserAdminService userAdmin, IDataRetentionStore retention, IClock clock,
+    IRepository<StoredFile> files, IRepository<Tenant> tenants, IFileStorage storage)
 {
     public async Task EraseAsync(Guid employeeId, CancellationToken ct)
     {
@@ -225,12 +228,39 @@ public sealed class EmployeeEraser(IRepository<Employee> employees, IReadStore d
                 && r.RunStatus != PayrollRunStatus.Cancelled && r.Payslips.Any(p => p.EmployeeId == employeeId), ct))
             throw new DomainException("The employee is part of an open payroll run.", "payroll_open");
         var userId = e.UserId;
+        var personalFiles = await PersonalFilesAsync(e, ct);
         e.Anonymize(clock.UtcNow);
         var placeholder = e.DisplayName;
         var slips = await db.Query<Payslip>().AsTracking().Where(p => p.EmployeeId == employeeId).ToListAsync(ct);
         foreach (var s in slips) s.Anonymize(placeholder);
         await retention.ScrubAuditForEntityAsync(e.TenantId, nameof(Employee), employeeId.ToString(), ct);
         if (userId is { } uid) await userAdmin.DeactivateAndScrubAsync(uid, ct);
+        foreach (var f in personalFiles)
+        {
+            files.Remove(f);
+            (await tenants.GetRequiredAsync(f.TenantId, ct)).TrackStorage(-f.SizeBytes);
+            await storage.DeleteAsync(f.StorageKey, ct);
+        }
+    }
+
+    /// <summary>
+    /// The person's own files: photo, identity documents, contracts, check-in selfies, letters, attachments to their requests and earlier
+    /// data exports. Payslip files and signed asset handovers stay: they are business records with their own retention period.
+    /// </summary>
+    private async Task<IReadOnlyList<StoredFile>> PersonalFilesAsync(Employee e, CancellationToken ct)
+    {
+        var id = e.Id;
+        var owners = new List<Guid> { id };
+        owners.AddRange(e.Documents.Select(d => d.Id));
+        owners.AddRange(e.Contracts.Select(c => c.Id));
+        owners.AddRange(await db.Query<DataSubjectRequest>().Where(r => r.EmployeeId == id).Select(r => r.Id).ToListAsync(ct));
+        owners.AddRange(await db.Query<LetterRequest>().Where(r => r.EmployeeId == id).Select(r => r.Id).ToListAsync(ct));
+        var linked = e.Documents.Select(d => d.FileId).Concat(e.Contracts.Select(c => c.DocumentFileId)).OfType<Guid>().ToList();
+        linked.AddRange(await (from p in db.Query<AttendancePunch>() join r in db.Query<AttendanceRecord>() on p.AttendanceRecordId equals r.Id
+                               where r.EmployeeId == id && p.SelfieFileId != null select p.SelfieFileId!.Value).ToListAsync(ct));
+        linked.AddRange(await db.Query<LeaveRequest>().Where(r => r.EmployeeId == id && r.AttachmentFileId != null).Select(r => r.AttachmentFileId!.Value).ToListAsync(ct));
+        linked.AddRange((await db.Query<ServiceRequest>().Where(r => r.EmployeeId == id).Select(r => r.AttachmentFileIds).ToListAsync(ct)).SelectMany(x => x));
+        return await files.ListAsync(new AdHocSpecification<StoredFile>(f => (f.OwnerEntityId != null && owners.Contains(f.OwnerEntityId.Value)) || linked.Contains(f.Id)), ct);
     }
 }
 

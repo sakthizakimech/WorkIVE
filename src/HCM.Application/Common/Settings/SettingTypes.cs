@@ -42,8 +42,47 @@ public sealed class AttendanceSettings
     public int AutoCheckoutHour { get; set; } = -1;
     public bool LockOnPayrollLock { get; set; } = true;
     public int LatePenaltyThreshold { get; set; } = 3;
+    /// <summary>Overtime inside this window (local time) earns at least the overtime rule's night rate.</summary>
+    public string NightStart { get; set; } = "22:00";
+    public string NightEnd { get; set; } = "06:00";
     /// <summary>Rule expression producing penalty LOP days from monthly late count (variable: lateCount).</summary>
     public string? LatePenaltyExpression { get; set; } = "lateCount >= 3 ? Floor(lateCount / 3) * 0.5 : 0";
+}
+
+/// <summary>Roster planning. Each *Rule is Ignore, Warn or Block; blocked changes need the override permission and a reason.</summary>
+[SettingKey("attendance.roster")]
+public sealed class RosterSettings
+{
+    /// <summary>Changes stay a draft until published; off = every change is live at once.</summary>
+    public bool RequirePublish { get; set; } = true;
+    public decimal MinRestHours { get; set; } = 11;
+    public string RestRule { get; set; } = "Warn";
+    public decimal MaxWeeklyHours { get; set; } = 48;
+    public string WeeklyHoursRule { get; set; } = "Warn";
+    public int MaxConsecutiveDays { get; set; } = 6;
+    public string ConsecutiveDaysRule { get; set; } = "Warn";
+    /// <summary>A shift rostered on a day of approved leave.</summary>
+    public string LeaveClashRule { get; set; } = "Block";
+    /// <summary>Publishing a period with fewer people than a staffing rule asks for.</summary>
+    public string StaffingRule { get; set; } = "Warn";
+    public bool AllowSwaps { get; set; } = true;
+    public bool SwapNeedsApproval { get; set; } = true;
+    public int SwapNoticeHours { get; set; } = 24;
+    public bool NotifyEmployees { get; set; } = true;
+
+    public static bool Is(string? mode, string value) => string.Equals(mode?.Trim(), value, StringComparison.OrdinalIgnoreCase);
+    private static bool On(string? mode) => !Is(mode, "Ignore");
+
+    public HCM.Domain.Attendance.RosterLimits ToLimits(DayOfWeek weekStart) => new(
+        On(RestRule) ? (int)(MinRestHours * 60) : null, On(WeeklyHoursRule) ? (int)(MaxWeeklyHours * 60) : null, On(ConsecutiveDaysRule) ? MaxConsecutiveDays : null, On(LeaveClashRule), weekStart);
+
+    public bool IsBlocking(HCM.Domain.Attendance.RosterRuleKind rule) => Is(rule switch
+    {
+        HCM.Domain.Attendance.RosterRuleKind.Rest => RestRule,
+        HCM.Domain.Attendance.RosterRuleKind.WeeklyHours => WeeklyHoursRule,
+        HCM.Domain.Attendance.RosterRuleKind.ConsecutiveDays => ConsecutiveDaysRule,
+        _ => LeaveClashRule
+    }, "Block");
 }
 
 [SettingKey("payroll.general")]
@@ -79,6 +118,8 @@ public sealed class EmployeeSettings
     public int ProbationAlertDays { get; set; } = 14;
     public bool RequireApprovalForProfileChanges { get; set; } = true;
     public bool RequireApprovalForBankChanges { get; set; } = true;
+    /// <summary>Close a leaver's sign-in the day after their last working day, even when the separation is not completed yet.</summary>
+    public bool RevokeAccessAfterLastDay { get; set; } = true;
     public bool AutoCreateUserOnHire { get; set; } = true;
     /// <summary>Refuse a hire, transfer or promotion into a position that already has its budgeted headcount.</summary>
     public bool EnforcePositionHeadcount { get; set; }

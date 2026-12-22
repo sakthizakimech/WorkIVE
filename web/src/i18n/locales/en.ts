@@ -222,7 +222,22 @@ export default {
     warrantyUntil: 'Warranty until {date}'
   },
   attendance: {
-    absent: 'Absent',
+    board: {
+      addDay: 'Add day', continue: 'Continue', adjustPeriod: 'Period', apply: 'Apply to {count} day(s)', applyRotation: 'Apply rotation', back: 'In return I work', clear: 'Clear', cleared: 'Back to standing shift', copy: 'Copy forward', copyDays: 'Days to copy',
+      copyFrom: 'Copy from', copyRepeat: 'Times', copyTo: 'First day of the copy', cycle: 'Cycle', cycleDays: '{count}-day cycle', dayOf: 'Day {day}', discard: 'Discard drafts', discarded: 'Drafts discarded', drafts: '{count} draft day(s) not published yet',
+      empty: 'No employees in this selection', holiday: 'Public holiday', importDone: '{count} day(s) changed', importHint: 'Export the roster, edit the shift codes in Excel (a code, OFF, or ONCALL and a code) and import the same file. Empty cells change nothing.',
+      installed: 'Installed', install: 'Add', leave: 'On leave', locked: 'Locked for payroll', newRotation: 'New rotation', notes: 'Note', off: 'Day off', onCall: 'On call', override: 'Rules broken', overrideHint: 'This breaks a rule that is set to block. Give a reason to go ahead; it is kept with the roster.',
+      overrideReason: 'Reason', posts: 'Duty posts', publish: 'Publish', publishAsk: 'Publish the drafts of this period? Employees are told about their new roster.', published: '{days} day(s) published for {employees} employee(s)', rotation: 'Rotation', rotations: 'Rotations',
+      rotationHint: 'Select people by clicking their names in the grid first.', saved: '{count} day(s) saved', selected: '{count} day(s) selected', shortages: 'Too few people', staffing: 'Minimum staffing', staffShort: '{planned} of {required}', stagger: 'Days between employees',
+      staggerHint: '0 = the whole group works the same days. 4 on a 4-on 4-off rotation splits it into two crews.', startDay: 'Start on cycle day', templates: 'Ready-made rotations', templatesHint: 'Adds the shifts and the rotation for an industry. You can change both afterwards.', tip: 'Click days to select them, or a name to select the row. Then choose what they work.',
+      template: { SECURITY: 'Security: 4 on, 4 off, 12-hour days then nights', HOSPITAL: 'Hospital: two mornings, two evenings, two nights, two off', RETAIL: 'Retail: a week of opening, a week of closing', FACTORY: 'Factory: continental 2-2-3 over three shifts' },
+      rule: { Rest: 'Only {actual} h rest (minimum {limit} h)', WeeklyHours: '{actual} h in the week (maximum {limit} h)', ConsecutiveDays: '{actual} days in a row (maximum {limit})', Leave: 'Rostered on approved leave' }
+    },
+    swap: {
+      accept: 'Take the shift', anyone: 'Offer to my department', ask: 'Ask to swap', cancel: 'Withdraw', colleague: 'Colleague', decline: 'Decline', done: 'Swap request sent', empty: 'No swap requests', free: 'free', notice: 'Swaps close {hours} hours before the shift.', offLeave: 'not available',
+      open: 'Open to the department', returnDate: 'Shift I take in return (optional)', shift: 'My shift', title: 'Shift swaps', toApprove: 'Swaps to approve', wants: '{name} gives away {shift} on {date}', withReturn: 'and works {shift} on {date} instead', answered: 'Answer saved', withColleague: 'With {name}'
+    },
+       absent: 'Absent',
     addRow: 'Add row',
     approveOvertime: 'Approve overtime',
     approvedMinutes: 'Approved minutes',
@@ -549,8 +564,11 @@ export default {
     withdrawSeparation: 'Withdraw separation'
   },
   enums: {
+    RosterDayType: { Work: 'Shift', Off: 'Day off', OnCall: 'On call' },
+    ShiftSwapStatus: { AwaitingColleague: 'Waiting for a colleague', AwaitingApproval: 'Waiting for approval', Approved: 'Approved', Declined: 'Declined', Rejected: 'Rejected', Cancelled: 'Withdrawn' },
+    RuleMode: { Ignore: 'Ignore', Warn: 'Warn', Block: 'Block' },
     SgShgFund: { None: 'None / opted out', Cdac: 'CDAC', Mbmf: 'MBMF', Sinda: 'SINDA', Ecf: 'ECF' },
-    SgPassType: { None: 'Citizen / PR', EmploymentPass: 'Employment Pass', SPass: 'S Pass', WorkPermit: 'Work Permit' },
+    SgPassType: { None: 'By nationality (citizen)', PermanentResident: 'Permanent resident', EmploymentPass: 'Employment Pass', SPass: 'S Pass', WorkPermit: 'Work Permit' },
     AssignmentKind: { Concurrent: 'Concurrent role', Secondment: 'Secondment' },
     TransferServiceMode: { ContinuousService: 'Continuous service', SettleAndRestart: 'Settle and restart' },
     TransferLeaveHandling: { Carry: 'Carry over', Encash: 'Encash', Forfeit: 'Forfeit' },
@@ -1216,6 +1234,8 @@ export default {
     }
   },
   errors: {
+    attendance_locked: 'Attendance for these dates is locked for payroll. Choose later dates.',
+    swaps_disabled: 'Shift swaps are switched off',
     account_disabled: 'This account is disabled',
     account_locked: 'Too many failed attempts. The account is temporarily locked.',
     adminPassword: 'Choose a strong password for the administrator account',
@@ -1245,6 +1265,12 @@ export default {
     validation_failed: 'Some fields are invalid'
   },
   fields: {
+    postalCode: 'Postal code',
+    state: 'State',
+    postId: 'Duty post',
+    minimumStaff: 'Minimum people',
+    daysOfWeek: 'Days of the week',
+    allowancePerDay: 'Allowance per day worked',
     pensionRegistrationDate: 'Pension scheme registration date',
     sgShgFund: 'Self-Help Group fund',
     sgPassType: 'Work pass',
@@ -1292,6 +1318,7 @@ export default {
     addressCity: 'City',
     addressCountry: 'Country',
     addressLine1: 'Address',
+    addressLine2: 'Address line 2',
     addressee: 'Addressed to',
     adminName: 'Administrator name',
     allowCancelByInitiator: 'Requester can cancel',
@@ -1708,6 +1735,8 @@ export default {
     yearsOfService: 'Years of service'
   },
   hints: {
+    shiftAllowance: 'Paid for each day worked on this shift through the Shift allowance pay component.',
+    staffingDays: 'Leave empty for every day.',
     pensionRegistrationDate: 'First registration with GOSI or GPSSA. Decides the contribution rates under the old or new law; the hire date is used when blank.',
     sgShgFund: 'Community fund deducted monthly (CDAC, MBMF, SINDA, ECF), unless the employee has opted out.',
     assignmentKind: 'Concurrent: a part-time second role. Secondment: a temporary posting, usually paid at home and recharged.',
@@ -1748,6 +1777,7 @@ export default {
     formSchema: 'JSON describing the fields of the request form',
     formula: 'Formula using component codes, e.g. BASIC * 0.25',
     geofence: 'Latitude, longitude and radius in meters',
+    stateCode: 'United States: the two-letter code, e.g. CA. Payroll uses it for state tax.',
     nativeName: 'Full name in the native script, e.g. Arabic',
     payDate: 'Date salaries are paid',
     payrollRuleCode: 'Statutory rule set used by payroll, e.g. AE or IN',
@@ -1867,6 +1897,8 @@ export default {
     countries: { GB: 'United Kingdom', IN: 'India', US: 'United States' }
   },
   nav: {
+    rosterSetup: 'Roster setup',
+    myRoster: 'My roster',
     fteByCompany: 'FTE by company',
     recharges: 'Inter-company recharges',
     gratuityRules: 'Gratuity rules',
@@ -2313,7 +2345,24 @@ export default {
         lockOnPayrollLock: 'Lock attendance when payroll is locked',
         maxRegularizationsPerMonth: 'Regularizations allowed per month',
         regularizationMaxPastDays: 'Regularization window (days)',
-        requireSelfie: 'Require a selfie'
+        requireSelfie: 'Require a selfie',
+        nightEnd: 'Night ends',
+        nightStart: 'Night starts'
+      },
+      roster: {
+        allowSwaps: 'Employees may swap shifts',
+        consecutiveDaysRule: 'Too many days in a row',
+        leaveClashRule: 'Shift on approved leave',
+        maxConsecutiveDays: 'Longest run of working days',
+        maxWeeklyHours: 'Maximum hours per week',
+        minRestHours: 'Minimum rest between shifts (hours)',
+        notifyEmployees: 'Tell employees when published',
+        requirePublish: 'Plan as draft, then publish',
+        restRule: 'Too little rest',
+        staffingRule: 'Publishing below minimum staffing',
+        swapNeedsApproval: 'Swaps need approval',
+        swapNoticeHours: 'Swap notice (hours)',
+        weeklyHoursRule: 'Too many hours in a week'
       }
     },
     employees: {
@@ -2326,6 +2375,7 @@ export default {
         documentExpiryReminderDays: 'Reminder interval (days)',
         probationAlertDays: 'Probation end alert (days before)',
         requireApprovalForBankChanges: 'Approve bank detail changes',
+        revokeAccessAfterLastDay: 'Close sign-in after the last working day',
         requireApprovalForProfileChanges: 'Approve profile changes'
       }
     },

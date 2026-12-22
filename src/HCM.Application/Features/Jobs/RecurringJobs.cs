@@ -31,6 +31,7 @@ public sealed class RecurringJobs(IServiceScopeFactory scopes, IReadStore db, IL
         jobs.Recurring<RecurringJobs>("workflow-sla", j => j.WorkflowSlaAsync(CancellationToken.None), "*/15 * * * *");
         jobs.Recurring<RecurringJobs>("attendance-daily", j => j.DailyAttendanceAsync(CancellationToken.None), "15 * * * *");
         jobs.Recurring<RecurringJobs>("job-changes", j => j.ScheduledJobChangesAsync(CancellationToken.None), "5 * * * *");
+        jobs.Recurring<RecurringJobs>("leaver-access", j => j.LeaverAccessAsync(CancellationToken.None), "10 * * * *");
         jobs.Recurring<RecurringJobs>("document-expiry", j => j.DocumentExpiryAsync(CancellationToken.None), "0 5 * * *");
         jobs.Recurring<RecurringJobs>("leave-accrual", j => j.MonthlyLeaveAccrualAsync(CancellationToken.None), "30 0 1 * *");
         jobs.Recurring<RecurringJobs>("leave-carry-forward", j => j.YearEndCarryForwardAsync(CancellationToken.None), "0 1 1 1 *");
@@ -59,6 +60,11 @@ public sealed class RecurringJobs(IServiceScopeFactory scopes, IReadStore db, IL
             var today = sp.GetRequiredService<IClock>().TodayIn(t.TimeZone);
             await sp.GetRequiredService<ISender>().Send(new Employees.ApplyScheduledJobChangesCommand(today), ct);
         }, ct, requireModule: Modules.Employees);
+
+    /// <summary>Hourly: closes the sign-in of employees whose last working day has passed in the tenant's time zone.</summary>
+    public Task LeaverAccessAsync(CancellationToken ct) =>
+        ForEachTenantAsync("leaver-access", async (sp, t) =>
+            await sp.GetRequiredService<ISender>().Send(new Employees.RevokeLeaverAccessCommand(sp.GetRequiredService<IClock>().TodayIn(t.TimeZone)), ct), ct, requireModule: Modules.Employees);
 
     public Task MonthlyLeaveAccrualAsync(CancellationToken ct) =>
         ForEachTenantAsync("leave-accrual", async (sp, t) =>

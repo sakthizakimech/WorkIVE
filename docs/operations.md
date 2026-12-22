@@ -171,9 +171,9 @@ To run the integration suite against a server you already have, set `HCM_TEST_CO
 | Server errors | Railway → app → Logs (Serilog), or any OpenTelemetry backend via `OTEL_EXPORTER_OTLP_ENDPOINT` | None |
 | Browser errors | Same logs, category `HCM.ClientErrors` ("Browser error …"). The web app reports uncaught errors, failed renders and router failures, at most 10 per page load | None |
 | Uptime | GitHub Actions workflow **Uptime** checks `/health/ready` and the sign-in page every 30 minutes; a failure emails the repository owner | Optional repository variable `APP_URL` (defaults to the Railway host) |
-| Database backups | GitHub Actions workflow **Database backup** runs `pg_dump` nightly and keeps the dump as an artifact for 30 days | Repository secret `DATABASE_PUBLIC_URL` = Railway → Postgres → Variables → `DATABASE_PUBLIC_URL`. On Railway Pro, also turn on Postgres → Backups |
+| Database backups | GitHub Actions workflow **Database backup** runs `pg_dump` nightly, encrypts the dump (AES-256) and keeps it as an artifact for 30 days. The run **fails** until both secrets are set | Repository secrets `DATABASE_PUBLIC_URL` (Railway → Postgres → Variables) and `BACKUP_PASSPHRASE` (at least 20 characters; keep a copy outside GitHub). On Railway Pro, also turn on Postgres → Backups |
 
-Restore a backup: download the `workive-db-…` artifact, then `pg_restore --clean --if-exists --no-owner -d "<target database URL>" workive.dump`.
+Restore a backup: download the `workive-db-…` artifact, decrypt it with `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in workive.dump.enc -out workive.dump`, then `pg_restore --clean --if-exists --no-owner -d "<target database URL>" workive.dump`.
 
 Scheduled workflows run from the repository's default branch, so these two start once this work is merged into `main`.
 

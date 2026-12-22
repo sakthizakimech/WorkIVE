@@ -1,6 +1,7 @@
 import { http } from '@/api/http'
 import { P } from '@/utils/permissions'
 import { loc } from '@/utils/format'
+import { addressBody, addressModel } from './employeeForms'
 import type { FieldDef, Model, ResourceConfig } from './types'
 
 const year = new Date().getFullYear()
@@ -17,11 +18,12 @@ const gratuityBody = (m: Model): Model => {
   return { ...rest, baseComponents: m.baseComponents ?? [], slabs: parseJson(slabsJson, []), resignationFactors: parseJson(resignationJson, []) }
 }
 const orgDelete = (type: string) => ({ path: (r: Model) => `/organization/${type}/${r.id}` })
-const address = (m: Model) => ({ line1: m.addressLine1 ?? null, line2: null, city: m.addressCity ?? null, state: null, postalCode: null, countryCode: m.addressCountry ?? null })
+const address = addressBody
 const addressFields: FieldDef[] = [
-  { key: 'addressLine1', label: 'fields.addressLine1' }, { key: 'addressCity', label: 'fields.city' }, { key: 'addressCountry', label: 'fields.countryCode', type: 'select', options: 'countries' }
+  { key: 'addressLine1', label: 'fields.addressLine1' }, { key: 'addressLine2', label: 'fields.addressLine2' }, { key: 'addressCity', label: 'fields.city' },
+  { key: 'addressState', label: 'fields.state' }, { key: 'addressPostalCode', label: 'fields.postalCode' }, { key: 'addressCountry', label: 'fields.countryCode', type: 'select', options: 'countries' }
 ]
-const fromAddress = (r: Model) => ({ ...r, addressLine1: r.address?.line1, addressCity: r.address?.city, addressCountry: r.address?.countryCode })
+const fromAddress = (r: Model) => ({ ...r, ...addressModel(r.address) })
 
 export const resources: Record<string, ResourceConfig> = {
   // ---------------- Organization ----------------
@@ -213,8 +215,24 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'breakMinutes', type: 'number', default: 60 }, { key: 'graceInMinutes', type: 'number', default: 10 }, { key: 'graceOutMinutes', type: 'number', default: 10 },
       { key: 'requiredMinutes', type: 'number' }, { key: 'halfDayThresholdMinutes', type: 'number' }, { key: 'absentThresholdMinutes', type: 'number' },
       { key: 'coreStart', type: 'time', showWhen: m => m.isFlexible }, { key: 'coreEnd', type: 'time', showWhen: m => m.isFlexible },
-      { key: 'weeklyOffDays', type: 'multiselect', options: 'enum:DayOfWeek', default: ['Saturday', 'Sunday'] }, { key: 'overtimeRuleId', type: 'select', options: 'overtimeRules' },
+      { key: 'weeklyOffDays', type: 'multiselect', options: 'enum:DayOfWeek', default: ['Saturday', 'Sunday'] }, { key: 'overtimeRuleId', type: 'select', options: 'overtimeRules' }, { key: 'allowancePerDay', type: 'money', default: 0, hint: 'hints.shiftAllowance' },
       { key: 'color', type: 'color', default: '#6366F1' }, { key: 'isFlexible', type: 'bool' }, active
+    ]
+  },
+  dutyPosts: {
+    title: 'attendance.board.posts', icon: 'pi pi-map-marker', manage: [P.Attendance.ShiftManage], invalidates: ['dutyPosts'],
+    list: { path: '/attendance/duty-posts' },
+    columns: [{ key: 'code' }, { key: 'name' }, { key: 'isActive', type: 'bool' }],
+    form: [{ key: 'code', required: true, disabledWhen: (_, isEdit) => isEdit }, { key: 'name', required: true }, { key: 'branchId', type: 'select', options: 'branches' }, active]
+  },
+  staffingRules: {
+    title: 'attendance.board.staffing', icon: 'pi pi-users', manage: [P.Attendance.ShiftManage],
+    list: { path: '/attendance/staffing-rules' },
+    columns: [{ key: 'name' }, { key: 'shiftName', label: 'fields.shiftId' }, { key: 'minimumStaff', type: 'number' }, { key: 'daysOfWeek', type: 'tags' }, { key: 'isActive', type: 'bool' }],
+    form: [
+      { key: 'name', required: true, span: 2 }, { key: 'shiftId', type: 'select', options: 'shifts', required: true }, { key: 'minimumStaff', type: 'number', required: true, default: 1, min: 1 },
+      { key: 'departmentId', type: 'select', options: 'departments' }, { key: 'branchId', type: 'select', options: 'branches' }, { key: 'postId', type: 'select', options: 'dutyPosts' },
+      { key: 'daysOfWeek', type: 'multiselect', options: 'enum:DayOfWeek', default: [], hint: 'hints.staffingDays' }, active
     ]
   },
   overtimeRules: {

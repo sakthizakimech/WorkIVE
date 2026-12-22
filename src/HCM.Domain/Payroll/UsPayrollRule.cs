@@ -69,7 +69,7 @@ public sealed class UsPayrollRule : IPayrollCountryRule
 
         if (ctx.StateCode is { } state)
         {
-            var st = state.ToUpperInvariant();
+            var st = state.Trim().ToUpperInvariant();
             // State income tax: a flat rate set in stateTaxRates wins; otherwise the state's brackets on annualised wages, else its flat rate.
             decimal sit = 0;
             string basis = "";
@@ -100,6 +100,19 @@ public sealed class UsPayrollRule : IPayrollCountryRule
             }
         }
         return lines;
+    }
+
+    public IReadOnlyList<string> Warnings(PayrollCalculationContext ctx)
+    {
+        if (ctx.TaxableEarnings <= 0) return [];
+        if (string.IsNullOrWhiteSpace(ctx.StateCode)) return ["No state in the home address: state income tax and unemployment insurance were not calculated."];
+        using var s = Parse(ctx.StatutoryJson);
+        var st = ctx.StateCode.Trim().ToUpperInvariant();
+        var warnings = new List<string>();
+        if (!s.Map("stateTaxRates", []).ContainsKey(st) && !s.BandMap("stateTaxBrackets", StateBrackets).ContainsKey(st) && !StateFlatRates.ContainsKey(st))
+            warnings.Add($"No income tax rate is set up for state {st}: nothing was withheld. Add it under Statutory rules (stateTaxRates).");
+        if (!s.Table("suta", DefaultSuta).ContainsKey(st)) warnings.Add($"No unemployment insurance rate is set up for state {st}. Add it under Statutory rules (suta).");
+        return warnings;
     }
 
     // Indicative single-filer tables; override per state with "stateTaxBrackets", "stateTaxRates" and "suta".

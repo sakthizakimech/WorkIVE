@@ -74,6 +74,7 @@ Every new tenant is provisioned with these system groups. Tenant admins can chan
 | `Attendance.Regularization.Approve` |  | ✔ | ✔ |  |  |  |  |
 | `Attendance.Shift.Manage` |  |  | ✔ |  |  |  |  |
 | `Attendance.Roster.Manage` |  |  | ✔ |  |  |  |  |
+| `Attendance.Roster.Override` |  |  | ✔ |  |  |  |  |
 | `Attendance.Overtime.Approve` |  | ✔ | ✔ |  |  |  |  |
 | `Attendance.Record.Import` |  |  | ✔ |  |  |  |  |
 | `Attendance.Timesheet.Submit` | ✔ |  |  |  |  |  |  |

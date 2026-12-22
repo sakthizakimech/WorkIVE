@@ -499,13 +499,38 @@ internal sealed class InitiateSeparationHandler(IRepository<Employee> repo, IAcc
 
 [RequirePermission(Permissions.Employees.Terminate)]
 public sealed record WithdrawSeparationCommand(Guid EmployeeId) : ICommand;
-internal sealed class WithdrawSeparationHandler(IRepository<Employee> repo, IAccessService access) : IRequestHandler<WithdrawSeparationCommand>
+internal sealed class WithdrawSeparationHandler(IRepository<Employee> repo, IAccessService access, IIdentityService identity, IReadStore db, IClock clock) : IRequestHandler<WithdrawSeparationCommand>
 {
     public async Task Handle(WithdrawSeparationCommand c, CancellationToken ct)
     {
         await access.EnsureCanAccessEmployeeAsync(c.EmployeeId, Permissions.Employees.Terminate, ct);
         var e = await repo.FirstOrDefaultAsync(new EmployeeWithDetailsSpec(c.EmployeeId), ct) ?? throw new NotFoundException("Employee", c.EmployeeId);
+        var leftAlready = e.LastWorkingDate < await JobChangeApplier.TodayAsync(db, clock, ct);
         e.WithdrawSeparation();
+        // Their sign-in was closed after the last day; staying on opens it again.
+        if (leftAlready && e.UserId is { } userId) await identity.SetActiveAsync(userId, true, ct);
+    }
+}
+
+/// <summary>Daily: closes the sign-in of employees whose last working day has passed. Clearance and final settlement carry on without it.</summary>
+[RequirePermission(Permissions.Employees.Terminate)]
+public sealed record RevokeLeaverAccessCommand(DateOnly? Today = null) : ICommand<int>;
+internal sealed class RevokeLeaverAccessHandler(IReadStore db, IIdentityService identity, IUserDirectory users, ISettingsProvider<EmployeeSettings> settings, IClock clock) : IRequestHandler<RevokeLeaverAccessCommand, int>
+{
+    public async Task<int> Handle(RevokeLeaverAccessCommand c, CancellationToken ct)
+    {
+        var today = c.Today ?? await JobChangeApplier.TodayAsync(db, clock, ct);
+        var leavers = await db.Query<Employee>().Where(e => e.LastWorkingDate != null && e.LastWorkingDate < today && e.UserId != null
+            && (e.Status == EmploymentStatus.OnNotice || e.Status == EmploymentStatus.Terminated)).Select(e => new { e.UserId, e.CountryCode, e.LegalEntityId }).ToListAsync(ct);
+        var active = (await users.GetManyAsync(leavers.Select(l => l.UserId!.Value), ct)).Where(u => u.IsActive).Select(u => u.UserId).ToHashSet();
+        var closed = 0;
+        foreach (var l in leavers.Where(l => active.Contains(l.UserId!.Value)))
+        {
+            if (!(await settings.GetAsync(new SettingContext(l.CountryCode, l.LegalEntityId), ct)).RevokeAccessAfterLastDay) continue;
+            await identity.SetActiveAsync(l.UserId!.Value, false, ct);
+            closed++;
+        }
+        return closed;
     }
 }
 

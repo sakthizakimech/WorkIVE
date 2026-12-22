@@ -60,6 +60,7 @@ public static class Permissions
         public const string RegularizeApprove = "Attendance.Regularization.Approve";
         public const string ShiftManage = "Attendance.Shift.Manage";
         public const string RosterManage = "Attendance.Roster.Manage";
+        public const string RosterOverride = "Attendance.Roster.Override";
         public const string OvertimeApprove = "Attendance.Overtime.Approve";
         public const string Import = "Attendance.Record.Import";
         public const string TimesheetSubmit = "Attendance.Timesheet.Submit";

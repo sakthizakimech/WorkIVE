@@ -2,12 +2,22 @@ import { http } from '@/api/http'
 import { loc } from '@/utils/format'
 import type { FieldDef, Model } from './types'
 
+/** Address as flat form fields and back. Every part has a field: one left out would be erased on save, and payroll reads the state. */
+export const addressModel = (a?: Model | null): Model => ({
+  addressLine1: a?.line1, addressLine2: a?.line2, addressCity: a?.city, addressState: a?.state, addressPostalCode: a?.postalCode, addressCountry: a?.countryCode
+})
+export const addressBody = (m: Model): Model => ({
+  line1: m.addressLine1 || null, line2: m.addressLine2 || null, city: m.addressCity || null, state: String(m.addressState ?? '').trim() || null,
+  postalCode: m.addressPostalCode || null, countryCode: m.addressCountry || null
+})
+
 /** Field sets shared by the employee record and self-service profile. */
 export const personalFields: FieldDef[] = [
   { key: 'firstName', required: true }, { key: 'middleName' }, { key: 'lastName', required: true }, { key: 'nativeFullName', hint: 'hints.nativeName' },
   { key: 'personalEmail', type: 'email' }, { key: 'mobilePhone' }, { key: 'dateOfBirth', type: 'date' }, { key: 'gender', type: 'select', options: 'enum:Gender' },
   { key: 'maritalStatus', type: 'select', options: 'enum:MaritalStatus' }, { key: 'nationality', type: 'select', options: 'countries' }, { key: 'religion' },
-  { key: 'addressLine1', label: 'fields.addressLine1' }, { key: 'addressCity', label: 'fields.city' }, { key: 'addressCountry', label: 'fields.countryCode', type: 'select', options: 'countries' },
+  { key: 'addressLine1', label: 'fields.addressLine1' }, { key: 'addressLine2', label: 'fields.addressLine2' }, { key: 'addressCity', label: 'fields.city' },
+  { key: 'addressState', label: 'fields.state', hint: 'hints.stateCode' }, { key: 'addressPostalCode', label: 'fields.postalCode' }, { key: 'addressCountry', label: 'fields.countryCode', type: 'select', options: 'countries' },
   { key: 'emergencyContactName' }, { key: 'emergencyContactPhone' },
   { key: 'nationalIdNumber' }, { key: 'taxIdNumber' }, { key: 'socialSecurityNumber' }
 ]
@@ -16,7 +26,7 @@ export function personalModel(e: Model): Model {
   return {
     firstName: e.name?.firstName, middleName: e.name?.middleName, lastName: e.name?.lastName, nativeFullName: e.name?.nativeFullName,
     personalEmail: e.personalEmail, mobilePhone: e.mobilePhone, dateOfBirth: e.dateOfBirth, gender: e.gender, maritalStatus: e.maritalStatus,
-    nationality: e.nationality, religion: e.religion, addressLine1: e.homeAddress?.line1, addressCity: e.homeAddress?.city, addressCountry: e.homeAddress?.countryCode,
+    nationality: e.nationality, religion: e.religion, ...addressModel(e.homeAddress),
     emergencyContactName: e.emergencyContactName, emergencyContactPhone: e.emergencyContactPhone,
     nationalIdNumber: e.nationalIdNumber, taxIdNumber: e.taxIdNumber, socialSecurityNumber: e.socialSecurityNumber
   }
@@ -29,7 +39,7 @@ export function personalBody(employeeId: string, m: Model, customFieldsJson: str
     employeeId, firstName: m.firstName, middleName: m.middleName || null, lastName: m.lastName, nativeFullName: m.nativeFullName || null,
     personalEmail: m.personalEmail || null, mobilePhone: m.mobilePhone || null, dateOfBirth: m.dateOfBirth || null, gender: m.gender ?? 'Unspecified',
     maritalStatus: m.maritalStatus ?? 'Unspecified', nationality: m.nationality || null, religion: m.religion || null,
-    homeAddress: { line1: m.addressLine1 || null, line2: null, city: m.addressCity || null, state: null, postalCode: null, countryCode: m.addressCountry || null },
+    homeAddress: addressBody(m),
     emergencyContactName: m.emergencyContactName || null, emergencyContactPhone: m.emergencyContactPhone || null,
     // Masked values come back as "••••1234": null tells the API to keep the stored value.
     nationalIdNumber: unmasked(m.nationalIdNumber), taxIdNumber: unmasked(m.taxIdNumber), socialSecurityNumber: unmasked(m.socialSecurityNumber),

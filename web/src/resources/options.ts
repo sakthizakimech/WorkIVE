@@ -50,6 +50,9 @@ export const ENUMS: Record<string, string[]> = {
   AnnouncementAudienceType: ['Everyone', 'LegalEntity', 'Department', 'Branch', 'Country'],
   Aggregate: ['None', 'Sum', 'Avg', 'Count', 'CountDistinct', 'Min', 'Max'],
   ReportVisibility: ['Private', 'Shared', 'Published'],
+  RosterDayType: ['Work', 'Off', 'OnCall'],
+  ShiftSwapStatus: ['AwaitingColleague', 'AwaitingApproval', 'Approved', 'Declined', 'Rejected', 'Cancelled'],
+  RuleMode: ['Ignore', 'Warn', 'Block'],
   ExportFormat: ['Excel', 'Csv', 'Pdf'],
   DataSubjectRequestType: ['Export', 'Erasure', 'Rectification'],
   DataSubjectRequestStatus: ['Pending', 'InProgress', 'Completed', 'Rejected'],
@@ -70,7 +73,7 @@ export const ENUMS: Record<string, string[]> = {
   TransferServiceMode: ['ContinuousService', 'SettleAndRestart'],
   AssignmentKind: ['Concurrent', 'Secondment'],
   SgShgFund: ['None', 'Cdac', 'Mbmf', 'Sinda', 'Ecf'],
-  SgPassType: ['None', 'EmploymentPass', 'SPass', 'WorkPermit'],
+  SgPassType: ['None', 'PermanentResident', 'EmploymentPass', 'SPass', 'WorkPermit'],
   TransferLeaveHandling: ['Carry', 'Encash', 'Forfeit'],
   OrgUnitType: ['LegalEntity', 'Branch', 'Department', 'Team', 'CostCenter', 'Grade', 'Position']
 }
@@ -107,6 +110,7 @@ const loaders: Record<string, Loader> = {
   holidayCalendars: pick<{ id: string; name: string }>('/leave/holiday-calendars', x => ({ value: x.id, label: x.name })),
   shifts: pick<Named>('/attendance/shifts', byName),
   overtimeRules: pick<{ id: string; name: string }>('/attendance/overtime-rules', x => ({ value: x.id, label: x.name })),
+  dutyPosts: pick<Named>('/attendance/duty-posts', byName),
   payComponents: pick<{ code: string; name: Record<string, string> }>('/payroll/components', x => ({ value: x.code, label: `${loc(x.name)} (${x.code})` })),
   assetCategories: pick<Named>('/assets/categories', byName),
   userGroups: pick<Named>('/security/groups', x => ({ value: x.id, label: `${loc(x.name)} (${x.code})` })),

@@ -1,8 +1,14 @@
 name: Database backup
 
-# Nightly pg_dump of the production database, kept as a workflow artifact for 30 days.
-# Needs the repository secret DATABASE_PUBLIC_URL: Railway → Postgres → Variables → DATABASE_PUBLIC_URL.
-# Restore: download the artifact, then  pg_restore --clean --no-owner -d "$TARGET_URL" workive.dump
+# Nightly pg_dump of the production database, encrypted and kept as a workflow artifact for 30 days.
+# Needs two repository secrets:
+#   DATABASE_PUBLIC_URL  Railway → Postgres → Variables → DATABASE_PUBLIC_URL
+#   BACKUP_PASSPHRASE    a long random passphrase; keep a copy outside GitHub, without it a backup cannot be opened
+# The run fails when either is missing: a green run always means there is a backup.
+# Artifacts of a public repository can be downloaded by any signed-in GitHub user, so the dump is never uploaded unencrypted.
+# Restore: download the artifact, then
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in workive.dump.enc -out workive.dump      (asks for the passphrase)
+#   pg_restore --clean --no-owner -d "$TARGET_URL" workive.dump
 on:
   schedule:
     - cron: "17 1 * * *"
@@ -15,27 +21,36 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - name: Check the secret
-        id: check
+      - name: Check the secrets
         env:
           DATABASE_URL: ${{ secrets.DATABASE_PUBLIC_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_PUBLIC_URL is not set; skipping."; echo "skip=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Dump
-        if: steps.check.outputs.skip != 'true'
+          missing=""
+          [ -n "$DATABASE_URL" ] || missing="$missing DATABASE_PUBLIC_URL"
+          [ -n "$BACKUP_PASSPHRASE" ] || missing="$missing BACKUP_PASSPHRASE"
+          if [ -n "$missing" ]; then echo "::error::No backup was taken. Set these repository secrets:$missing"; exit 1; fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then echo "::error::No backup was taken. BACKUP_PASSPHRASE must have at least 20 characters."; exit 1; fi
+      - name: Dump and encrypt
         env:
           DATABASE_URL: ${{ secrets.DATABASE_PUBLIC_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
           /usr/lib/postgresql/17/bin/pg_dump --format=custom --no-owner --file=workive.dump "$DATABASE_URL"
-          /usr/lib/postgresql/17/bin/pg_restore --list workive.dump | head -5
-          ls -lh workive.dump
+          # Readable, and with the tables in it.
+          /usr/lib/postgresql/17/bin/pg_restore --list workive.dump | grep -c "TABLE DATA"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in workive.dump -out workive.dump.enc -pass env:BACKUP_PASSPHRASE
+          # Opens again with the passphrase, and is the same file.
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in workive.dump.enc -pass env:BACKUP_PASSPHRASE | cmp - workive.dump
+          rm workive.dump
+          ls -lh workive.dump.enc
       - uses: actions/upload-artifact@v4
-        if: steps.check.outputs.skip != 'true'
         with:
           name: workive-db-${{ github.run_id }}
-          path: workive.dump
+          path: workive.dump.enc
+          if-no-files-found: error
           retention-days: 30

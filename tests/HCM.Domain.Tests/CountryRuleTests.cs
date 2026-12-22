@@ -158,12 +158,12 @@ public class SingaporePayrollRuleTests
     }
 
     [Fact]
-    public void Ordinary_wages_are_capped_but_additional_wages_are_not()
+    public void Ordinary_wages_are_capped_monthly_and_additional_wages_yearly()
     {
-        // OW 9,000 capped at 8,000 + AW 9,000 = 17,000.
+        // OW 9,000 capped at 8,000; AW 9,000 capped at 102,000 − 12 × 8,000 = 6,000. CPF on 14,000.
         var lines = _rule.CalculateStatutory(RuleContext.Build("SG", [(Basic, 9000), (Aws, 9000)], "SG", age: 30));
-        Assert.Equal(3400m, RuleContext.Line(lines, "CPF_EE"));
-        Assert.Equal(2890m, RuleContext.Line(lines, "CPF_ER"));
+        Assert.Equal(2800m, RuleContext.Line(lines, "CPF_EE"));
+        Assert.Equal(2380m, RuleContext.Line(lines, "CPF_ER"));
     }
 
     [Fact]

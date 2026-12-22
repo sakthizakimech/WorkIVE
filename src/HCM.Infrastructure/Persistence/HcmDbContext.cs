@@ -133,6 +133,11 @@ public sealed class HcmDbContext(DbContextOptions<HcmDbContext> options, ITenant
     public DbSet<SettingValue> SettingValues => Set<SettingValue>();
     public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<ShiftAssignment> ShiftAssignments => Set<ShiftAssignment>();
+    public DbSet<RosterDay> RosterDays => Set<RosterDay>();
+    public DbSet<RosterPattern> RosterPatterns => Set<RosterPattern>();
+    public DbSet<DutyPost> DutyPosts => Set<DutyPost>();
+    public DbSet<StaffingRule> StaffingRules => Set<StaffingRule>();
+    public DbSet<ShiftSwap> ShiftSwaps => Set<ShiftSwap>();
     public DbSet<StoredFile> StoredFiles => Set<StoredFile>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
     public DbSet<Team> Teams => Set<Team>();

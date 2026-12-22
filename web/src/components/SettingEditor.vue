@@ -40,7 +40,8 @@ const raw = ref('')
 const defaults = computed<Model>(() => { try { return JSON.parse(props.definition.defaultValueJson) } catch { return {} } })
 const isObject = computed(() => defaults.value !== null && typeof defaults.value === 'object' && !Array.isArray(defaults.value))
 const keys = computed(() => (isObject.value ? Object.keys(defaults.value) : []))
-const kind = (k: string) => { const v = defaults.value[k]; return typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'number' : Array.isArray(v) || (v && typeof v === 'object') ? 'json' : 'text' }
+const modes: unknown[] = ['Ignore', 'Warn', 'Block']
+const kind = (k: string) => { const v = defaults.value[k]; return typeof v === 'boolean' ? 'bool' : typeof v === 'number' ? 'number' : modes.includes(v) ? 'mode' : Array.isArray(v) || (v && typeof v === 'object') ? 'json' : 'text' }
 const scopeField = computed<FieldDef | null>(() => ({
   Country: { key: 'v', type: 'select', options: 'countries' }, LegalEntity: { key: 'v', type: 'select', options: 'legalEntities' }, Branch: { key: 'v', type: 'select', options: 'branches' },
   Department: { key: 'v', type: 'select', options: 'departments' }, Employee: { key: 'v', type: 'employee' }
@@ -97,6 +98,7 @@ const label = (k: string) => { const key = `settings.${props.definition.key}.${k
         <template v-else>
           <label class="hcm-label">{{ label(k) }}</label>
           <InputNumber v-if="kind(k) === 'number'" v-model="model[k]" :max-fraction-digits="4" class="w-full" input-class="w-full" />
+          <Select v-else-if="kind(k) === 'mode'" v-model="model[k]" :options="enumOptions('RuleMode')" option-label="label" option-value="value" class="w-full" />
           <Textarea v-else-if="kind(k) === 'json'" v-model="model[k]" rows="2" class="w-full font-mono text-xs" dir="ltr" />
           <InputText v-else v-model="model[k]" class="w-full" />
         </template>

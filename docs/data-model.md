@@ -64,6 +64,10 @@ erDiagram
   OvertimeRules ||..o{ Shifts : "applies to"
   Shifts ||..o{ ShiftAssignments : roster
   Employees ||..o{ ShiftAssignments : rostered
+  Employees ||..o{ RosterDays : "planned per date"
+  Shifts ||..o{ RosterDays : works
+  DutyPosts ||..o{ RosterDays : at
+  Employees ||..o{ ShiftSwaps : requests
   Employees ||..o{ AttendanceRecords : "one per day"
   AttendanceRecords ||--o{ AttendancePunches : "in/out punches"
   BiometricDevices ||..o{ AttendancePunches : "captured by"

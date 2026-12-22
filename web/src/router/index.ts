@@ -38,6 +38,7 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'me/profile', component: v('me/ProfileView'), meta: { title: 'nav.myProfile' } },
   { path: 'me/leave', component: v('me/MyLeaveView'), meta: { title: 'nav.myLeave', employee: true } },
   { path: 'me/attendance', component: v('me/MyAttendanceView'), meta: { title: 'nav.myAttendance', employee: true } },
+  { path: 'me/roster', component: v('me/MyRosterView'), meta: { title: 'nav.myRoster' } },
   { path: 'me/payslips', component: v('me/MyPayslipsView'), meta: { title: 'nav.myPayslips', employee: true } },
   { path: 'me/payslips/:id', component: v('payroll/PayslipView'), meta: { title: 'nav.payslip' } },
   { path: 'me/requests', component: v('me/MyRequestsView'), meta: { title: 'nav.myRequests', employee: true } },
@@ -66,6 +67,7 @@ const appRoutes: RouteRecordRaw[] = [
   { path: 'attendance/records', component: v('attendance/AttendanceRegisterView'), meta: { title: 'nav.attendanceRecords', permission: [P.Attendance.View] } },
   { path: 'attendance/regularizations', component: v('attendance/RegularizationsView'), meta: { title: 'nav.regularizations' } },
   { path: 'attendance/timesheets', component: v('attendance/TimesheetsView'), meta: { title: 'nav.timesheets' } },
+  tabs('attendance/roster-setup', 'nav.rosterSetup', [{ label: 'attendance.board.rotations', component: 'attendance/RosterPatternsPanel' }, { label: 'attendance.board.posts', resource: 'dutyPosts' }, { label: 'attendance.board.staffing', resource: 'staffingRules' }], [P.Attendance.ShiftManage]),
   tabs('attendance/shifts', 'nav.shifts', [{ label: 'attendance.shifts', resource: 'shifts' }, { label: 'attendance.overtimeRules', resource: 'overtimeRules' }, { label: 'attendance.devices', component: 'attendance/DevicesPanel' }], [P.Attendance.ShiftManage]),
   { path: 'attendance/roster', component: v('attendance/RosterView'), meta: { title: 'nav.roster', permission: [P.Attendance.RosterManage, P.Attendance.View] } },
 
