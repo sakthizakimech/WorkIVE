@@ -932,6 +932,7 @@ export default {
       Notify: 'إشعار'
     },
     Status: {
+      NotPunched: 'لم يسجل الحضور',
       Absconding: 'انقطاع عن العمل',
       Absent: 'غائب',
       Accrual: 'استحقاق',

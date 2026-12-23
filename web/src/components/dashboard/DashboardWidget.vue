@@ -15,7 +15,9 @@ import { useUi } from '@/stores/ui'
 const props = defineProps<{ widget: Widget; globalFilters?: unknown; editing?: boolean }>()
 const emit = defineEmits<{ remove: [] }>()
 const router = useRouter()
-const { t } = useI18n()
+const { t, te } = useI18n()
+// Built-in metrics label their slices with status codes; people see the words the rest of the app uses.
+const word = (l: string) => { const k = ['Status', 'Gender'].map(e => `enums.${e}.${l}`).find(k => te(k)); return k ? t(k) : l }
 const ui = useUi()
 const data = ref<WidgetData | null>(null)
 const loading = ref(true)
@@ -44,7 +46,7 @@ const chartData = computed(() => {
   if (!d) return null
   const pie = type.value === 'Pie' || type.value === 'Donut'
   return {
-    labels: d.labels,
+    labels: d.labels.map(word),
     datasets: d.series.map((s, i) => ({
       label: s.name, data: s.data,
       backgroundColor: pie ? d.labels.map((_, j) => palette[j % palette.length]) : type.value === 'Line' ? palette[i % palette.length] + '22' : palette[i % palette.length],
@@ -82,7 +84,7 @@ function shown(row: Record<string, unknown>, i: number) {
   if (colKeys.value.length) return cell(row, i)
   if (i === 1 && row.kind) return `${t(`dashboard.${row.kind}`)}, ${row.day}`
   const v = row[Object.keys(row).filter(k => !HIDDEN.includes(k))[i]]
-  return v == null ? '' : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? fmtDate(v) : typeof v === 'number' ? fmtNumber(v) : String(v)
+  return v == null ? '' : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? fmtDate(v) : typeof v === 'number' ? fmtNumber(v) : word(String(v))
 }
 const listRows = computed(() => (data.value?.rows ?? []).slice(0, 8))
 const colKeys = computed(() => (data.value?.columns ?? []).map(c => c.key))
@@ -136,7 +138,7 @@ const open = () => { if (data.value?.link) router.push(data.value.link) }
           <div v-if="delta !== null" class="mt-1 text-sm" :class="delta >= 0 ? 'text-green-600' : 'text-red-600'">
             <i class="pi text-xs" :class="delta >= 0 ? 'pi-arrow-up' : 'pi-arrow-down'" /> {{ fmtNumber(Math.abs(delta), 1) }}% {{ t('dashboard.vsPrevious') }}
           </div>
-          <div v-else-if="data.labels.length" class="mt-1 text-sm text-surface-500">{{ data.labels.join(' · ') }}</div>
+          <div v-else-if="data.labels.length" class="mt-1 text-sm text-surface-500">{{ data.labels.map(word).join(' · ') }}</div>
         </div>
         <div v-else-if="type === 'Gauge'" class="flex flex-col items-center justify-center">
           <div class="relative h-28 w-28">

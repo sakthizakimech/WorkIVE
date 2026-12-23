@@ -932,6 +932,7 @@ export default {
       Notify: 'Notify'
     },
     Status: {
+      NotPunched: 'Not checked in',
       Absconding: 'Absconding',
       Absent: 'Absent',
       Accrual: 'Accrual',

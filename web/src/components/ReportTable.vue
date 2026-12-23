@@ -43,7 +43,8 @@ const chartType = computed(() => ({ donut: 'doughnut', column: 'bar' } as Record
     <DataTable :value="result.rows" size="small" scrollable scroll-height="60vh" :loading="loading" lazy paginator :rows="100" :total-records="result.totalRows" :rows-per-page-options="[50, 100, 500]"
       striped-rows show-gridlines @page="e => emit('page', e.page + 1, e.rows)">
       <template #empty>{{ $t('reports.noRows') }}</template>
-      <Column v-for="c in result.columns" :key="c.key" :header="c.label" :body-class="['Number', 'Money'].includes(c.dataType) ? 'text-end tabular-nums' : ''">
+      <!-- Times are shown in the reader's time zone; only exports keep UTC. -->
+      <Column v-for="c in result.columns" :key="c.key" :header="c.label.replace(/ \(UTC\)$/, '')" :body-class="['Number', 'Money'].includes(c.dataType) ? 'text-end tabular-nums' : ''">
         <template #body="{ data }"><span :class="c.masked ? 'text-surface-400' : ''">{{ cell(data[c.key], c.dataType) }}</span></template>
         <template v-if="result.totals" #footer><span class="font-semibold">{{ result.totals[c.key] !== undefined && result.totals[c.key] !== null ? cell(result.totals[c.key], c.dataType) : '' }}</span></template>
       </Column>
