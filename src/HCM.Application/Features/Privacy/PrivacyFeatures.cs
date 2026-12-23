@@ -270,7 +270,7 @@ public sealed class PersonalDataExporter(IRepository<DataSubjectRequest> request
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        WriteIndented = true, ReferenceHandler = ReferenceHandler.IgnoreCycles, Converters = { new JsonStringEnumConverter() }
+        WriteIndented = true, ReferenceHandler = ReferenceHandler.IgnoreCycles, Converters = { new JsonStringEnumConverter(), new HCM.Application.Common.Models.UtcDateTimeConverter() }
     };
 
     public async Task RunAsync(Guid tenantId, Guid requestId, CancellationToken ct)

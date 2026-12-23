@@ -175,7 +175,7 @@ public sealed class WebhookDispatcher(IReadStore db, IRepository<WebhookSubscrip
 {
     public const int MaxAttempts = 6;
     public const int DisableAfterFailures = 20;
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(), new HCM.Application.Common.Models.UtcDateTimeConverter() } };
 
     /// <summary>Called for each integration event; enqueues one delivery per matching subscription.</summary>
     public async Task PublishAsync(Guid tenantId, IIntegrationEvent evt, CancellationToken ct)

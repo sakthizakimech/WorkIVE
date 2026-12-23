@@ -132,6 +132,7 @@ public static class ApiServices
         o.PropertyNameCaseInsensitive = true;
         o.NumberHandling = JsonNumberHandling.AllowReadingFromString;
         o.Converters.Add(new JsonStringEnumConverter());
+        o.Converters.Add(new HCM.Application.Common.Models.UtcDateTimeConverter());
         o.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
     }
 
