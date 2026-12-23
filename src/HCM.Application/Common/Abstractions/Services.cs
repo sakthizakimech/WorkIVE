@@ -66,6 +66,19 @@ public interface ISpreadsheetService
 public sealed record PaymentCheckoutResult(string SessionId, string? Url);
 public sealed record PaymentChargeResult(bool Succeeded, string? PaymentId, string? Error);
 
+public sealed record RazorpayOrder(string Id, long Amount, string Currency);
+
+/// <summary>Razorpay Standard Checkout: orders are created and payments verified on the server; only the key id reaches the browser.</summary>
+public interface IRazorpayCheckout
+{
+    string? KeyId { get; }
+    /// <summary>Configured, and used for invoices in this currency.</summary>
+    bool Supports(string currency);
+    Task<RazorpayOrder> CreateOrderAsync(decimal amount, string currency, string receipt, CancellationToken ct);
+    /// <summary>True when the signature is HMAC-SHA256(order_id|payment_id) with the key secret.</summary>
+    bool IsAuthentic(string orderId, string paymentId, string signature);
+}
+
 /// <summary>Payment provider abstraction (Stripe implementation in Infrastructure).</summary>
 public interface IPaymentGateway
 {

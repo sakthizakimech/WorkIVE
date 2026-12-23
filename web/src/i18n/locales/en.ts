@@ -1,6 +1,9 @@
 /* Built-in English UI strings. Tenants can re-word any of them in Admin → Templates → Translations. */
 export default {
   admin: {
+    payNow: 'Pay now',
+    paymentDismissed: 'Payment not completed. You can pay the invoice at any time.',
+    paymentReceived: 'Payment received. Thank you.',
     scopeOwnUnit: "Empty = the member's own unit",
     scopeHelp: 'Department, legal entity, region and dimension include everything below the chosen units. Team covers direct and dotted-line reports; Team, all levels the whole tree below. Users without an employee record need All or explicit values.',
     addLevel: 'Add level',
@@ -1234,6 +1237,11 @@ export default {
     }
   },
   errors: {
+    payment_auth_failed: 'Online payment is not set up correctly. Please contact support.',
+    payment_failed_online: 'The payment did not go through. Nothing was marked as paid.',
+    payment_provider_error: 'The payment could not be started. Try again in a moment.',
+    payment_signature_invalid: 'The payment could not be verified. The invoice was not marked as paid.',
+    payment_window_unavailable: 'The payment window could not be loaded. Check your connection or ad blocker and try again.',
     attendance_locked: 'Attendance for these dates is locked for payroll. Choose later dates.',
     swaps_disabled: 'Shift swaps are switched off',
     account_disabled: 'This account is disabled',

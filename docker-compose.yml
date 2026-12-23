@@ -54,6 +54,8 @@ services:
       Platform__AdminPassword: ${PLATFORM_ADMIN_PASSWORD:-}
       Payments__Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
       Payments__Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
+      Payments__Razorpay__KeyId: ${RAZORPAY_KEY_ID:-}
+      Payments__Razorpay__KeySecret: ${RAZORPAY_KEY_SECRET:-}
       Payments__AllowDevelopmentGateway: ${ALLOW_DEV_PAYMENTS:-true}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__UserName: ${SMTP_USERNAME:-}

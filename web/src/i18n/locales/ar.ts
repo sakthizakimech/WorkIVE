@@ -1,6 +1,9 @@
 /* Built-in Arabic UI strings. Tenants can re-word any of them in Admin → Templates → Translations. */
 export default {
   admin: {
+    payNow: 'ادفع الآن',
+    paymentDismissed: 'لم يكتمل الدفع. يمكنك دفع الفاتورة في أي وقت.',
+    paymentReceived: 'تم استلام الدفعة. شكرًا لك.',
     scopeOwnUnit: 'فارغ = وحدة العضو نفسه',
     scopeHelp: 'تشمل الإدارة والكيان القانوني والمنطقة والبُعد كل ما تحت الوحدات المختارة. يشمل الفريق المرؤوسين المباشرين وغير المباشرين، والفريق بجميع المستويات كامل الشجرة. المستخدمون بدون سجل موظف يحتاجون إلى الكل أو قيم صريحة.',
     addLevel: 'إضافة مستوى',
@@ -1234,6 +1237,11 @@ export default {
     }
   },
   errors: {
+    payment_auth_failed: 'الدفع الإلكتروني غير مهيأ بشكل صحيح. يرجى التواصل مع الدعم.',
+    payment_failed_online: 'لم تنجح عملية الدفع ولم يتم احتساب أي مبلغ كمدفوع.',
+    payment_provider_error: 'تعذر بدء عملية الدفع. حاول مرة أخرى بعد قليل.',
+    payment_signature_invalid: 'تعذر التحقق من الدفعة ولم يتم احتساب الفاتورة كمدفوعة.',
+    payment_window_unavailable: 'تعذر تحميل نافذة الدفع. تحقق من الاتصال أو من مانع الإعلانات ثم حاول مرة أخرى.',
     attendance_locked: 'حضور هذه التواريخ مقفل للرواتب. اختر تواريخ لاحقة.',
     swaps_disabled: 'تبديل المناوبات غير مفعّل',
     account_disabled: 'هذا الحساب معطّل',

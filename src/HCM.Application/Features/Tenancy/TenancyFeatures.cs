@@ -220,7 +220,7 @@ public sealed record SubscriptionDto(Guid Id, string PlanCode, string PlanName, 
     int ActiveEmployees, int MaxEmployees, int ActiveUsers, int MaxUsers, long StorageUsedBytes, int StorageGb, IReadOnlyList<string> Modules);
 
 public sealed record InvoiceDto(Guid Id, string Number, InvoiceStatus Status, string Currency, DateTime IssuedAt, DateTime DueAt, DateTime? PaidAt, decimal Subtotal,
-    decimal TaxRate, decimal TaxAmount, decimal Total, IReadOnlyList<InvoiceLineDto> Lines);
+    decimal TaxRate, decimal TaxAmount, decimal Total, IReadOnlyList<InvoiceLineDto> Lines, bool CanPayOnline = false);
 public sealed record InvoiceLineDto(string Description, int Quantity, decimal UnitPrice, decimal Amount);
 
 internal static class BillingRules
@@ -273,11 +273,11 @@ internal sealed class GetSubscriptionHandler(IReadStore db, ITenantContext tenan
 [RequirePermission(Permissions.Tenant.Billing)]
 public sealed record ListInvoicesQuery : IQuery<IReadOnlyList<InvoiceDto>>;
 
-internal sealed class ListInvoicesHandler(IReadStore db) : IRequestHandler<ListInvoicesQuery, IReadOnlyList<InvoiceDto>>
+internal sealed class ListInvoicesHandler(IReadStore db, IRazorpayCheckout razorpay) : IRequestHandler<ListInvoicesQuery, IReadOnlyList<InvoiceDto>>
 {
     public async Task<IReadOnlyList<InvoiceDto>> Handle(ListInvoicesQuery q, CancellationToken ct) =>
         (await db.Query<Invoice>().Include(i => i.Lines).Where(i => i.Status != InvoiceStatus.Draft).OrderByDescending(i => i.IssuedAt).Take(120).ToListAsync(ct))
-        .Select(BillingRules.ToDto).ToList();
+        .Select(i => BillingRules.ToDto(i) with { CanPayOnline = i.Status == InvoiceStatus.Open && i.Total > 0 && razorpay.Supports(i.Currency) }).ToList();
 }
 
 [RequirePermission(Permissions.Tenant.Billing)]
@@ -311,13 +311,13 @@ public sealed class StartCheckoutValidator : AbstractValidator<StartCheckoutComm
     public StartCheckoutValidator()
     {
         RuleFor(x => x.Seats).InclusiveBetween(1, 100_000);
-        RuleFor(x => x.SuccessUrl).Must(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme == Uri.UriSchemeHttps).WithMessage("Success URL must be https.");
-        RuleFor(x => x.CancelUrl).Must(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme == Uri.UriSchemeHttps).WithMessage("Cancel URL must be https.");
+        RuleFor(x => x.SuccessUrl).Must(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && (x.Scheme == Uri.UriSchemeHttps || x.IsLoopback)).WithMessage("Success URL must be https.");
+        RuleFor(x => x.CancelUrl).Must(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && (x.Scheme == Uri.UriSchemeHttps || x.IsLoopback)).WithMessage("Cancel URL must be https.");
     }
 }
 
-internal sealed class StartCheckoutHandler(IRepository<Subscription> subs, IRepository<Invoice> invoices, IReadStore db, ITenantContext tenant, IPaymentGateway payments, IClock clock)
-    : IRequestHandler<StartCheckoutCommand, CheckoutDto>
+internal sealed class StartCheckoutHandler(IRepository<Subscription> subs, IRepository<Invoice> invoices, IReadStore db, ITenantContext tenant, IPaymentGateway payments,
+    IRazorpayCheckout razorpay, IClock clock) : IRequestHandler<StartCheckoutCommand, CheckoutDto>
 {
     public async Task<CheckoutDto> Handle(StartCheckoutCommand c, CancellationToken ct)
     {
@@ -337,9 +337,17 @@ internal sealed class StartCheckoutHandler(IRepository<Subscription> subs, IRepo
         inv.AddLine($"{plan.Name} – {c.Cycle} ({seats} employees)", seats, unit);
         inv.Finalize();
         await invoices.AddAsync(inv, ct);
+        if (razorpay.Supports(inv.Currency))
+        {
+            // The browser pays this invoice next (CreateRazorpayOrderCommand). The one from an abandoned purchase would buy nothing.
+            if (sub.PendingInvoiceId is { } abandonedId && await invoices.FirstOrDefaultAsync(new AdHocSpecification<Invoice>(i => i.Id == abandonedId && i.Status == InvoiceStatus.Open), ct) is { } abandoned)
+                abandoned.Void();
+            sub.SetPendingPurchase(plan, c.Cycle, inv.Id);
+            return new CheckoutDto(inv.Id, null, inv.Total, inv.Currency, false);
+        }
         var customer = await payments.EnsureCustomerAsync(tenantId, t.Name, t.ContactEmail, sub.ExternalCustomerId, ct);
         sub.LinkExternal(customer, sub.ExternalSubscriptionId);
-        sub.SetPendingPurchase(plan, c.Cycle);
+        sub.SetPendingPurchase(plan, c.Cycle, inv.Id);
         var checkout = await payments.CreateCheckoutAsync(customer, inv.Total, inv.Currency, inv.Lines.First().Description, inv.Id.ToString(), c.SuccessUrl, c.CancelUrl, ct);
         return new CheckoutDto(inv.Id, checkout.Url, inv.Total, inv.Currency, false);
     }
@@ -430,6 +438,67 @@ internal sealed class CancelSubscriptionHandler(IRepository<Subscription> subs, 
     }
 }
 
+public sealed record RazorpayOrderDto(string OrderId, long Amount, string Currency, string KeyId, string InvoiceNumber);
+
+/// <summary>Creates the Razorpay order for an open invoice, or returns the one it already has. The amount is the invoice total, never one sent by the browser.</summary>
+[RequirePermission(Permissions.Tenant.Billing)]
+public sealed record CreateRazorpayOrderCommand(Guid InvoiceId) : ICommand<RazorpayOrderDto>;
+
+internal sealed class CreateRazorpayOrderHandler(IRepository<Invoice> invoices, IRazorpayCheckout razorpay) : IRequestHandler<CreateRazorpayOrderCommand, RazorpayOrderDto>
+{
+    public async Task<RazorpayOrderDto> Handle(CreateRazorpayOrderCommand c, CancellationToken ct)
+    {
+        var inv = await invoices.GetRequiredAsync(c.InvoiceId, ct);
+        if (inv.Status != InvoiceStatus.Open) throw new DomainException("This invoice cannot be paid.", "invoice_not_payable");
+        if (!razorpay.Supports(inv.Currency)) throw new DomainException($"Razorpay is not set up for {inv.Currency}.", "razorpay_unavailable");
+        // One order per invoice: Razorpay accepts a single successful payment per order, so a second click cannot charge twice.
+        if (inv.PaymentOrderId is { } existing) return new RazorpayOrderDto(existing, RazorpayAmounts.ToMinor(inv.Total, inv.Currency), inv.Currency, razorpay.KeyId!, inv.Number);
+        var order = await razorpay.CreateOrderAsync(inv.Total, inv.Currency, inv.Id.ToString("N"), ct);
+        inv.AttachPaymentOrder(order.Id);
+        return new RazorpayOrderDto(order.Id, order.Amount, order.Currency, razorpay.KeyId!, inv.Number);
+    }
+}
+
+public static class RazorpayAmounts
+{
+    /// <summary>Razorpay's smallest payment: 100 paise.</summary>
+    public const long Minimum = 100;
+    private static readonly HashSet<string> ZeroDecimal = new(StringComparer.OrdinalIgnoreCase) { "BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF" };
+    private static readonly HashSet<string> ThreeDecimal = new(StringComparer.OrdinalIgnoreCase) { "BHD", "JOD", "KWD", "OMR", "TND" };
+
+    /// <summary>The amount in the smallest unit (paise). Three-decimal currencies end in a zero, as Razorpay asks.</summary>
+    public static long ToMinor(decimal amount, string currency) => ZeroDecimal.Contains(currency) ? (long)Math.Round(amount, 0, MidpointRounding.AwayFromZero)
+        : (long)Math.Round(amount * 100, 0, MidpointRounding.AwayFromZero) * (ThreeDecimal.Contains(currency) ? 10 : 1);
+}
+
+/// <summary>Confirms a payment made in the Razorpay window. The invoice is paid only when the signature is genuine and the order belongs to the invoice.</summary>
+[RequirePermission(Permissions.Tenant.Billing)]
+public sealed record VerifyRazorpayPaymentCommand(Guid InvoiceId, string? RazorpayOrderId, string? RazorpayPaymentId, string? RazorpaySignature) : ICommand;
+
+public sealed class VerifyRazorpayPaymentValidator : AbstractValidator<VerifyRazorpayPaymentCommand>
+{
+    public VerifyRazorpayPaymentValidator()
+    {
+        RuleFor(x => x.RazorpayOrderId).NotEmpty().MaximumLength(64);
+        RuleFor(x => x.RazorpayPaymentId).NotEmpty().MaximumLength(64);
+        RuleFor(x => x.RazorpaySignature).NotEmpty().MaximumLength(256);
+    }
+}
+
+internal sealed class VerifyRazorpayPaymentHandler(IReadStore db, IRazorpayCheckout razorpay, ISender sender) : IRequestHandler<VerifyRazorpayPaymentCommand>
+{
+    public async Task Handle(VerifyRazorpayPaymentCommand c, CancellationToken ct)
+    {
+        var inv = await db.Query<Invoice>().FirstOrDefaultAsync(i => i.Id == c.InvoiceId, ct) ?? throw new NotFoundException("Invoice", c.InvoiceId);
+        if (inv.PaymentOrderId is null || inv.PaymentOrderId != c.RazorpayOrderId || !razorpay.IsAuthentic(c.RazorpayOrderId!, c.RazorpayPaymentId!, c.RazorpaySignature!))
+            throw new DomainException("The payment could not be verified. The invoice was not marked as paid.", "payment_signature_invalid");
+        if (inv.Status == InvoiceStatus.Paid) return;
+        // Same path as a provider webhook: marks the invoice paid and activates or renews the subscription.
+        await sender.Send(new HandlePaymentWebhookCommand(new PaymentWebhookEvent($"razorpay:{c.RazorpayPaymentId}", PaymentWebhookType.PaymentSucceeded, null, c.RazorpayPaymentId,
+            inv.Id.ToString(), inv.Total, inv.Currency, null)), ct);
+    }
+}
+
 /// <summary>Payment-provider webhook (already signature-verified by the API adapter).</summary>
 [AllowWithoutTenant, AllowAnonymousRequest]
 public sealed record HandlePaymentWebhookCommand(PaymentWebhookEvent Event) : ICommand<bool>;
@@ -457,7 +526,7 @@ internal sealed class HandlePaymentWebhookHandler(IRepository<Invoice> invoices,
                 case PaymentWebhookType.CheckoutCompleted:
                 case PaymentWebhookType.PaymentSucceeded:
                     if (inv.Status != InvoiceStatus.Paid) inv.MarkPaid(e.PaymentId, now);
-                    if (sub.PendingPlanId is { } pendingPlanId)
+                    if (sub.PendingPlanId is { } pendingPlanId && (sub.PendingInvoiceId is null || sub.PendingInvoiceId == inv.Id))
                     {
                         var plan = await db.Query<Plan>().Include(p => p.Prices).FirstAsync(p => p.Id == pendingPlanId, ct);
                         sub.CompletePendingPurchase(plan, now);

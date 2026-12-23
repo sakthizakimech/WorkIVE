@@ -37,6 +37,9 @@ app.UseSerilogRequestLogging(o => o.GetLevel = (http, _, ex) =>
     : http.Request.Path.StartsWithSegments("/health") ? Serilog.Events.LogEventLevel.Verbose : Serilog.Events.LogEventLevel.Information);
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+// Razorpay's payment window loads its script and frame from its own hosts; allowed only where Razorpay is set up.
+var paymentCsp = app.Services.CreateScope().ServiceProvider.GetRequiredService<HCM.Application.Common.Abstractions.IRazorpayCheckout>().KeyId is null ? ""
+    : "; script-src 'self' https://checkout.razorpay.com; frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com";
 app.Use(async (http, next) =>
 {
     var h = http.Response.Headers;
@@ -46,7 +49,7 @@ app.Use(async (http, next) =>
     h["Permissions-Policy"] = "camera=(self), geolocation=(self), microphone=()";
     if (!http.Request.Path.StartsWithSegments("/scalar") && !http.Request.Path.StartsWithSegments("/jobs"))
         h.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: https:; " +
-                                  "font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+                                  "font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" + paymentCsp;
     await next();
 });
 if (!app.Environment.IsDevelopment()) app.UseHsts();

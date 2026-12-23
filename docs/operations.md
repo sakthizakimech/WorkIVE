@@ -109,6 +109,7 @@ All settings can come from `appsettings.json`, environment variables (`Section__
 | `Messaging:Twilio:*` | | `AccountSid`, `AuthToken`, `SmsFrom`, `WhatsAppFrom` |
 | `Push:VapidPublicKey`, `Push:VapidPrivateKey`, `Push:Subject` | | Web Push |
 | `Payments:Stripe:SecretKey`, `Payments:Stripe:WebhookSecret` | outside development | Subscription billing |
+| `Payments:Razorpay:KeyId`, `Payments:Razorpay:KeySecret` (or `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) | | Razorpay Standard Checkout for subscription invoices in `Payments:Razorpay:Currencies` (default `INR`; comma-separated). Turn on automatic capture in the Razorpay dashboard |
 | `Payments:AllowDevelopmentGateway` | | `true` lets a self-hosted demo start without Stripe; plan changes are then approved immediately and nothing is charged |
 | `Auth:Google:ClientId`, `Auth:Microsoft:ClientId` | | Enable "Sign in with Google / Microsoft" |
 | `Seed:Platform` | | Seed plans, countries, menus, reports, dashboards and templates (default `true`; idempotent) |

@@ -24,6 +24,8 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
     /// <summary>Plan/cycle being purchased through a checkout that has not been paid yet.</summary>
     public Guid? PendingPlanId { get; private set; }
     public BillingCycle? PendingCycle { get; private set; }
+    /// <summary>The invoice whose payment completes the pending purchase; paying any other invoice does not.</summary>
+    public Guid? PendingInvoiceId { get; private set; }
 
     public decimal RecurringAmount => UnitPrice * Seats;
     public decimal MonthlyRecurringRevenue => BillingCycle == BillingCycle.Annual ? RecurringAmount / 12m : RecurringAmount;
@@ -130,14 +132,14 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
         Status = SubscriptionStatus.Trialing;
     }
 
-    public void SetPendingPurchase(Plan plan, BillingCycle cycle) { PendingPlanId = plan.Id; PendingCycle = cycle; }
+    public void SetPendingPurchase(Plan plan, BillingCycle cycle, Guid invoiceId) { PendingPlanId = plan.Id; PendingCycle = cycle; PendingInvoiceId = invoiceId; }
 
     /// <summary>Activates the plan bought through checkout (webhook confirmed payment).</summary>
     public void CompletePendingPurchase(Plan plan, DateTime now)
     {
         Rule.Ensure(PendingPlanId == plan.Id && PendingCycle is not null, "no_pending_purchase", "There is no pending purchase for this plan.");
         Activate(PendingCycle!.Value, plan, now);
-        PendingPlanId = null; PendingCycle = null;
+        PendingPlanId = null; PendingCycle = null; PendingInvoiceId = null;
     }
 
     public void LinkExternal(string customerId, string? subscriptionId)
@@ -187,6 +189,8 @@ public sealed class Invoice : TenantEntity, IAggregateRoot
     public decimal TaxAmount { get; private set; }
     public decimal Total { get; private set; }
     public string? ExternalPaymentId { get; private set; }
+    /// <summary>Razorpay order created for this invoice. A payment counts only when it was made against this order.</summary>
+    public string? PaymentOrderId { get; private set; }
     public IReadOnlyCollection<InvoiceLine> Lines => _lines.AsReadOnly();
 
     public static Invoice Create(Guid tenantId, Guid subscriptionId, string number, string currency, decimal taxRate, DateTime now, int dueDays = 14) =>
@@ -214,6 +218,12 @@ public sealed class Invoice : TenantEntity, IAggregateRoot
     {
         Rule.Ensure(_lines.Count > 0, "invoice_empty", "Invoice must have at least one line.");
         Status = InvoiceStatus.Open;
+    }
+
+    public void AttachPaymentOrder(string orderId)
+    {
+        Rule.Ensure(Status == InvoiceStatus.Open, "invoice_not_payable", "This invoice cannot be paid.");
+        PaymentOrderId = Guard.NotEmpty(orderId, nameof(orderId), 64);
     }
 
     public void MarkPaid(string? paymentId, DateTime now)

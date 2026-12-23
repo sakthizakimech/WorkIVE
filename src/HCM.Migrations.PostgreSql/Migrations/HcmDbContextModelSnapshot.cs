@@ -9968,6 +9968,11 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("paidat");
 
+                    b.Property<string>("PaymentOrderId")
+                        .HasMaxLength(64)
+                        .HasColumnType("citext")
+                        .HasColumnName("paymentorderid");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -10329,6 +10334,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("pendingcycle");
+
+                    b.Property<Guid?>("PendingInvoiceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pendinginvoiceid");
 
                     b.Property<Guid?>("PendingPlanId")
                         .HasColumnType("uuid")

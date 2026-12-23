@@ -3,6 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using DotNet.Testcontainers.Containers;
+using HCM.Application.Common.Abstractions;
+using HCM.Infrastructure.Integrations;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Npgsql;
@@ -74,11 +77,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Seed:DemoPassword"] = DemoPassword,
             ["Platform:AdminEmail"] = PlatformAdmin,
             ["Platform:AdminPassword"] = DemoPassword,
+            ["Payments:Razorpay:KeyId"] = "rzp_test_integration",
+            ["Payments:Razorpay:KeySecret"] = RazorpayStub.Secret,
             ["RateLimits:SensitivePerMinute"] = "1000",
             ["RateLimits:BurstPerClient"] = "10000",
             ["RateLimits:PerSecondPerClient"] = "1000"
         };
         foreach (var (key, value) in settings) builder.UseSetting(key, value);
+        builder.ConfigureServices(s => s.AddHttpClient<IRazorpayCheckout, RazorpayCheckout>().ConfigurePrimaryHttpMessageHandler(() => new RazorpayStub()));
     }
 
     /// <summary>A client signed in as the given user, sending the tenant header on every request (none for a platform admin).</summary>

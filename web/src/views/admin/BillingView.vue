@@ -17,12 +17,13 @@ import StatusTag from '@/components/StatusTag.vue'
 import { http } from '@/api/http'
 import { enumLabel } from '@/resources/options'
 import { fmtDate, fmtMoney } from '@/utils/format'
+import { payInvoice } from '@/utils/razorpay'
 import { useNotify } from '@/composables/useNotify'
 
 interface Price { currency: string; monthlyPerEmployee: number; annualPerEmployee: number }
 interface Plan { id: string; code: string; name: string; tier: string; description: string | null; maxEmployees: number; maxUsers: number; storageGb: number; trialDays: number; modules: string[]; features: string[]; prices: Price[] }
 interface Subscription { planCode: string; planName: string; tier: string; status: string; billingCycle: string; currency: string; seats: number; unitPrice: number; recurringAmount: number; trialEndsAt: string | null; currentPeriodStart: string; currentPeriodEnd: string; cancelAtPeriodEnd: boolean; activeEmployees: number; maxEmployees: number; activeUsers: number; maxUsers: number; storageUsedBytes: number; storageGb: number; modules: string[] }
-interface Invoice { id: string; number: string; status: string; currency: string; issuedAt: string; dueAt: string; paidAt: string | null; total: number }
+interface Invoice { id: string; number: string; status: string; currency: string; issuedAt: string; dueAt: string; paidAt: string | null; total: number; canPayOnline: boolean }
 const notify = useNotify()
 const route = useRoute()
 const sub = ref<Subscription | null>(null)
@@ -60,9 +61,10 @@ async function confirmPlan() {
   const p = target.value!
   if (needsCheckout.value) {
     const base = `${window.location.origin}/admin/billing`
-    const r = await notify.attempt(() => http.post<{ checkoutUrl: string | null; paidImmediately: boolean }>('/tenant/subscription/checkout', { planCode: p.code, cycle: cycle.value, seats: seats.value, successUrl: `${base}?checkout=success`, cancelUrl: `${base}?checkout=cancelled` }))
+    const r = await notify.attempt(() => http.post<{ invoiceId: string; checkoutUrl: string | null; paidImmediately: boolean }>('/tenant/subscription/checkout', { planCode: p.code, cycle: cycle.value, seats: seats.value, successUrl: `${base}?checkout=success`, cancelUrl: `${base}?checkout=cancelled` }))
     if (!r) return
     if (r.checkoutUrl && !r.paidImmediately) { window.location.href = r.checkoutUrl; return }
+    if (!r.paidImmediately) { target.value = null; await pay(r.invoiceId); return }
     notify.success('admin.planChanged')
   } else {
     const r = await notify.attempt(() => http.post<{ prorationAmount: number; currency: string }>('/tenant/subscription/plan', { planCode: p.code, cycle: cycle.value }))
@@ -70,6 +72,15 @@ async function confirmPlan() {
     notify.success('admin.planChangedProrated', { amount: fmtMoney(r.prorationAmount, r.currency) })
   }
   target.value = null
+  load()
+}
+const paying = ref<string | null>(null)
+async function pay(invoiceId: string) {
+  paying.value = invoiceId
+  const outcome = await notify.attempt(() => payInvoice(invoiceId))
+  paying.value = null
+  if (outcome === 'paid') notify.success('admin.paymentReceived')
+  if (outcome === 'dismissed') notify.warn('admin.paymentDismissed')
   load()
 }
 const cancelDialog = ref(false)
@@ -132,7 +143,7 @@ const cycles = computed(() => [{ value: 'Monthly', label: enumLabel('BillingCycl
         <Column :header="$t('fields.dueDate')"><template #body="{ data }">{{ fmtDate(data.dueAt) }}</template></Column>
         <Column :header="$t('fields.total')"><template #body="{ data }">{{ fmtMoney(data.total, data.currency) }}</template></Column>
         <Column :header="$t('common.status')"><template #body="{ data }"><StatusTag :value="data.status" /></template></Column>
-        <Column><template #body="{ data }"><Button icon="pi pi-file-pdf" text rounded size="small" :aria-label="$t('common.download')" @click="pdf(data)" /></template></Column>
+        <Column body-class="text-end"><template #body="{ data }"><Button v-if="data.canPayOnline" :label="$t('admin.payNow')" icon="pi pi-credit-card" size="small" class="me-2" :loading="paying === data.id" :disabled="!!paying" @click="pay(data.id)" /><Button icon="pi pi-file-pdf" text rounded size="small" :aria-label="$t('common.download')" @click="pdf(data)" /></template></Column>
         <template #empty><p class="p-4 text-center text-sm text-surface-500">{{ $t('common.noData') }}</p></template>
       </DataTable>
     </div>

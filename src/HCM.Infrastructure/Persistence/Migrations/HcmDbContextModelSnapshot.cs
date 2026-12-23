@@ -8052,6 +8052,10 @@ namespace HCM.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("PaidAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("PaymentOrderId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -8344,6 +8348,9 @@ namespace HCM.Infrastructure.Persistence.Migrations
                     b.Property<string>("PendingCycle")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid?>("PendingInvoiceId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("PendingPlanId")
                         .HasColumnType("uniqueidentifier");

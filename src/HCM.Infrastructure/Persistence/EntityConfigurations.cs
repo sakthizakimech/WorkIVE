@@ -147,6 +147,7 @@ internal sealed class InvoiceConfig : IEntityTypeConfiguration<Invoice>
     public void Configure(EntityTypeBuilder<Invoice> b)
     {
         b.Property(i => i.Number).HasMaxLength(30);
+        b.Property(i => i.PaymentOrderId).HasMaxLength(64);
         b.HasIndex(i => i.Number).IsUnique();
     }
 }

@@ -154,6 +154,7 @@ public static class DependencyInjection
             services.AddSingleton<IPaymentGateway>(sp => sp.GetRequiredService<DevelopmentPaymentGateway>());
             services.AddSingleton<IPaymentWebhookParser>(sp => sp.GetRequiredService<DevelopmentPaymentGateway>());
         }
+        services.AddHttpClient<IRazorpayCheckout, RazorpayCheckout>(c => c.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient(WebhookSender.ClientName).ConfigurePrimaryHttpMessageHandler(() => WebhookSender.CreateHandler(configuration))
             .SetHandlerLifetime(TimeSpan.FromMinutes(5));
         services.AddSingleton<IWebhookSender, WebhookSender>();

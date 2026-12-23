@@ -460,6 +460,8 @@ public static class Routes
         g.Post<CancelSubscriptionCommand>("/subscription/cancel");
         g.Get<ListInvoicesQuery>("/invoices");
         g.Get<GetInvoicePdfQuery>("/invoices/{invoiceId:guid}/pdf");
+        g.Post<CreateRazorpayOrderCommand>("/invoices/{invoiceId:guid}/razorpay/order");
+        g.Post<VerifyRazorpayPaymentCommand>("/invoices/{invoiceId:guid}/razorpay/verify");
     }
 
     private static void Privacy(RouteGroupBuilder g)
