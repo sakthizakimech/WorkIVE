@@ -165,8 +165,8 @@ export const resources: Record<string, ResourceConfig> = {
       { key: 'section', default: 'Additional' }, { key: 'order', type: 'number', default: 0 }, { key: 'lookupTypeCode', type: 'select', options: 'lookupTypes', showWhen: m => m.fieldType === 'Lookup' || m.fieldType === 'MultiSelect' },
       { key: 'validationRegex' }, { key: 'countryCodes', type: 'multiselect', options: 'countries' }, { key: 'legalEntityIds', type: 'multiselect', options: 'legalEntities', hint: 'hints.appliesTo' }, { key: 'regionIds', type: 'multiselect', options: 'regions' }, { key: 'isRequired', type: 'bool' }, { key: 'isSensitive', type: 'bool' }, active
     ],
-    create: { toBody: m => ({ ...appliesTo(m), options: [] }) },
-    update: { toBody: (m, r) => ({ ...m, id: r.id, options: r.options ?? [] }) },
+    create: { path: '/organization/custom-fields', toBody: m => ({ ...appliesTo(m), options: [] }) },
+    update: { path: () => '/organization/custom-fields', toBody: (m, r) => ({ ...m, id: r.id, options: r.options ?? [] }) },
     remove: { path: r => `/organization/custom-fields/${r.id}` }
   },
 

@@ -81,6 +81,8 @@ function onPage(e: DataTablePageEvent) { page.value = e.page + 1; pageSize.value
 
 // ---------- create / edit ----------
 const dialog = ref(false)
+/** Saving with an id updates, so every resource with a form can be edited unless it opts out. */
+const canEdit = computed(() => canManage.value && !!cfg.value.form && cfg.value.update !== false)
 const editing = ref<Model | null>(null)
 const model = ref<Model>({})
 const errors = ref<Record<string, string>>({})
@@ -93,12 +95,12 @@ function defaults(): Model {
 }
 function openCreate() { editing.value = null; model.value = defaults(); errors.value = {}; dialog.value = true }
 async function openEdit(row: Model) {
-  const upd = cfg.value.update
-  if (!upd) return
+  if (!cfg.value.form || cfg.value.update === false) return
+  const upd = cfg.value.update ?? {}
   editing.value = row
   errors.value = {}
   const base = upd.fromRow ? await upd.fromRow(row) : row
-  model.value = { ...defaults(), ...structuredClone(base) }
+  model.value = { ...defaults(), ...JSON.parse(JSON.stringify(base)) } // Rows are reactive proxies, which structuredClone refuses.
   dialog.value = true
 }
 
@@ -160,12 +162,12 @@ function openMenu(event: Event, row: Model) {
   menuItems.value = rowActions(row).map(a => ({ label: t(a.label), icon: a.icon, command: () => runAction(a, row) }))
   actionMenu.value?.toggle(event)
 }
-const hasActions = computed(() => canManage.value && (!!cfg.value.update || !!cfg.value.remove) || (cfg.value.rowActions?.length ?? 0) > 0)
+const hasActions = computed(() => canEdit.value || canManage.value && !!cfg.value.remove || (cfg.value.rowActions?.length ?? 0) > 0)
 
 function onRowClick(e: { data: Model; originalEvent: Event }) {
   if ((e.originalEvent.target as HTMLElement).closest('button')) return
   if (cfg.value.rowLink) router.push(cfg.value.rowLink(e.data))
-  else if (canManage.value && cfg.value.update) openEdit(e.data)
+  else if (canEdit.value) openEdit(e.data)
 }
 
 function doExport() {
@@ -201,14 +203,14 @@ defineExpose({ reload: load, openCreate, rows })
 
       <DataTable :value="visibleRows" :data-key="rowKey" :loading="loading" :lazy="cfg.list.paged" :paginator="cfg.list.paged ? total > pageSize : visibleRows.length > 25"
         :rows="pageSize" :total-records="total" :first="(page - 1) * pageSize" :rows-per-page-options="[10, 25, 50, 100]" removable-sort
-        :row-hover="true" :class="(cfg.rowLink || (canManage && cfg.update)) ? 'cursor-pointer' : ''" scrollable size="small" @page="onPage" @row-click="onRowClick">
+        :row-hover="true" :class="(cfg.rowLink || canEdit) ? 'cursor-pointer' : ''" scrollable size="small" @page="onPage" @row-click="onRowClick">
         <template #empty><EmptyState :icon="cfg.emptyIcon" /></template>
         <Column v-for="c in cfg.columns" :key="c.key" :field="c.key" :header="c.label ? $t(c.label) : $t(`fields.${c.key}`)" :sortable="!cfg.list.paged && c.sortable !== false" :style="c.width ? { width: c.width } : undefined">
           <template #body="{ data }"><CellValue :column="c" :row="data" /></template>
         </Column>
         <Column v-if="hasActions" :header="''" style="width: 1%" body-class="text-end whitespace-nowrap">
           <template #body="{ data }">
-            <Button v-if="canManage && cfg.update" icon="pi pi-pencil" text rounded size="small" severity="secondary" :aria-label="$t('common.edit')" @click.stop="openEdit(data)" />
+            <Button v-if="canEdit" icon="pi pi-pencil" text rounded size="small" severity="secondary" :aria-label="$t('common.edit')" @click.stop="openEdit(data)" />
             <Button v-if="canManage && cfg.remove && (!cfg.remove.visible || cfg.remove.visible(data))" icon="pi pi-trash" text rounded size="small" severity="danger" :aria-label="$t('common.delete')" @click.stop="remove(data)" />
             <Button v-if="rowActions(data).length" icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="$t('common.more')" @click.stop="openMenu($event, data)" />
           </template>

@@ -79,6 +79,7 @@ export interface ResourceConfig {
   form?: FieldDef[]
   formWidth?: string
   create?: false | { path?: string | ((m: Model) => string); method?: 'POST' | 'PUT'; toBody?: (m: Model) => unknown; label?: string }
+  /** Editing is on for every resource with a form: the save endpoint takes the row's id. Set to false to turn it off. */
   update?: false | { path?: (row: Model) => string; method?: 'POST' | 'PUT'; toBody?: (m: Model, row: Model) => unknown; fromRow?: (row: Model) => Model | Promise<Model> }
   remove?: false | { path: (row: Model) => string; visible?: (row: Model) => boolean }
   rowActions?: RowAction[]
