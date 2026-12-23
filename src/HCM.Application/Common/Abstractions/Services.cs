@@ -75,6 +75,8 @@ public interface IRazorpayCheckout
     /// <summary>Configured, and used for invoices in this currency.</summary>
     bool Supports(string currency);
     Task<RazorpayOrder> CreateOrderAsync(decimal amount, string currency, string receipt, CancellationToken ct);
+    /// <summary>Returns part or all of a payment made through Razorpay.</summary>
+    Task<PaymentChargeResult> RefundAsync(string paymentId, decimal amount, string currency, string idempotencyKey, CancellationToken ct);
     /// <summary>True when the signature is HMAC-SHA256(order_id|payment_id) with the key secret.</summary>
     bool IsAuthentic(string orderId, string paymentId, string signature);
 }

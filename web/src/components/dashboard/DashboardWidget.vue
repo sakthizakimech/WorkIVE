@@ -26,7 +26,9 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    data.value = await http.post<WidgetData>('/dashboards/widget-data', { source: props.widget.datasetCode, config: props.widget.config ?? {}, globalFilters: props.globalFilters ?? null })
+    const d = await http.post<WidgetData>('/dashboards/widget-data', { source: props.widget.datasetCode, config: props.widget.config ?? {}, globalFilters: props.globalFilters ?? null })
+    // A source without rows or a chart leaves these out.
+    data.value = { ...d, labels: d.labels ?? [], series: d.series ?? [], columns: d.columns ?? [], rows: d.rows ?? [] }
   } catch { failed.value = true } finally { loading.value = false }
 }
 onMounted(load)

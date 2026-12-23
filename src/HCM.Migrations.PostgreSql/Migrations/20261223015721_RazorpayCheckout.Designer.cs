@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace HCM.Migrations.PostgreSql.Migrations
 {
     [DbContext(typeof(HcmDbContext))]
-    [Migration("20261223011802_RazorpayCheckout")]
+    [Migration("20261223015721_RazorpayCheckout")]
     partial class RazorpayCheckout
     {
         /// <inheritdoc />
@@ -10345,6 +10345,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
                     b.Property<Guid?>("PendingPlanId")
                         .HasColumnType("uuid")
                         .HasColumnName("pendingplanid");
+
+                    b.Property<bool>("PendingProrated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pendingprorated");
 
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid")

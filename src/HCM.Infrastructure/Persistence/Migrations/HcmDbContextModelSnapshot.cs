@@ -8355,6 +8355,9 @@ namespace HCM.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PendingPlanId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("PendingProrated")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uniqueidentifier");
 

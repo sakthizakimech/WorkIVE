@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace HCM.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(HcmDbContext))]
-    [Migration("20261223011802_RazorpayCheckout")]
+    [Migration("20261223015721_RazorpayCheckout")]
     partial class RazorpayCheckout
     {
         /// <inheritdoc />
@@ -8357,6 +8357,9 @@ namespace HCM.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("PendingPlanId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("PendingProrated")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uniqueidentifier");

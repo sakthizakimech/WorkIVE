@@ -26,6 +26,8 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
     public BillingCycle? PendingCycle { get; private set; }
     /// <summary>The invoice whose payment completes the pending purchase; paying any other invoice does not.</summary>
     public Guid? PendingInvoiceId { get; private set; }
+    /// <summary>The pending purchase is a prorated plan change within the running period, not a new period.</summary>
+    public bool PendingProrated { get; private set; }
 
     public decimal RecurringAmount => UnitPrice * Seats;
     public decimal MonthlyRecurringRevenue => BillingCycle == BillingCycle.Annual ? RecurringAmount / 12m : RecurringAmount;
@@ -68,6 +70,23 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
     /// </summary>
     public decimal ChangePlan(Plan newPlan, BillingCycle cycle, DateTime now)
     {
+        var proration = QuotePlanChange(newPlan, cycle, now);
+        if (Status == SubscriptionStatus.Active && cycle != BillingCycle)
+        {
+            CurrentPeriodStart = now;
+            CurrentPeriodEnd = now.AddMonths((int)cycle);
+        }
+        var oldPlan = PlanId;
+        PlanId = newPlan.Id;
+        UnitPrice = newPlan.GetPrice(Currency).PriceFor(cycle);
+        BillingCycle = cycle;
+        Raise(new SubscriptionPlanChanged(TenantId, Id, oldPlan, newPlan.Id, proration));
+        return proration;
+    }
+
+    /// <summary>What <see cref="ChangePlan"/> would charge or credit, without changing anything.</summary>
+    public decimal QuotePlanChange(Plan newPlan, BillingCycle cycle, DateTime now)
+    {
         Rule.Ensure(Status is SubscriptionStatus.Active or SubscriptionStatus.Trialing or SubscriptionStatus.PastDue,
             "subscription_inactive", "Only active subscriptions can change plan.");
         var newUnitPrice = newPlan.GetPrice(Currency).PriceFor(cycle);
@@ -85,15 +104,8 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
             {
                 // Cycle change: credit unused time, start a fresh period on the new cycle.
                 proration = Math.Round(newUnitPrice * Seats - UnitPrice * Seats * fraction, 2, MidpointRounding.AwayFromZero);
-                CurrentPeriodStart = now;
-                CurrentPeriodEnd = now.AddMonths((int)cycle);
             }
         }
-        var oldPlan = PlanId;
-        PlanId = newPlan.Id;
-        UnitPrice = newUnitPrice;
-        BillingCycle = cycle;
-        Raise(new SubscriptionPlanChanged(TenantId, Id, oldPlan, newPlan.Id, proration));
         return proration;
     }
 
@@ -132,15 +144,24 @@ public sealed class Subscription : TenantEntity, IAggregateRoot
         Status = SubscriptionStatus.Trialing;
     }
 
-    public void SetPendingPurchase(Plan plan, BillingCycle cycle, Guid invoiceId) { PendingPlanId = plan.Id; PendingCycle = cycle; PendingInvoiceId = invoiceId; }
+    public void SetPendingPurchase(Plan plan, BillingCycle cycle, Guid invoiceId, bool prorated = false)
+    {
+        PendingPlanId = plan.Id; PendingCycle = cycle; PendingInvoiceId = invoiceId; PendingProrated = prorated;
+    }
+
+    public void ClearPendingPurchase() { PendingPlanId = null; PendingCycle = null; PendingInvoiceId = null; PendingProrated = false; }
 
     /// <summary>Activates the plan bought through checkout (webhook confirmed payment).</summary>
     public void CompletePendingPurchase(Plan plan, DateTime now)
     {
         Rule.Ensure(PendingPlanId == plan.Id && PendingCycle is not null, "no_pending_purchase", "There is no pending purchase for this plan.");
-        Activate(PendingCycle!.Value, plan, now);
-        PendingPlanId = null; PendingCycle = null; PendingInvoiceId = null;
+        if (PendingProrated) ChangePlan(plan, PendingCycle!.Value, now);
+        else Activate(PendingCycle!.Value, plan, now);
+        ClearPendingPurchase();
     }
+
+    /// <summary>Forgets the stored payment method, so that later invoices are paid by hand instead of charged to it.</summary>
+    public void UnlinkExternal() { ExternalCustomerId = null; ExternalSubscriptionId = null; }
 
     public void LinkExternal(string customerId, string? subscriptionId)
     {

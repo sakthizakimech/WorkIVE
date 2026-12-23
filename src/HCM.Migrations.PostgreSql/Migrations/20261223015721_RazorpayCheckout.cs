@@ -17,6 +17,13 @@ namespace HCM.Migrations.PostgreSql.Migrations
                 type: "uuid",
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "pendingprorated",
+                table: "subscriptions",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.AddColumn<string>(
                 name: "paymentorderid",
                 table: "invoices",
@@ -30,6 +37,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "pendinginvoiceid",
+                table: "subscriptions");
+
+            migrationBuilder.DropColumn(
+                name: "pendingprorated",
                 table: "subscriptions");
 
             migrationBuilder.DropColumn(

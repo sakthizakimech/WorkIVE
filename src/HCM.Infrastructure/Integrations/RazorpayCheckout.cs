@@ -36,8 +36,7 @@ public sealed class RazorpayCheckout(HttpClient http, IConfiguration configurati
     {
         var minor = RazorpayAmounts.ToMinor(amount, currency);
         if (minor < RazorpayAmounts.Minimum) throw new DomainException("The amount is below the smallest payment Razorpay accepts.", "payment_amount_too_small");
-        using var request = new HttpRequestMessage(HttpMethod.Post, OrdersUrl) { Content = JsonContent.Create(new { amount = minor, currency = currency.ToUpperInvariant(), receipt }) };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{KeyId}:{KeySecret}")));
+        using var request = Request(OrdersUrl, new { amount = minor, currency = currency.ToUpperInvariant(), receipt });
         try
         {
             using var response = await http.SendAsync(request, ct);
@@ -56,6 +55,22 @@ public sealed class RazorpayCheckout(HttpClient http, IConfiguration configurati
         }
         throw new DomainException("The payment could not be started. Try again in a moment.", "payment_provider_error");
     }
+
+    public async Task<PaymentChargeResult> RefundAsync(string paymentId, decimal amount, string currency, string idempotencyKey, CancellationToken ct)
+    {
+        using var request = Request(new Uri($"https://api.razorpay.com/v1/payments/{Uri.EscapeDataString(paymentId)}/refund"), new { amount = RazorpayAmounts.ToMinor(amount, currency) });
+        request.Headers.Add("X-Refund-Idempotency", idempotencyKey);
+        using var response = await http.SendAsync(request, ct);
+        if (response.IsSuccessStatusCode) return new PaymentChargeResult(true, (await response.Content.ReadFromJsonAsync<OrderResponse>(ct))?.Id, null);
+        logger.LogError("Razorpay refund failed: {Status} {Body}", (int)response.StatusCode, await response.Content.ReadAsStringAsync(ct));
+        return new PaymentChargeResult(false, null, "Razorpay did not accept the refund.");
+    }
+
+    private HttpRequestMessage Request(Uri url, object body) => new(HttpMethod.Post, url)
+    {
+        Content = JsonContent.Create(body),
+        Headers = { Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{KeyId}:{KeySecret}"))) }
+    };
 
     public bool IsAuthentic(string orderId, string paymentId, string signature)
     {

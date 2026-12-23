@@ -18,7 +18,8 @@ public sealed class RazorpayStub : HttpMessageHandler
         var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)).RootElement;
         Requests.Add(body);
         if (Status != HttpStatusCode.OK) return new HttpResponseMessage(Status) { Content = new StringContent("""{"error":{"code":"BAD_REQUEST_ERROR"}}""") };
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = $"order_{Guid.NewGuid():N}", amount = body.GetProperty("amount").GetInt64(), currency = body.GetProperty("currency").GetString() }) };
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = $"order_{Guid.NewGuid():N}", amount = body.GetProperty("amount").GetInt64(),
+            currency = body.TryGetProperty("currency", out var c) ? c.GetString() : "INR" }) };
     }
 }
 
@@ -95,5 +96,24 @@ public class RazorpayTests(ApiFactory factory)
         Assert.Equal("Active", await StatusAsync());
         // A repeated callback is harmless.
         await Json(await VerifyAsync(invoice, orderId, "pay_1", Sign(orderId, "pay_1")));
+
+        // An upgrade needs no stored card: the plan changes when the prorated invoice is paid, not before, and the period stays.
+        async Task<JsonElement> SubscriptionAsync() => await Json(await c.GetAsync("/api/v1/tenant/subscription"));
+        var before = await SubscriptionAsync();
+        var upgrade = await Json(await c.PostAsJsonAsync("/api/v1/tenant/subscription/plan", new { planCode = "enterprise", cycle = "Monthly" }));
+        Assert.True(upgrade.GetProperty("awaitingPayment").GetBoolean());
+        Assert.Equal("pro", (await SubscriptionAsync()).GetProperty("planCode").GetString());
+        var upgradeInvoice = upgrade.GetProperty("invoiceId").GetGuid();
+        var upgradeOrder = (await Json(await OrderAsync(upgradeInvoice))).GetProperty("orderId").GetString()!;
+        await Json(await VerifyAsync(upgradeInvoice, upgradeOrder, "pay_9", Sign(upgradeOrder, "pay_9")));
+        var after = await SubscriptionAsync();
+        Assert.Equal("enterprise", after.GetProperty("planCode").GetString());
+        Assert.Equal(before.GetProperty("currentPeriodEnd").GetDateTime(), after.GetProperty("currentPeriodEnd").GetDateTime());
+
+        // A downgrade is refunded through Razorpay straight away.
+        var down = await Json(await c.PostAsJsonAsync("/api/v1/tenant/subscription/plan", new { planCode = "pro", cycle = "Monthly" }));
+        Assert.True(down.GetProperty("prorationAmount").GetDecimal() < 0);
+        Assert.False(RazorpayStub.Requests[^1].TryGetProperty("receipt", out _));
+        Assert.Equal("pro", (await SubscriptionAsync()).GetProperty("planCode").GetString());
     }
 }

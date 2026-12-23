@@ -10343,6 +10343,10 @@ namespace HCM.Migrations.PostgreSql.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("pendingplanid");
 
+                    b.Property<bool>("PendingProrated")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pendingprorated");
+
                     b.Property<Guid>("PlanId")
                         .HasColumnType("uuid")
                         .HasColumnName("planid");

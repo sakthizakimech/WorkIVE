@@ -17,6 +17,13 @@ namespace HCM.Infrastructure.Persistence.Migrations
                 type: "uniqueidentifier",
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "PendingProrated",
+                table: "Subscriptions",
+                type: "bit",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.AddColumn<string>(
                 name: "PaymentOrderId",
                 table: "Invoices",
@@ -30,6 +37,10 @@ namespace HCM.Infrastructure.Persistence.Migrations
         {
             migrationBuilder.DropColumn(
                 name: "PendingInvoiceId",
+                table: "Subscriptions");
+
+            migrationBuilder.DropColumn(
+                name: "PendingProrated",
                 table: "Subscriptions");
 
             migrationBuilder.DropColumn(

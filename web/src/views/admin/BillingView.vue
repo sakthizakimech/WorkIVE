@@ -67,8 +67,9 @@ async function confirmPlan() {
     if (!r.paidImmediately) { target.value = null; await pay(r.invoiceId); return }
     notify.success('admin.planChanged')
   } else {
-    const r = await notify.attempt(() => http.post<{ prorationAmount: number; currency: string }>('/tenant/subscription/plan', { planCode: p.code, cycle: cycle.value }))
+    const r = await notify.attempt(() => http.post<{ prorationAmount: number; currency: string; invoiceId: string | null; awaitingPayment: boolean }>('/tenant/subscription/plan', { planCode: p.code, cycle: cycle.value }))
     if (!r) return
+    if (r.awaitingPayment && r.invoiceId) { target.value = null; await pay(r.invoiceId); return }
     notify.success('admin.planChangedProrated', { amount: fmtMoney(r.prorationAmount, r.currency) })
   }
   target.value = null

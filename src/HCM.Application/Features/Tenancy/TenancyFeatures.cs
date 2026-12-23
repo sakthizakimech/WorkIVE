@@ -248,6 +248,14 @@ internal static class BillingRules
     public static InvoiceDto ToDto(Invoice i) => new(i.Id, i.Number, i.Status, i.Currency, i.IssuedAt, i.DueAt, i.PaidAt, i.Subtotal, i.TaxRate, i.TaxAmount, i.Total,
         i.Lines.Select(l => new InvoiceLineDto(l.Description, l.Quantity, l.UnitPrice, l.Amount)).ToList());
 
+    /// <summary>Drops an unpaid purchase and voids its invoice, which would otherwise be paid for nothing.</summary>
+    public static async Task VoidPendingAsync(Subscription sub, IRepository<Invoice> invoices, CancellationToken ct)
+    {
+        if (sub.PendingInvoiceId is { } id && await invoices.FirstOrDefaultAsync(new AdHocSpecification<Invoice>(i => i.Id == id && i.Status == InvoiceStatus.Open), ct) is { } abandoned)
+            abandoned.Void();
+        sub.ClearPendingPurchase();
+    }
+
     public static Task<int> ActiveEmployeesAsync(IReadStore db, CancellationToken ct) =>
         db.Query<Employee>().CountAsync(e => e.Status != EmploymentStatus.Terminated, ct);
 }
@@ -339,9 +347,9 @@ internal sealed class StartCheckoutHandler(IRepository<Subscription> subs, IRepo
         await invoices.AddAsync(inv, ct);
         if (razorpay.Supports(inv.Currency))
         {
-            // The browser pays this invoice next (CreateRazorpayOrderCommand). The one from an abandoned purchase would buy nothing.
-            if (sub.PendingInvoiceId is { } abandonedId && await invoices.FirstOrDefaultAsync(new AdHocSpecification<Invoice>(i => i.Id == abandonedId && i.Status == InvoiceStatus.Open), ct) is { } abandoned)
-                abandoned.Void();
+            if (sub.Status == SubscriptionStatus.Active) throw new ConflictException("The subscription is already active; change the plan instead.");
+            // The browser pays this invoice next (CreateRazorpayOrderCommand).
+            await BillingRules.VoidPendingAsync(sub, invoices, ct);
             sub.SetPendingPurchase(plan, c.Cycle, inv.Id);
             return new CheckoutDto(inv.Id, null, inv.Total, inv.Currency, false);
         }
@@ -354,13 +362,13 @@ internal sealed class StartCheckoutHandler(IRepository<Subscription> subs, IRepo
 }
 
 
-public sealed record ChangePlanResultDto(string PlanCode, BillingCycle Cycle, decimal ProrationAmount, string Currency, Guid? InvoiceId);
+public sealed record ChangePlanResultDto(string PlanCode, BillingCycle Cycle, decimal ProrationAmount, string Currency, Guid? InvoiceId, bool AwaitingPayment = false);
 
 [RequirePermission(Permissions.Tenant.Billing)]
 public sealed record ChangePlanCommand(string PlanCode, BillingCycle Cycle) : ICommand<ChangePlanResultDto>;
 
 internal sealed class ChangePlanHandler(IRepository<Subscription> subs, IRepository<Invoice> invoices, IReadStore db, ITenantContext tenant, IUserDirectory users,
-    IPaymentGateway payments, ICacheService cache, IClock clock) : IRequestHandler<ChangePlanCommand, ChangePlanResultDto>
+    IPaymentGateway payments, IRazorpayCheckout razorpay, ICacheService cache, IClock clock) : IRequestHandler<ChangePlanCommand, ChangePlanResultDto>
 {
     public async Task<ChangePlanResultDto> Handle(ChangePlanCommand c, CancellationToken ct)
     {
@@ -383,6 +391,24 @@ internal sealed class ChangePlanHandler(IRepository<Subscription> subs, IReposit
             throw new DomainException($"Your storage use exceeds the {plan.StorageGb} GB included in {plan.Name}.", "plan_limit");
 
         var now = clock.UtcNow;
+        // Paid through Razorpay: there is no stored card to charge, so the plan changes once the prorated invoice has been paid.
+        var byRazorpay = sub.ExternalCustomerId is null && razorpay.Supports(sub.Currency);
+        if (byRazorpay)
+        {
+            await BillingRules.VoidPendingAsync(sub, invoices, ct);
+            if (sub.QuotePlanChange(plan, c.Cycle, now) is > 0 and var due)
+            {
+                var upgrade = Invoice.Create(tenantId, sub.Id, await BillingRules.NextInvoiceNumberAsync(db, now, ct), sub.Currency, BillingRules.TaxRateFor(t.PrimaryCountryCode), now, 7);
+                upgrade.AddLine($"Upgrade to {plan.Name} (prorated)", 1, due);
+                upgrade.Finalize();
+                if (RazorpayAmounts.ToMinor(upgrade.Total, upgrade.Currency) >= RazorpayAmounts.Minimum)
+                {
+                    await invoices.AddAsync(upgrade, ct);
+                    sub.SetPendingPurchase(plan, c.Cycle, upgrade.Id, prorated: true);
+                    return new ChangePlanResultDto(plan.Code, c.Cycle, due, sub.Currency, upgrade.Id, true);
+                }
+            }
+        }
         var proration = sub.ChangePlan(plan, c.Cycle, now);
         Guid? invoiceId = null;
         if (proration != 0)
@@ -392,10 +418,11 @@ internal sealed class ChangePlanHandler(IRepository<Subscription> subs, IReposit
             inv.Finalize();
             await invoices.AddAsync(inv, ct);
             invoiceId = inv.Id;
-            if (sub.ExternalCustomerId is null) throw new DomainException("No payment method on file; complete a checkout first.", "no_payment_method");
-            if (proration > 0)
+            if (sub.ExternalCustomerId is null && !byRazorpay) throw new DomainException("No payment method on file; complete a checkout first.", "no_payment_method");
+            if (proration > 0 && byRazorpay) inv.MarkPaid(null, now); // Below the smallest amount Razorpay takes: waived.
+            else if (proration > 0)
             {
-                var charge = await payments.ChargeAsync(sub.ExternalCustomerId, inv.Total, inv.Currency, inv.Lines.First().Description, $"inv-{inv.Id}", ct);
+                var charge = await payments.ChargeAsync(sub.ExternalCustomerId!, inv.Total, inv.Currency, inv.Lines.First().Description, $"inv-{inv.Id}", ct);
                 if (!charge.Succeeded) throw new DomainException($"Payment failed: {charge.Error}", "payment_failed");
                 inv.MarkPaid(charge.PaymentId, now);
             }
@@ -406,7 +433,9 @@ internal sealed class ChangePlanHandler(IRepository<Subscription> subs, IReposit
                 var refundAmount = Math.Min(-inv.Total, lastPaid?.Total ?? 0);
                 if (lastPaid is not null && refundAmount > 0)
                 {
-                    var refund = await payments.RefundAsync(lastPaid.ExternalPaymentId!, refundAmount, inv.Currency, $"ref-{inv.Id}", ct);
+                    var refund = lastPaid.PaymentOrderId is not null
+                        ? await razorpay.RefundAsync(lastPaid.ExternalPaymentId!, refundAmount, inv.Currency, $"ref-{inv.Id}", ct)
+                        : await payments.RefundAsync(lastPaid.ExternalPaymentId!, refundAmount, inv.Currency, $"ref-{inv.Id}", ct);
                     if (!refund.Succeeded) throw new DomainException($"Refund failed: {refund.Error}", "refund_failed");
                     inv.MarkPaid(refund.PaymentId, now);
                 }
@@ -533,6 +562,7 @@ internal sealed class HandlePaymentWebhookHandler(IRepository<Invoice> invoices,
                     }
                     else if (sub.Status == SubscriptionStatus.PastDue) sub.Renew(now);
                     if (e.CustomerId is not null) sub.LinkExternal(e.CustomerId, sub.ExternalSubscriptionId);
+                    else if (inv.PaymentOrderId is not null) sub.UnlinkExternal();
                     if (tenant.Status is not TenantStatus.Cancelled and not TenantStatus.Onboarding) tenant.Activate();
                     break;
                 case PaymentWebhookType.PaymentFailed:
@@ -624,6 +654,7 @@ public sealed class BillingJob(IReadStore db, IRepository<Subscription> subs, IR
 
     private async Task RenewAsync(Subscription sub, Tenant tenant, DateTime now, CancellationToken ct)
     {
+        if (sub.PendingProrated) await BillingRules.VoidPendingAsync(sub, invoices, ct); // Prorated for a period that has now ended.
         var plan = await db.Query<Plan>().Include(p => p.Prices).FirstAsync(p => p.Id == sub.PlanId, ct);
         var employees = await BillingRules.ActiveEmployeesAsync(db, ct);
         if (employees > sub.Seats) sub.UpdateSeats(plan.IsUnlimitedEmployees ? employees : Math.Min(employees, plan.MaxEmployees), plan);
