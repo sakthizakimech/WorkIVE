@@ -75,6 +75,8 @@ public sealed class AccessService(ICurrentUser user, ITenantContext tenant, IRea
         if (_cached is not null) return _cached;
         var userId = user.RequireUserId();
         var tenantId = tenant.RequireTenantId();
+        // The scheduler has no user record to load rights from; without this every scheduled command is refused.
+        if (user.IsSystem) return _cached = new UserAccess(userId, null, null, null, null, true, new Dictionary<string, IReadOnlyList<ScopeGrant>>(), new HashSet<string>(), []);
         _cached = await cache.GetOrCreateAsync($"t:{tenantId}:access:{userId}", c => LoadAsync(tenantId, userId, c), TimeSpan.FromMinutes(10), ct);
         return _cached;
     }

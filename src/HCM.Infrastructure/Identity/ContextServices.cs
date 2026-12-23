@@ -78,6 +78,8 @@ public sealed class CurrentUser(IHttpContextAccessor http) : ICurrentUser
     public bool IsPlatformAdmin => Active is null && Claim(HcmClaims.PlatformAdmin) == "1";
     public bool IsTenantAdmin => Active?.IsTenantAdmin ?? Claim(HcmClaims.TenantAdmin) == "1";
     public bool IsApiClient => Active is null && Claim(HcmClaims.ApiKey) is not null;
+    // Only RunAs can set it: a token or API key carrying this id does not count.
+    public bool IsSystem => Active is { IsTenantAdmin: true } a && a.UserId == Application.Features.Jobs.RecurringJobs.SystemUserId;
     public string? IpAddress => http.HttpContext?.Connection.RemoteIpAddress?.ToString();
     public Guid? SelectedLegalEntityId => Active is null ? AsGuid(http.HttpContext?.Request.Headers["X-Legal-Entity"].ToString()) : null;
 

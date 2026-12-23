@@ -24,6 +24,8 @@ public interface ICurrentUser
     Guid? SelectedLegalEntityId => null;
     Guid RequireUserId() => UserId ?? throw new UnauthorizedAccessException("Authentication required.");
     Guid RequireEmployeeId() => EmployeeId ?? throw new Domain.Common.DomainException("Your user account is not linked to an employee record.", "no_employee");
+    /// <summary>True for the scheduler's own identity: it has no user record and works with full rights in the tenant.</summary>
+    bool IsSystem => false;
     /// <summary>Runs subsequent work as another user (background jobs acting on behalf of the requester). Dispose to restore.</summary>
     IDisposable RunAs(Guid userId, Guid? employeeId, string? userName, string culture, bool isTenantAdmin);
 }
