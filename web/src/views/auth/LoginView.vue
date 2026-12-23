@@ -8,7 +8,7 @@ import Button from 'primevue/button'
 import Message from 'primevue/message'
 import InputOtp from 'primevue/inputotp'
 import Divider from 'primevue/divider'
-import { auth } from '@/api/http'
+import { auth, resolveTenantFromHost } from '@/api/http'
 import type { PublicTenantInfo, TenantChoice } from '@/api/types'
 import { useSession, type LoginOutcome } from '@/stores/session'
 import { enabledProviders, signInWithPopup, type SsoProvider } from '@/utils/sso'
@@ -21,7 +21,8 @@ const { t, te } = useI18n()
 
 const step = ref<'credentials' | 'mfa' | 'tenant'>('credentials')
 const tenantCode = ref(auth.tenant ?? '')
-const hostTenant = computed(() => !!props.tenant && location.hostname.split('.').length > 2)
+// Hidden only when the address itself names the organisation: a remembered one must stay editable, or platform admins cannot sign in.
+const hostTenant = computed(() => !!props.tenant && !!resolveTenantFromHost())
 const email = ref('')
 const password = ref('')
 const code = ref('')
