@@ -16,11 +16,13 @@ import EmployeePicker from '@/components/EmployeePicker.vue'
 import { useSession } from '@/stores/session'
 import { useUi } from '@/stores/ui'
 import { useNotifications } from '@/stores/notifications'
-import { http } from '@/api/http'
+import { auth, http, loginAddress } from '@/api/http'
 import { LANGUAGES, mergeOverrides, type Lang } from '@/i18n'
 import { initials } from '@/utils/format'
 import { offlinePunches } from '@/utils/offlinePunches'
 import { P } from '@/utils/permissions'
+import { SWITCH_EMAIL_KEY } from '@/utils/switchOrganization'
+import { useToast } from 'primevue/usetoast'
 
 const session = useSession()
 const ui = useUi()
@@ -28,6 +30,7 @@ const notifications = useNotifications()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
+const toast = useToast()
 
 const userMenu = ref<InstanceType<typeof Menu> | null>(null)
 const online = ref(navigator.onLine)
@@ -40,6 +43,7 @@ const userItems = computed(() => [
   ...LANGUAGES.filter(l => l.code !== ui.lang).map(l => ({ label: l.label, icon: 'pi pi-language', command: () => { ui.setLang(l.code); session.loadMe() } })),
   ...(session.me?.isPlatformAdmin ? [{ label: t('nav.platform'), icon: 'pi pi-server', command: () => router.push('/platform/tenants') }] : []),
   { separator: true },
+  { label: t('auth.switchOrganization'), icon: 'pi pi-arrow-right-arrow-left', disabled: !online.value, command: switchOrganization },
   { label: t('auth.signOut'), icon: 'pi pi-sign-out', command: signOut }
 ])
 
@@ -58,6 +62,23 @@ async function signOut() {
   await notifications.disconnect()
   await session.logout()
   router.push('/login')
+}
+
+/** Signs out and opens the sign-in page for another organization: each organization has its own account and password. */
+async function switchOrganization() {
+  // Clock-ins made offline belong to this account; they must reach it before somebody else signs in here.
+  try { await offlinePunches.sync() } catch { /* reported below */ }
+  if (offlinePunches.all().length) {
+    toast.add({ severity: 'warn', summary: t('auth.switchPendingPunches'), life: 6000 })
+    return
+  }
+  const email = session.me?.email
+  await notifications.disconnect()
+  await session.logout()
+  auth.setTenant(null)
+  if (email) sessionStorage.setItem(SWITCH_EMAIL_KEY, email)
+  // A full page load also drops the previous organization's colours, wording and data.
+  window.location.assign(`${loginAddress()}?switch=1`)
 }
 
 async function loadOverrides(lang: Lang) {

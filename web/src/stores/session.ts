@@ -113,15 +113,10 @@ export const useSession = defineStore('session', () => {
   const verifyMfa = (challengeToken: string, code: string, isRecoveryCode: boolean) => call('/auth/mfa', { challengeToken, code, isRecoveryCode })
   const externalLogin = (provider: string, idToken: string, tenant: string | null) => call('/auth/external', { provider, idToken, tenant })
 
-  async function switchTenant(choice: TenantChoice) {
-    const tokens = await http.post<{ accessToken: string; accessTokenExpiresAt: string }>(`/auth/switch-tenant/${choice.tenantId}`)
-    auth.set(tokens)
-    auth.setTenant(choice.subdomain)
-    await loadMe()
-  }
-
   async function logout() {
     try { await http.post('/auth/logout') } catch { /* already signed out */ }
+    // The installed app keeps profile and payslips for offline use; the next person or organization must not get them.
+    try { await window.caches?.delete('api-selfservice') } catch { /* no cache storage */ }
     auth.set(null)
     auth.company = null
     company.value = null
@@ -136,5 +131,5 @@ export const useSession = defineStore('session', () => {
     me.value = null
   }
 
-  return { me, ready, companies, company, setCompany, mustChangePassword, isAuthenticated, platformOnly, menu, flatMenu, can, hasModule, hasFeature, loadMe, bootstrap, login, verifyMfa, externalLogin, switchTenant, logout, expire }
+  return { me, ready, companies, company, setCompany, mustChangePassword, isAuthenticated, platformOnly, menu, flatMenu, can, hasModule, hasFeature, loadMe, bootstrap, login, verifyMfa, externalLogin, logout, expire }
 })

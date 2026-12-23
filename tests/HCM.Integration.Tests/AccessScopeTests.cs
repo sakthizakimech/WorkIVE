@@ -159,4 +159,19 @@ public class AccessScopeTests(ApiFactory factory)
         Assert.Equal("scope_needs_employee", await ErrorCode(await SetMemberAsync(admin, managerGroup, adminUser, "Team", null)));
         Assert.Equal("scope_needs_employee", await ErrorCode(await SetMemberAsync(admin, managerGroup, adminUser, "Department", null)));
     }
+
+    /// <summary>An e-mail address proves nothing: any organization's admin can create a user with somebody else's.</summary>
+    [Fact]
+    public async Task An_account_with_the_same_email_elsewhere_gives_no_way_in_without_its_password()
+    {
+        var mnc = await factory.SignInAsync("mnc", "admin@mnc-hcm.example");
+        var target = (await mnc.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/v1/me")).GetProperty("tenantId").GetGuid();
+        var demo = await factory.SignInAsync();
+        const string password = "Imposter@Workive2026";
+        (await demo.PostAsJsonAsync("/api/v1/security/users", new { email = "admin@mnc-hcm.example", displayName = "Imposter", culture = "en", isTenantAdmin = false, groupIds = Array.Empty<Guid>(), password })).EnsureSuccessStatusCode();
+        var imposter = await factory.SignInAsync(email: "admin@mnc-hcm.example", password: password);
+        var response = await imposter.PostAsync($"/api/v1/auth/switch-tenant/{target}", null);
+        Assert.DoesNotContain("accessToken", await response.Content.ReadAsStringAsync());
+        await Assert.ThrowsAsync<HttpRequestException>(() => factory.SignInAsync("mnc", "admin@mnc-hcm.example", password));
+    }
 }

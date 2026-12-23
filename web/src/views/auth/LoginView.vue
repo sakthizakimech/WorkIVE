@@ -10,6 +10,7 @@ import InputOtp from 'primevue/inputotp'
 import Divider from 'primevue/divider'
 import { auth, resolveTenantFromHost } from '@/api/http'
 import type { PublicTenantInfo, TenantChoice } from '@/api/types'
+import { SWITCH_EMAIL_KEY } from '@/utils/switchOrganization'
 import { useSession, type LoginOutcome } from '@/stores/session'
 import { enabledProviders, signInWithPopup, type SsoProvider } from '@/utils/sso'
 
@@ -23,7 +24,9 @@ const step = ref<'credentials' | 'mfa' | 'tenant'>('credentials')
 const tenantCode = ref(auth.tenant ?? '')
 // Hidden only when the address itself names the organisation: a remembered one must stay editable, or platform admins cannot sign in.
 const hostTenant = computed(() => !!props.tenant && !!resolveTenantFromHost())
-const email = ref('')
+const switching = !!route.query.switch
+const email = ref(switching ? sessionStorage.getItem(SWITCH_EMAIL_KEY) ?? '' : '')
+sessionStorage.removeItem(SWITCH_EMAIL_KEY)
 const password = ref('')
 const code = ref('')
 const useRecovery = ref(false)
@@ -63,17 +66,18 @@ async function sso(p: SsoProvider) {
     <h1 class="text-2xl font-semibold text-surface-900 dark:text-surface-0">{{ step === 'mfa' ? $t('auth.twoStep') : step === 'tenant' ? $t('auth.chooseOrganization') : $t('auth.welcome') }}</h1>
     <p class="mt-1 text-surface-500">{{ step === 'mfa' ? $t('auth.enterCode') : step === 'tenant' ? $t('auth.multipleOrganizations') : $t('auth.signInHint') }}</p>
 
+    <Message v-if="switching && step === 'credentials' && !error" severity="info" class="mt-5" :closable="false">{{ $t('auth.switchHint') }}</Message>
     <Message v-if="error" severity="error" class="mt-5" :closable="false">{{ error }}</Message>
 
     <form v-if="step === 'credentials'" class="mt-6 space-y-4" @submit.prevent="submit">
       <div v-if="!hostTenant">
         <label for="tenant" class="mb-1 block text-sm font-medium">{{ $t('auth.organization') }}</label>
-        <InputText id="tenant" v-model="tenantCode" autocomplete="organization" :placeholder="$t('auth.organizationPlaceholder')" fluid dir="ltr" />
+        <InputText id="tenant" v-model="tenantCode" autocomplete="organization" :placeholder="$t('auth.organizationPlaceholder')" fluid dir="ltr" :autofocus="switching" />
         <small class="text-surface-500">{{ $t('auth.organizationHint') }}</small>
       </div>
       <div>
         <label for="email" class="mb-1 block text-sm font-medium">{{ $t('fields.email') }}</label>
-        <InputText id="email" v-model="email" type="email" autocomplete="username" required fluid dir="ltr" autofocus />
+        <InputText id="email" v-model="email" type="email" autocomplete="username" required fluid dir="ltr" :autofocus="!switching" />
       </div>
       <div>
         <div class="mb-1 flex items-center justify-between">

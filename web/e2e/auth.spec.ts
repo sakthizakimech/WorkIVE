@@ -35,3 +35,17 @@ test('the platform administrator lands on the platform pages', async ({ page }) 
   await page.waitForLoadState('networkidle')
   expect(errors).toEqual([])
 })
+
+test('a user switches to another organization from the profile menu', async ({ page }) => {
+  await signIn(page, 'demo', 'employee@demo-hcm.example')
+  await page.locator('header button[aria-haspopup="true"]').last().click()
+  await page.getByRole('menuitem', { name: 'Switch organization' }).click()
+  await expect(page).toHaveURL(/\/login\?switch=1/)
+  await expect(page.locator('#tenant')).toHaveValue('')
+  await expect(page.locator('#email')).toHaveValue('employee@demo-hcm.example')
+  // The old session is closed: opening the app asks for a sign-in again.
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/login/)
+  await signIn(page, 'mnc', 'admin@mnc-hcm.example')
+  await expect(page.getByText('Meridian Global Group').first()).toBeAttached()
+})

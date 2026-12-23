@@ -45,7 +45,6 @@ public interface IAuthService
     Task<LoginResult> VerifyMfaAsync(string challengeToken, string code, bool isRecoveryCode, string? ip, string? userAgent, CancellationToken ct);
     Task<LoginResult> RefreshAsync(string refreshToken, string? ip, CancellationToken ct);
     Task LogoutAsync(string refreshToken, CancellationToken ct);
-    Task<AuthTokens> SwitchTenantAsync(Guid userId, Guid tenantId, CancellationToken ct);
     Task ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct);
     Task RequestPasswordResetAsync(string? tenantSubdomain, string email, CancellationToken ct);
     Task ResetPasswordAsync(string? tenantSubdomain, string email, string token, string newPassword, CancellationToken ct);

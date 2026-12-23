@@ -202,20 +202,6 @@ public sealed class AuthService(
         if (token is not null) await RevokeFamilyAsync(token.FamilyId, ct);
     }
 
-    public async Task<AuthTokens> SwitchTenantAsync(Guid userId, Guid tenantId, CancellationToken ct)
-    {
-        var current = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct) ?? throw new NotFoundException("User", userId);
-        var target = await db.Users.FirstOrDefaultAsync(u => u.TenantId == tenantId && u.NormalizedEmail == current.NormalizedEmail && u.IsActive, ct)
-            ?? throw new ForbiddenException("You do not have an account in that organisation.");
-        using var scope = tenantContext.BeginScope(tenantId);
-        if (await TenantBlockedAsync(tenantId, target, ct) is { } reason) throw new ForbiddenException($"Access denied: {reason}.");
-        var policy = await PolicyAsync(target, ct);
-        var (raw, entity) = NewRefreshToken(target, tenantId, Guid.CreateVersion7(), policy, null);
-        db.RefreshTokens.Add(entity);
-        await db.SaveChangesAsync(ct);
-        return Issue(target, tenantId, policy, raw, entity.ExpiresAt);
-    }
-
     // ---------------- Passwords ----------------
 
     public async Task ChangePasswordAsync(Guid userId, string currentPassword, string newPassword, CancellationToken ct)

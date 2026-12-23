@@ -59,14 +59,6 @@ internal sealed class LogoutHandler(IAuthService auth) : IRequestHandler<LogoutC
     public Task Handle(LogoutCommand c, CancellationToken ct) => auth.LogoutAsync(c.RefreshToken, ct);
 }
 
-[Authenticated, AllowWithoutTenant]
-public sealed record SwitchTenantCommand(Guid TenantId) : ICommand<AuthTokens>;
-
-internal sealed class SwitchTenantHandler(IAuthService auth, ICurrentUser user) : IRequestHandler<SwitchTenantCommand, AuthTokens>
-{
-    public Task<AuthTokens> Handle(SwitchTenantCommand c, CancellationToken ct) => auth.SwitchTenantAsync(user.RequireUserId(), c.TenantId, ct);
-}
-
 [AllowAnonymousRequest, AllowWithoutTenant]
 public sealed record ForgotPasswordCommand(string? Tenant, string Email) : ICommand;
 

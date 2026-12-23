@@ -64,6 +64,13 @@ export function resolveTenantFromHost(host = location.hostname, baseDomains = wi
   return null
 }
 
+/** Sign-in page where any organization can be entered: on acme.workive.example that is the base domain's. */
+export function loginAddress(location: Pick<Location, 'protocol' | 'hostname' | 'port'> = window.location, baseDomains = window.__HCM_CONFIG__?.baseDomains): string {
+  const tenant = resolveTenantFromHost(location.hostname, baseDomains)
+  if (!tenant) return '/login'
+  return `${location.protocol}//${location.hostname.slice(tenant.length + 1)}${location.port ? `:${location.port}` : ''}/login`
+}
+
 export async function refreshSession(): Promise<boolean> {
   if (!refreshing) {
     refreshing = (async () => {

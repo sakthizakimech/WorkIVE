@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveTenantFromHost } from '@/api/http'
+import { loginAddress, resolveTenantFromHost } from '@/api/http'
 
 describe('resolveTenantFromHost', () => {
   const bases = ['app.workive.example']
@@ -19,5 +19,17 @@ describe('resolveTenantFromHost', () => {
     expect(resolveTenantFromHost('workive-production.up.railway.app', ['workive-production.up.railway.app'])).toBeNull()
     expect(resolveTenantFromHost('workive-production.up.railway.app', undefined)).toBeNull()
     expect(resolveTenantFromHost('localhost', ['localhost'])).toBeNull()
+  })
+})
+
+describe('loginAddress', () => {
+  const at = (hostname: string, port = '') => loginAddress({ protocol: 'https:', hostname, port }, ['app.workive.example'])
+  it('leaves an organization address for the base domain', () => {
+    expect(at('acme.app.workive.example')).toBe('https://app.workive.example/login')
+    expect(at('acme.app.workive.example', '8443')).toBe('https://app.workive.example:8443/login')
+  })
+  it('stays on an address that names no organization', () => {
+    expect(at('app.workive.example')).toBe('/login')
+    expect(at('workive-production.up.railway.app')).toBe('/login')
   })
 })

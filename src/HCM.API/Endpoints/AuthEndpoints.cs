@@ -49,12 +49,6 @@ public static class AuthEndpoints
             http.Response.Cookies.Delete(RefreshCookie, new CookieOptions { Path = CookiePath, Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict });
             return Results.NoContent();
         }).AllowAnonymous();
-        g.MapPost("/switch-tenant/{tenantId:guid}", async (Guid tenantId, HttpContext http, ISender sender, CancellationToken ct) =>
-        {
-            var tokens = await sender.Send(new SwitchTenantCommand(tenantId), ct);
-            SetCookie(http, tokens);
-            return Results.Ok(tokens);
-        });
         g.Post<ForgotPasswordCommand>("/forgot-password").RequireRateLimiting(RateLimits.Sensitive);
         g.Post<ResetPasswordCommand>("/reset-password").RequireRateLimiting(RateLimits.Sensitive);
         g.Post<ChangePasswordCommand>("/change-password").RequireRateLimiting(RateLimits.Sensitive);
