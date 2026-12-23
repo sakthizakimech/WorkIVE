@@ -123,7 +123,7 @@ function removeWidget(w: Widget) { dash.value!.widgets = dash.value!.widgets.fil
         </template>
       </PageHeader>
       <div class="mb-4 flex flex-wrap gap-2">
-        <FieldInput v-for="f in filterFields" :key="f.key" v-model="filters[f.key]" :field="{ ...f, placeholder: $t(`fields.${f.key}`) }" class="w-52" />
+        <FieldInput v-for="f in filterFields" :key="f.key" v-model="filters[f.key]" :field="{ ...f, placeholder: $t(`fields.${f.key}`) }" class="!w-52" />
       </div>
       <div v-if="editing" class="hcm-card mb-4 space-y-3">
         <div class="grid gap-3 md:grid-cols-2"><div><label class="hcm-label">{{ $t('fields.name') }}</label><LocalizedInput v-model="name" /></div>

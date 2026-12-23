@@ -32,7 +32,7 @@ const download = (fid: string) => notify.attempt(() => http.download(`/files/${f
 <template>
   <div>
     <PageHeader :title="$t('nav.letters')">
-      <FieldInput v-model="status" :field="statusField" class="w-44" @update:model-value="page = 1; load()" />
+      <FieldInput v-model="status" :field="statusField" class="!w-44" @update:model-value="page = 1; load()" />
       <RouterLink v-slot="{ navigate }" to="/admin/templates?tab=1" custom><Button :label="$t('admin.documentTemplates')" icon="pi pi-file-edit" outlined @click="navigate" /></RouterLink>
     </PageHeader>
     <div class="hcm-card">

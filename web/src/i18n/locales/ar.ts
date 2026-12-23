@@ -226,6 +226,8 @@ export default {
   },
   attendance: {
     board: {
+      allDepartments: 'كل الأقسام',
+      nDays: '{n} يومًا',
       addDay: 'إضافة يوم', continue: 'متابعة', adjustPeriod: 'الفترة', apply: 'تطبيق على {count} يوم', applyRotation: 'تطبيق دورة', back: 'وفي المقابل أعمل', clear: 'مسح', cleared: 'العودة إلى المناوبة الثابتة', copy: 'نسخ للأمام', copyDays: 'عدد الأيام المنسوخة',
       copyFrom: 'النسخ من', copyRepeat: 'عدد المرات', copyTo: 'أول يوم في النسخة', cycle: 'الدورة', cycleDays: 'دورة من {count} يوم', dayOf: 'اليوم {day}', discard: 'تجاهل المسودات', discarded: 'تم تجاهل المسودات', drafts: '{count} يوم مسودة لم يُنشر بعد',
       empty: 'لا يوجد موظفون في هذا الاختيار', holiday: 'عطلة رسمية', importDone: 'تم تغيير {count} يوم', importHint: 'صدّر الجدول ثم عدّل رموز المناوبات في الملف (رمز المناوبة أو OFF أو ONCALL مع الرمز) ثم استورد الملف نفسه. الخلايا الفارغة لا تغيّر شيئًا.',
@@ -422,6 +424,8 @@ export default {
     yes: 'نعم'
   },
   dashboard: {
+    anniversary: 'ذكرى التعيين',
+    birthday: 'عيد ميلاد',
     addWidget: 'إضافة عنصر',
     audience: 'الجمهور',
     audienceHint: 'رموز مجموعات المستخدمين التي ترى هذه اللوحة؛ اتركه فارغًا للجميع',

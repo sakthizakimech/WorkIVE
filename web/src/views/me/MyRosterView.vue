@@ -66,7 +66,7 @@ async function submit() {
             <p v-else-if="c.day.type === 'Off'" class="rounded bg-surface-100 px-1.5 py-1 text-surface-600 dark:bg-surface-800 dark:text-surface-300">{{ $t('attendance.board.off') }}</p>
             <template v-else>
               <p class="rounded px-1.5 py-1 font-medium text-white" :style="{ background: c.day.color ?? '#64748b' }"><i v-if="c.day.type === 'OnCall'" class="pi pi-phone !text-[10px]" /> {{ c.day.shiftName }}</p>
-              <p class="mt-1 text-surface-600 dark:text-surface-300" dir="ltr">{{ c.day.start?.slice(0, 5) }}–{{ c.day.end?.slice(0, 5) }}</p>
+              <p v-if="!c.day.shiftName?.includes(c.day.start?.slice(0, 5) ?? '-')" class="mt-1 text-surface-600 dark:text-surface-300" dir="ltr">{{ c.day.start?.slice(0, 5) }}–{{ c.day.end?.slice(0, 5) }}</p>
               <p v-if="c.day.postName" class="text-surface-500"><i class="pi pi-map-marker !text-[10px]" /> {{ c.day.postName }}</p>
             </template>
             <button v-if="c.day.canSwap" type="button" class="mt-auto pt-1 text-start text-primary-600 hover:underline" @click="ask(c.day)">{{ $t('attendance.swap.ask') }}</button>

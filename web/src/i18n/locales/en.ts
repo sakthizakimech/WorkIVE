@@ -226,6 +226,8 @@ export default {
   },
   attendance: {
     board: {
+      allDepartments: 'All departments',
+      nDays: '{n} days',
       addDay: 'Add day', continue: 'Continue', adjustPeriod: 'Period', apply: 'Apply to {count} day(s)', applyRotation: 'Apply rotation', back: 'In return I work', clear: 'Clear', cleared: 'Back to standing shift', copy: 'Copy forward', copyDays: 'Days to copy',
       copyFrom: 'Copy from', copyRepeat: 'Times', copyTo: 'First day of the copy', cycle: 'Cycle', cycleDays: '{count}-day cycle', dayOf: 'Day {day}', discard: 'Discard drafts', discarded: 'Drafts discarded', drafts: '{count} draft day(s) not published yet',
       empty: 'No employees in this selection', holiday: 'Public holiday', importDone: '{count} day(s) changed', importHint: 'Export the roster, edit the shift codes in Excel (a code, OFF, or ONCALL and a code) and import the same file. Empty cells change nothing.',
@@ -422,6 +424,8 @@ export default {
     yes: 'Yes'
   },
   dashboard: {
+    anniversary: 'Work anniversary',
+    birthday: 'Birthday',
     addWidget: 'Add widget',
     audience: 'Audience',
     audienceHint: 'User group codes that see this dashboard; leave empty for everyone',

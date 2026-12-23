@@ -178,6 +178,8 @@ internal sealed class GetMeHandler(ICurrentUser user, ITenantContext tenant, IAc
         var items = await db.Query<MenuItem>().OrderBy(m => m.Order).ToListAsync(ct);
         var perms = acc.PermissionCodes.ToHashSet();
         bool Allowed(MenuItem m) => m.IsVisible
+            // The platform area opens for the operator only, not for a customer's administrator.
+            && (user.IsPlatformAdmin || m.RequiredPermission?.StartsWith("Platform.", StringComparison.Ordinal) != true)
             && (m.RequiredPermission is null || acc.IsTenantAdmin || perms.Contains(m.RequiredPermission))
             && (m.RequiredModule is null || modules.Contains(m.RequiredModule))
             && (m.CountryCodes.Count == 0 || acc.CountryCode is null || m.CountryCodes.Contains(acc.CountryCode))

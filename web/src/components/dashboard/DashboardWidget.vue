@@ -76,6 +76,14 @@ const delta = computed(() => {
 })
 const gaugePercent = computed(() => Math.max(0, Math.min(100, Number(data.value?.value ?? 0))))
 
+// Built-in lists carry ids, pictures and links next to what they show.
+const HIDDEN = ['id', 'link', 'photo', 'color', 'imageFileId', 'body', 'pinned', 'kind', 'severity', 'type']
+function shown(row: Record<string, unknown>, i: number) {
+  if (colKeys.value.length) return cell(row, i)
+  if (i === 1 && row.kind) return `${t(`dashboard.${row.kind}`)}, ${row.day}`
+  const v = row[Object.keys(row).filter(k => !HIDDEN.includes(k))[i]]
+  return v == null ? '' : typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? fmtDate(v) : typeof v === 'number' ? fmtNumber(v) : String(v)
+}
 const listRows = computed(() => (data.value?.rows ?? []).slice(0, 8))
 const colKeys = computed(() => (data.value?.columns ?? []).map(c => c.key))
 function cell(row: Record<string, unknown>, i: number) {
@@ -144,8 +152,8 @@ const open = () => { if (data.value?.link) router.push(data.value.link) }
         <div v-else class="space-y-1 overflow-y-auto">
           <EmptyState v-if="!listRows.length" icon="pi pi-inbox" :title="t('dashboard.noData')" />
           <div v-for="(r, i) in listRows" :key="i" class="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-surface-50 dark:hover:bg-surface-800">
-            <span class="truncate font-medium">{{ cell(r, 0) }}</span>
-            <span class="shrink-0 text-surface-500">{{ cell(r, 1) }}</span>
+            <span class="truncate font-medium">{{ shown(r, 0) }}</span>
+            <span class="shrink-0 text-surface-500">{{ shown(r, 1) }}</span>
           </div>
         </div>
       </template>

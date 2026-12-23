@@ -89,7 +89,7 @@ internal sealed class MyLeaveBalanceMetric(ILeaveBalanceService balances, ICurre
         var me = user.RequireEmployeeId();
         var list = (await balances.GetBalancesAsync(me, clock.TodayIn(user.TimeZone).Year, user.Culture, ct)).Where(b => b.IsBalanceTracked).ToList();
         return new WidgetDataDto("series", Labels: list.Select(b => b.Name).ToList(),
-            Series: [new("Available", list.Select(b => b.Available).ToList()), new("Taken", list.Select(b => b.Taken).ToList())], Link: "/leave");
+            Series: [new("Available", list.Select(b => b.Available).ToList()), new("Taken", list.Select(b => b.Taken).ToList())], Link: "/me/leave");
     }
 }
 
@@ -116,7 +116,7 @@ internal sealed class MyAttendanceTodayMetric(IReadStore db, ICurrentUser user, 
                 ["firstIn"] = r?.FirstInUtc, ["lastOut"] = r?.LastOutUtc, ["workedMinutes"] = r?.WorkedMinutes ?? 0
             }
         };
-        return new WidgetDataDto("kpi", Value: Math.Round((r?.WorkedMinutes ?? 0) / 60m, 1), Unit: "h", Rows: rows, Link: "/attendance");
+        return new WidgetDataDto("kpi", Value: Math.Round((r?.WorkedMinutes ?? 0) / 60m, 1), Unit: "h", Rows: rows, Link: "/me/attendance");
     }
 }
 
@@ -138,7 +138,7 @@ internal sealed class MyAttendanceWeekMetric(IReadStore db, ICurrentUser user, I
             .Select(a => new { a.WorkDate, a.WorkedMinutes }).ToListAsync(ct);
         var days = Enumerable.Range(0, 7).Select(i => from.AddDays(i)).ToList();
         return new WidgetDataDto("series", Labels: days.Select(d => d.ToString("ddd", CultureInfo.InvariantCulture)).ToList(),
-            Series: [new("Hours", days.Select(d => Math.Round(records.Where(r => r.WorkDate == d).Sum(r => r.WorkedMinutes) / 60m, 1)).ToList())], Link: "/attendance");
+            Series: [new("Hours", days.Select(d => Math.Round(records.Where(r => r.WorkDate == d).Sum(r => r.WorkedMinutes) / 60m, 1)).ToList())], Link: "/me/attendance");
     }
 }
 
@@ -182,8 +182,8 @@ internal sealed class MyPendingRequestsMetric(IReadStore db, ICurrentUser user) 
             .Select(i => new { i.Id, i.SubjectTitle, i.SubjectType, Status = i.Status.ToString(), i.SubmittedAt }).ToListAsync(ct);
         return new WidgetDataDto("list", rows.Count, Rows: rows.Select(r => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
         {
-            ["id"] = r.Id, ["title"] = r.SubjectTitle, ["type"] = r.SubjectType, ["status"] = r.Status, ["at"] = r.SubmittedAt, ["link"] = $"/requests/{r.Id}"
-        }).ToList(), Link: "/requests");
+            ["id"] = r.Id, ["title"] = r.SubjectTitle, ["type"] = r.SubjectType, ["status"] = r.Status, ["at"] = r.SubmittedAt
+        }).ToList(), Link: "/me/requests");
     }
 }
 
@@ -246,7 +246,7 @@ internal sealed class ApprovalsPendingMetric(IReadStore db, ICurrentUser user) :
                            select new { i.Id, i.SubjectTitle, i.SubjectType, t.DueAt }).Take(50).ToListAsync(ct);
         var overdue = tasks.Count(t => t.DueAt < DateTime.UtcNow);
         return new WidgetDataDto("list", tasks.Count, overdue, Rows: tasks.Take(ctx.Int("take", 8)).Select(t => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
-            { ["id"] = t.Id, ["title"] = t.SubjectTitle, ["type"] = t.SubjectType, ["dueAt"] = t.DueAt, ["link"] = $"/approvals/{t.Id}" }).ToList(), Link: "/approvals");
+            { ["id"] = t.Id, ["title"] = t.SubjectTitle, ["type"] = t.SubjectType, ["dueAt"] = t.DueAt }).ToList(), Link: "/approvals");
     }
 }
 
@@ -264,7 +264,7 @@ internal sealed class AnnouncementsMetric(IReadStore db, ICurrentUser user, IClo
         var now = clock.UtcNow;
         var list = await AnnouncementQueries.VisibleAsync(db, user, now, ct);
         return new WidgetDataDto("list", list.Count, Rows: list.Take(ctx.Int("take", 5)).Select(a => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
-            { ["id"] = a.Id, ["title"] = a.Title, ["body"] = a.Body, ["pinned"] = a.IsPinned, ["at"] = a.PublishAt, ["imageFileId"] = a.ImageFileId }).ToList(), Link: "/announcements");
+            { ["id"] = a.Id, ["title"] = a.Title, ["body"] = a.Body, ["pinned"] = a.IsPinned, ["at"] = a.PublishAt, ["imageFileId"] = a.ImageFileId }).ToList());
     }
 }
 
@@ -292,7 +292,7 @@ internal sealed class TeamTodayMetric(IReadStore db, ICurrentUser user, IClock c
         var groups = team.GroupBy(t => StatusOf(t.Id)).ToList();
         return new WidgetDataDto("series", team.Count, Labels: groups.Select(g => g.Key).ToList(), Series: [new("Employees", groups.Select(g => (decimal)g.Count()).ToList())],
             Rows: team.Select(t => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?> { ["id"] = t.Id, ["name"] = t.DisplayName, ["photo"] = t.PhotoUrl, ["status"] = StatusOf(t.Id) }).ToList(),
-            Link: "/team");
+            Link: "/employees");
     }
 }
 
@@ -319,7 +319,7 @@ internal sealed class TeamLeaveCalendarMetric(IReadStore db, ICurrentUser user, 
         return new WidgetDataDto("list", rows.Count, Rows: rows.Select(r => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
         {
             ["title"] = r.DisplayName, ["subtitle"] = r.Name.Resolve(user.Culture), ["color"] = r.Color, ["start"] = r.StartDate.ToString("yyyy-MM-dd"), ["end"] = r.EndDate.ToString("yyyy-MM-dd"), ["days"] = r.Days
-        }).ToList(), Link: "/leave/team-calendar");
+        }).ToList(), Link: "/leave/calendar");
     }
 }
 
@@ -510,7 +510,7 @@ internal sealed class OnLeaveTodayMetric(ScopedEmployees scoped, IReadStore db, 
                           select new { e.Id, e.DisplayName, e.PhotoUrl, t.Name, l.EndDate }).Take(200).ToListAsync(ct);
         return new WidgetDataDto("list", rows.Count, Rows: rows.Select(r => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
             { ["id"] = r.Id, ["title"] = r.DisplayName, ["photo"] = r.PhotoUrl, ["subtitle"] = r.Name.Resolve(user.Culture), ["until"] = r.EndDate.ToString("yyyy-MM-dd") }).ToList(),
-            Link: "/leave/team-calendar");
+            Link: "/leave/calendar");
     }
 }
 
@@ -535,7 +535,7 @@ internal sealed class AttendanceTodayMetric(ScopedEmployees scoped, IReadStore d
         var labels = byStatus.Select(s => s.Key.ToString()).Append("NotPunched").ToList();
         var values = byStatus.Select(s => (decimal)s.Count).Append(Math.Max(0, total - recorded)).ToList();
         var present = byStatus.Where(s => s.Key is AttendanceStatus.Present or AttendanceStatus.Late or AttendanceStatus.HalfDay).Sum(s => s.Count);
-        return new WidgetDataDto("series", total == 0 ? 0 : Math.Round(present * 100m / total, 1), Unit: "%", Labels: labels, Series: [new("Employees", values)], Link: "/attendance/register");
+        return new WidgetDataDto("series", total == 0 ? 0 : Math.Round(present * 100m / total, 1), Unit: "%", Labels: labels, Series: [new("Employees", values)], Link: "/attendance/records");
     }
 }
 
@@ -585,7 +585,7 @@ internal sealed class PayrollCostTrendMetric(IReadStore db, IAccessService acces
         return new WidgetDataDto("series", Unit: currency, Labels: series.Select(r => $"{r.Year}-{r.Month:00}").ToList(), Series:
         [
             new("Gross", series.Select(r => r.Gross).ToList()), new("Net", series.Select(r => r.Net).ToList()), new("Employer cost", series.Select(r => r.Cost).ToList())
-        ], Link: "/payroll");
+        ], Link: "/payroll/runs");
     }
 }
 
@@ -607,7 +607,7 @@ internal sealed class PayrollStatusMetric(IReadStore db, ICurrentUser user, IClo
                           select new { r.Id, le.Name, Status = r.RunStatus.ToString(), r.EmployeeCount, r.PayDate }).ToListAsync(ct);
         return new WidgetDataDto("list", rows.Count, Rows: rows.Select(r => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>
             { ["id"] = r.Id, ["title"] = r.Name, ["status"] = r.Status, ["employees"] = r.EmployeeCount, ["payDate"] = r.PayDate.ToString("yyyy-MM-dd"), ["link"] = $"/payroll/runs/{r.Id}" }).ToList(),
-            Link: "/payroll");
+            Link: "/payroll/runs");
     }
 }
 

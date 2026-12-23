@@ -33,7 +33,7 @@ const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.get
 // ---- Board ----
 const start = ref(monday(new Date()))
 const span = ref(14)
-const spans = [7, 14, 28, 42]
+const spans = [7, 14, 28, 42].map(d => ({ value: d, label: t('attendance.board.nDays', { n: d }) }))
 const departmentId = ref<string | null>(null)
 const search = ref('')
 const page = ref(1)
@@ -47,7 +47,7 @@ const range = computed(() => ({ from: isoDate(dates.value[0])!, to: isoDate(date
 const shiftById = computed(() => new Map(shifts.value.map(s => [s.id, s])))
 const postById = computed(() => new Map(posts.value.map(p => [p.id, p])))
 const activeShifts = computed(() => shifts.value.filter(s => s.isActive))
-const deptField: FieldDef = { key: 'departmentId', type: 'select', options: 'departments' }
+const deptField: FieldDef = { key: 'departmentId', type: 'select', options: 'departments', placeholder: t('attendance.board.allDepartments') }
 
 async function load() {
   selected.value = new Set()
@@ -210,8 +210,8 @@ async function assign() {
 
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <InputText v-model="search" :placeholder="$t('common.search')" class="w-44" @keyup.enter="refilter" @change="refilter" />
-      <FieldInput v-model="departmentId" :field="deptField" class="w-52" @update:model-value="refilter" />
-      <Select v-model="span" :options="spans" class="w-28" :aria-label="$t('attendance.board.adjustPeriod')" @update:model-value="load" />
+      <FieldInput v-model="departmentId" :field="deptField" class="!w-52" @update:model-value="refilter" />
+      <Select v-model="span" :options="spans" option-label="label" option-value="value" class="w-32" :aria-label="$t('attendance.board.adjustPeriod')" @update:model-value="load" />
       <div class="flex items-center">
         <Button icon="pi pi-chevron-left" text rounded class="rtl:rotate-180" :aria-label="$t('common.previous')" @click="move(-1)" />
         <span class="text-sm font-medium">{{ fmtDate(dates[0]) }} – {{ fmtDate(dates[span - 1]) }}</span>

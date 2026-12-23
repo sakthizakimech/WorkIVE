@@ -27,7 +27,7 @@ async function remove(d: Model) {
 <template>
   <div>
     <PageHeader :title="$t('nav.workflows')" :subtitle="$t('admin.workflowsSubtitle')">
-      <FieldInput v-model="subjectType" :field="{ key: 'subjectType', type: 'select', options: 'enum:WorkflowSubjectType', placeholder: $t('workflow.allTypes') }" class="w-56" @update:model-value="load" />
+      <FieldInput v-model="subjectType" :field="{ key: 'subjectType', type: 'select', options: 'enum:WorkflowSubjectType', placeholder: $t('workflow.allTypes') }" class="!w-56" @update:model-value="load" />
       <Button :label="$t('admin.newWorkflow')" icon="pi pi-plus" @click="router.push('/admin/workflows/new')" />
     </PageHeader>
     <div class="hcm-card">

@@ -52,8 +52,8 @@ const stField: FieldDef = { key: 'status', type: 'select', options: 'enum:Payrol
 <template>
   <div>
     <PageHeader :title="$t('nav.payrollRuns')">
-      <FieldInput v-model="legalEntityId" :field="leField" class="w-52" @update:model-value="load" />
-      <FieldInput v-model="status" :field="stField" class="w-40" @update:model-value="load" />
+      <FieldInput v-model="legalEntityId" :field="leField" class="!w-52" @update:model-value="load" />
+      <FieldInput v-model="status" :field="stField" class="!w-40" @update:model-value="load" />
       <Select v-model="year" :options="years" show-clear class="w-28" @update:model-value="load" />
       <Button v-if="session.can(P.Payroll.Run)" :label="$t('payroll.newRun')" icon="pi pi-plus" @click="open" />
     </PageHeader>
